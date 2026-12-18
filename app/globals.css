@@ -1,0 +1,123 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Usput theme. Primary: deep sea blue. Action: warm orange (with dark text, for the main
+ * calls to action). Neutral greys for surfaces. Every text/background pair below has a
+ * contrast ratio of at least 4.5:1 (WCAG AA); input borders are at least 3:1.
+ */
+:root {
+  --background: #f5f6f8;
+  --foreground: #14202b;
+  --card: #ffffff;
+  --card-foreground: #14202b;
+  --popover: #ffffff;
+  --popover-foreground: #14202b;
+  --primary: #0b5374;
+  --primary-foreground: #ffffff;
+  --action: #f28c28;
+  --action-foreground: #1f1300;
+  --secondary: #e8ecf0;
+  --secondary-foreground: #14202b;
+  --muted: #e8ecf0;
+  --muted-foreground: #52606d;
+  --accent: #e3f0f6;
+  --accent-foreground: #0b3a52;
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --success: #1f7a45;
+  --border: #d5dce3;
+  --input: #7b8794;
+  --ring: #0b5374;
+  --radius: 0.875rem;
+}
+
+.dark {
+  --background: #0e1820;
+  --foreground: #e8eef2;
+  --card: #16232e;
+  --card-foreground: #e8eef2;
+  --popover: #16232e;
+  --popover-foreground: #e8eef2;
+  --primary: #6ec1e4;
+  --primary-foreground: #0a1e2a;
+  --action: #f59a3c;
+  --action-foreground: #1f1300;
+  --secondary: #213140;
+  --secondary-foreground: #e8eef2;
+  --muted: #213140;
+  --muted-foreground: #9aa8b4;
+  --accent: #1b3443;
+  --accent-foreground: #d6ecf6;
+  --destructive: #f97066;
+  --destructive-foreground: #1f0503;
+  --success: #4ade80;
+  --border: #2a3b4a;
+  --input: #6b7c8b;
+  --ring: #6ec1e4;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-action: var(--action);
+  --color-action-foreground: var(--action-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --font-sans: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+
+  /* Text is never smaller than 14 px: even text-xs is 14 px. */
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.25rem;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    font-size: 100%; /* 16 px base, respects the user's browser setting */
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  :focus-visible {
+    @apply outline-ring outline-2 outline-offset-2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

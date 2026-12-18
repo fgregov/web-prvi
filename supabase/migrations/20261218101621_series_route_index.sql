@@ -1,0 +1,1 @@
+CREATE INDEX "ride_series_route_gist" ON "ride_series" USING gist ("route_geometry");

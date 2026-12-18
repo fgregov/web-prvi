@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797587951909,
+      "tag": "20261218095911_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797587981518,
+      "tag": "20261218095941_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797588026830,
+      "tag": "20261218100026_functions_triggers_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797588981448,
+      "tag": "20261218101621_series_route_index",
+      "breakpoints": true
+    }
+  ]
+}
