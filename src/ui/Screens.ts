@@ -40,7 +40,7 @@ export class Screens {
     this.app.modalChanged();
     return m;
   }
-  private focusIn(el: HTMLElement) { (el.querySelector<HTMLElement>('[autofocus]') ?? el.querySelector<HTMLElement>('.body .pri:not(:disabled)') ?? el.querySelector<HTMLElement>('.body ' + FOCUS.split(',').join(',.body ')) ?? el.querySelector<HTMLElement>('.panel'))?.focus({ preventScroll: true }); }
+  private focusIn(el: HTMLElement) { (el.querySelector<HTMLElement>('[data-af]') ?? el.querySelector<HTMLElement>('.body .pri:not(:disabled)') ?? el.querySelector<HTMLElement>('.body ' + FOCUS.split(',').join(',.body ')) ?? el.querySelector<HTMLElement>('.panel'))?.focus({ preventScroll: true }); }
   close(id: string, silent = false) {
     const i = this.stack.findIndex((m) => m.id === id); if (i < 0) return;
     const m = this.stack.splice(i, 1)[0]!; m.el.remove(); this.capture = null;
@@ -65,7 +65,7 @@ export class Screens {
   }
   confirm(title: string, text: string, yes: string, act: () => void) {
     this.open('confirm', title, [h('p', {}, text)], { cls: 'small', foot: [h('button', { class: 'pri', click: () => { this.close('confirm'); act(); } }, yes), h('button', { autofocus: true, click: () => this.close('confirm') }, 'Odustani')] });
-    this.top!.el.querySelector<HTMLElement>('footer [autofocus]')?.focus();
+    this.top!.el.querySelector<HTMLElement>('footer [data-af]')?.focus();
   }
 
   /* ── Glavni izbornik ── */
@@ -112,7 +112,7 @@ export class Screens {
             s?.ok && h('button', { click: () => void this.exportSlot(id) }, 'Izvoz'), id !== 'auto' && s && h('button', { click: () => this.confirm('Obrisati spremanje?', SLOT_NAMES[id] + ' bit će trajno obrisano.', 'Obriši', () => void a.saves.del(id).then(render)) }, 'Obriši'))));
       });
     };
-    this.open('saves', mode === 'save' ? 'Spremi igru' : 'Učitaj igru', [msg, list, h('p', { class: 'dim' }, `Spremanja ostaju na ovom uređaju (${a.saves.repo.kind}). Izvezi ih ako želiš kopiju.`)], { foot: [h('button', { click: () => this.importSave() }, 'Uvezi spremanje')] });
+    this.open('saves', mode === 'save' ? 'Spremi igru' : 'Učitaj igru', [msg, list, a.saves.repo.kind === 'memorija' ? h('p', { class: 'why' }, 'Ovdje nije dopuštena trajna pohrana. Spremanja nestaju kad zatvoriš stranicu, zato ih izvezi.') : h('p', { class: 'dim' }, `Spremanja ostaju u ovom pregledniku (${a.saves.repo.kind}). Izvezi ih ako želiš kopiju.`)], { foot: [h('button', { click: () => this.importSave() }, 'Uvezi spremanje')] });
     await render();
     if (this.top?.id === 'saves') this.focusIn(this.top.el);
     a.refreshSaves = render;

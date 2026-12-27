@@ -1,11 +1,11 @@
-// Provjera produkcijskog builda stvarnim kontrolama. Pokretanje: npm run build && npm run e2e [igra|oruzje|sucelje]
+// Provjera produkcijskog builda stvarnim kontrolama. Pokretanje: npm run build && npm run e2e [igra|oruzje|sucelje|rubno]
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? 'playwright');
-const which = process.argv[2] ?? 'sve', PORT = { sucelje: 4192, oruzje: 4193 }[which] ?? 4191, URL_ = `http://localhost:${PORT}/igra/`, OUT = 'e2e/out/';
+const which = process.argv[2] ?? 'sve', PORT = { sucelje: 4192, oruzje: 4193, rubno: 4194 }[which] ?? 4191, URL_ = `http://localhost:${PORT}/igra/`, OUT = 'e2e/out/';
 mkdirSync(OUT, { recursive: true });
 // Obični statički poslužitelj na podputanji: dokazuje da dist/ radi bez pravila poslužitelja i izvan korijena domene.
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
@@ -66,7 +66,7 @@ async function sucelje() {
   for (const [k, n] of [['KeyI', 'inventory'], ['KeyJ', 'journal'], ['KeyM', 'map']]) { await p.keyboard.press(k); const a = await p.locator('#m-' + n).isVisible(); await p.keyboard.press(k); ok(a && !(await p.locator('#m-' + n).isVisible()), `${n} se otvara i zatvara istom tipkom`); }
   await p.keyboard.press('Tab'); ok(await p.locator('#m-inventory').isVisible(), 'Tab otvara inventar'); await p.keyboard.press('Escape'); ok(!(await p.locator('.veil').count()), 'Esc zatvara samo gornji zaslon');
   await p.keyboard.press('KeyM'); await p.locator('.mapc').click({ position: { x: 300, y: 200 } }); await p.keyboard.press('Escape'); ok(await until(async () => (await txt(p, '.tr .quest')).includes('Odredište')), 'odredište s karte vidi se u HUD-u');
-  const d0 = await dist(p); await p.keyboard.down('KeyW'); await p.waitForTimeout(500); await p.evaluate(() => window.dispatchEvent(new Event('blur'))); await p.waitForTimeout(500); const d1 = await dist(p); await p.waitForTimeout(700); ok(Math.abs((await dist(p)) - d1) <= 1 && d1 <= d0, 'gubitak fokusa ne ostavlja zapelu tipku'); await p.keyboard.up('KeyW');
+await p.keyboard.down('KeyW'); await p.waitForTimeout(400); await p.evaluate(() => window.dispatchEvent(new Event('blur'))); ok(await until(() => p.locator('#m-pause').isVisible()), 'gubitak fokusa pauzira igru'); await p.keyboard.press('Escape'); const d1 = await dist(p); await p.waitForTimeout(700); ok(Math.abs((await dist(p)) - d1) <= 1, 'nakon povratka nema zapele tipke'); await p.keyboard.up('KeyW');
   await p.keyboard.press('Escape'); const c0 = await txt(p, '.place'); await p.waitForTimeout(1500); ok((await txt(p, '.place')) === c0, 'pauza zaustavlja vrijeme'); await p.keyboard.press('Escape');
   ok(await save(p), 'spremanje u mjesto 1'); const json = await exported(p); ok(JSON.parse(json).schemaVersion === 1, 'izvoz je čitljiv JSON');
   await btn(p, 'Uvezi spremanje').click(); await p.locator('#m-import textarea').fill('{"loše":1}'); await btn(p, 'Provjeri i uvezi').click(); ok(await until(() => p.getByText('Uvoz nije uspio', { exact: false }).isVisible()), 'neispravan uvoz odbijen je s razlogom');
@@ -79,6 +79,15 @@ async function sucelje() {
   for (const [w, h] of [[1920, 1080], [1024, 640], [1366, 768]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(250); const over = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.panel')].some((e) => e.getBoundingClientRect().right > innerWidth + 1)); ok(!over, `raspored stane u ${w}×${h}`); }
   await p.context().close();
 }
-try { for (const [n, f] of Object.entries({ igra, oruzje, sucelje })) if (which === 'sve' || which === n) await f(); } catch (e) { ok(false, 'prekid: ' + e.message.split('\n').slice(0, 4).join(' ')); }
+async function rubno() {
+  const c = await browser.newContext(), a = await c.newPage(); await a.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...r) { return /webgl/.test(t) ? null : g.call(this, t, ...r); }; });
+  await a.goto(URL_); await a.waitForSelector('.failbox', { timeout: 20000 }); ok((await txt(a, '.failbox')).includes('WebGL 2'), 'bez WebGL-a prikazuje se objašnjenje'); await c.close();
+  const p = await open(); await btn(p, 'Nova igra').click(); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
+  await p.evaluate(() => { window.__x = document.querySelector('#scene').getContext('webgl2').getExtension('WEBGL_lose_context'); window.__x.loseContext(); }); ok(await until(() => p.locator('#m-lost').isVisible()), 'gubitak grafičkog konteksta prijavljen je igraču');
+  await p.evaluate(() => window.__x.restoreContext()); ok(await until(async () => !(await p.locator('#m-lost').count())), 'povrat konteksta nastavlja igru'); await p.context().close();
+  const x = await browser.newContext(), q = await x.newPage(); q.on('pageerror', (e) => errors.push(e.message)); await q.addInitScript(() => { localStorage.setItem('prah-i-prisega:postavke', '{"quality":"low"}'); const e = () => { throw new DOMException('odbijeno', 'SecurityError'); }; IDBFactory.prototype.open = e; Storage.prototype.setItem = e; });
+  await q.goto(URL_); await q.waitForSelector('.menu', { timeout: 30000 }); await btn(q, 'Nova igra').click(); await q.keyboard.press('Enter'); await q.waitForTimeout(400); await q.keyboard.press('Escape'); await btn(q, 'Spremi igru').click(); ok(await until(() => q.getByText('nije dopuštena trajna pohrana', { exact: false }).isVisible()), 'bez pohrane igra radi i upozorava'); await x.close();
+}
+try { for (const [n, f] of Object.entries({ igra, oruzje, sucelje, rubno })) if (which === 'sve' || which === n) await f(); } catch (e) { ok(false, 'prekid: ' + e.message.split('\n').slice(0, 4).join(' ')); }
 ok(!errors.length, 'konzola bez pogrešaka, mreža bez vanjskih zahtjeva' + (errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''));
 await browser.close(); srv.close(); console.log(bad ? `NEUSPJEH: ${bad}` : 'SVE PROŠLO'); process.exit(bad ? 1 : 0);

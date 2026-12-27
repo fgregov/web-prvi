@@ -169,3 +169,18 @@ describe('konj', () => {
     const h = mk().g; at(h, -300, -60); foe(h, -300, -50).st = 'combat'; const x = h.horse().x; h.callHorse(); expect(h.horse().x).toBe(x);
   });
 });
+
+describe('kretanje', () => {
+  it('60 s nasumičnog hodanja gradom i jahanja: bez prolaska kroz zid, skoka ili NaN-a', () => {
+    for (const mounted of [false, true]) for (const [x, z] of [[-40, 40], [391, -380], [-460, 360], [604, -90]] as const) {
+      const b = mk(), g = b.g; at(g, x, z); g.bringHorse(); if (mounted) { const h = g.horse(); at(g, h.x + 1.6, h.z); g.toggleMount(); }
+      let a = 0, lx = b.p.x, lz = b.p.z;
+      for (let i = 0; i < 60 / DT; i++) {
+        if (i % 40 === 0) a = g.rng.next() * 6.28;
+        g.update(DT, { ...NO_INTENT, mx: Math.sin(a), mz: Math.cos(a), sprint: i % 200 < 120 }); b.check();
+        const d = Math.hypot(b.p.x - lx, b.p.z - lz); expect(d).toBeLessThan(1.1); lx = b.p.x; lz = b.p.z;
+        if (!world.walkable(lx, lz, mounted && g.s.player.mounted ? 0.6 : 0.3)) throw new Error(`U prepreci ${lx},${lz}`);
+      }
+    }
+  });
+});

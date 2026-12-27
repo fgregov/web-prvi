@@ -47,6 +47,7 @@ export class App {
     addEventListener('resize', () => { this.r?.resize(); this.onResizeMap?.(); });
     addEventListener('keydown', (e) => { if (this.sim?.dialogue && !this.screens.top && /^(Digit|Numpad)[1-9]$/.test(e.code)) { e.preventDefault(); this.screens.pick(Number(e.code.slice(-1)) - 1); } });
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.input.reset(); if (this.gameplay()) this.screens.pause(); } });
+    addEventListener('blur', () => { if (this.gameplay()) this.screens.pause(); });
     addEventListener('pagehide', () => { if (this.sim && !this.saveBlock()) void this.saveTo('auto'); });
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; if (this.sim && !this.saveBlock()) void this.saveTo('auto'); this.screens.open('lost', 'Prikaz je prekinut', [h('p', {}, 'Grafički kontekst je izgubljen. Napredak je spremljen ako je to bilo moguće. Pričekaj trenutak ili ponovno učitaj stranicu.')], { cls: 'small', closable: false, foot: [h('button', { class: 'pri', click: () => location.reload() }, 'Ponovno učitaj')] }); });
     canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.screens.close('lost'); });

@@ -9,6 +9,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = 
     else if (k === 'click') e.addEventListener('click', v as () => void);
     else if (k === 'on') for (const [n, f] of Object.entries(v as Record<string, (e: Event) => void>)) e.addEventListener(n, f);
     else if (k === 'data') Object.assign(e.dataset, v);
+    else if (k === 'autofocus') e.dataset['af'] = '1';
     else if (k === 'value') (e as HTMLInputElement).value = String(v);
     else if (k === 'checked') (e as HTMLInputElement).checked = !!v;
     else e.setAttribute(k, v === true ? '' : String(v));
