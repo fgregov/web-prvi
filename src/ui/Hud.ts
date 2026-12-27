@@ -53,7 +53,7 @@ export class Hud {
     if (!g.dialogue) {
       if (t) q.push([keyName(k.interact), `${t.prompt} · ${t.label}`]);
       const hr = g.horse(), hd = dist2(hr.x, hr.z, p.position.x, p.position.z);
-      if (!p.mounted && hd < 2.5 && !t) q.push([keyName(k.mount), 'Uzjaši · ' + HORSES[hr.type].name]);
+      if (!p.mounted && hd < 2.8 && !t) q.push([keyName(k.mount), 'Uzjaši · ' + HORSES[hr.type].name]);
       if (g.law.canSurrender()) q.push([keyName(k.surrender), 'Predaj se']);
       if (p.hp < 45 && g.count('bandage') > 0) q.push([keyName(k.bandage), `Zavoj (${g.count('bandage')})`]);
       if (p.weaponDrawn && g.combat.ammo().currentAmmo === 0 && g.combat.reloadLeft <= 0) q.push([keyName(k.reload), p.reserveAmmo ? 'Napuni' : 'Nema municije']);

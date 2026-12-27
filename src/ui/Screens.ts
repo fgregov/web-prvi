@@ -4,6 +4,7 @@ import { AMMO, EVIDENCE, HORSES, ITEMS, SHOPS, WEAPONS, type ItemCat } from '../
 import { NPC } from '../content/npcs';
 import { QUESTS } from '../content/quests';
 import { ENDINGS } from '../content/endings';
+import { QUEST_ITEMS } from '../content/dialogues';
 import type { EndingId } from '../state';
 import type { Tx } from '../systems/EconomySystem';
 import { SLOTS, parseSave, serialize, type SaveSummary, type SlotId } from '../systems/SaveSystem';
@@ -163,6 +164,7 @@ export class Screens {
     const k = this.app.settings.keys;
     this.open('inventory', 'Inventar', [msg, this.tabs('inventory', [['oruzje', 'Oružje'], ['potrosno', 'Potrošno'], ['roba', 'Roba'], ['dokazi', 'Dokazi']], (t) => {
       if (t === 'dokazi') return this.evidence();
+      if (t === 'roba') { const qi = Object.entries(QUEST_ITEMS).filter(([f]) => g.flag(f)); return [cat('roba'), qi.length > 0 && h('h2', {}, 'Povjereno na dostavu'), qi.length > 0 && h('ul', { class: 'items' }, qi.map(([, [n, d]]) => row('book', n, '', d)))]; }
       if (t !== 'oruzje') return [cat(t as ItemCat)];
       return [h('ul', { class: 'items' }, g.s.player.weapons.map((id, i) => { const w = WEAPONS[id]!, on = g.s.player.activeWeaponId === id; return row(w.long ? 'carbine' : 'gun', w.name, `${g.s.player.weaponStates[id]!.currentAmmo}/${w.cap}`, `${w.desc} Šteta ${w.damage}, domet ${w.range} m. Tipka ${keyName(k[('slot' + (i + 1)) as Action])}.`, h('button', { disabled: on, data: { k: id }, click: () => { g.combat.equip(id); redo(); } }, on ? 'U ruci' : 'Uzmi')); }), row('ammo', 'Municija', '×' + g.s.player.reserveAmmo, `Zajednička zaliha, najviše ${AMMO.max}.`))];
     }), h('p', { class: 'quick' }, 'Brzi pristup: ', kbd(keyName(k.bandage)), ` zavoj (${g.count('bandage')}) `, kbd(keyName(k.meal)), ` obrok (${g.count('meal')}) `, kbd(keyName(k.tonic)), ` tonik (${g.count('tonic')})`), h('p', { class: 'dim' }, `${g.fmt(g.s.player.moneyCents)} · ${g.s.player.inventory.length}/24 mjesta`)], {});

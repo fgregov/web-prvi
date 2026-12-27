@@ -37,8 +37,9 @@ export class ActorSystem {
     const g = this.g, r = g.rng;
     let n = 0;
     for (let i = 0; i < 240 && n < 26; i++) {
-      const x = r.range(-700, 700), z = r.range(-700, 700);
-      if (g.world.poiAt(x, z, 60) || g.world.terrain.roadAt(x, z) < 25 || g.world.terrain.riverAt(x, z) < 24 || !g.world.walkable(x, z, 0.8) || dist2(x, z, g.s.player.position.x, g.s.player.position.z) < 60) continue;
+      const ridge = i % 2 === 0; // polovica divljači živi oko Pineglass Ridgea, da lov ne bude stvar sreće
+      const x = ridge ? r.range(-90, 260) : r.range(-700, 700), z = ridge ? r.range(-735, -490) : r.range(-700, 700);
+      if (g.world.poiAt(x, z, ridge ? 8 : 60) || g.world.terrain.roadAt(x, z) < 25 || g.world.terrain.riverAt(x, z) < 24 || !g.world.walkable(x, z, 0.8) || dist2(x, z, g.s.player.position.x, g.s.player.position.z) < 60) continue;
       const deer = n % 3 !== 2;
       g.addActor({ id: 'wild' + n++, kind: deer ? 'deer' : 'rabbit', name: deer ? 'Jelen' : 'Zec', faction: 'animal', x, z, yaw: r.next() * 6, hp: deer ? 45 : 15, hostile: false, range: 0, dmg: 0 }).st = 'graze';
     }

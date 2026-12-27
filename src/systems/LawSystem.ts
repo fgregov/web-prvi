@@ -55,7 +55,7 @@ export class LawSystem {
       return;
     }
     const seen = men.some((a) => a.st !== 'defeated' && dist2(a.x, a.z, p.x, p.z) < 55 && g.world.los(a.x, a.z, p.x, p.z));
-    if (seen) { l.detection = 'seen'; l.pursuitTimer = 0; }
+    if (seen) { l.detection = 'seen'; l.pursuitTimer = 0; l.lastCrime = { x: p.x, z: p.z }; } // zadnje poznato mjesto
     else {
       l.pursuitTimer += dt;
       if (l.detection === 'seen' && l.pursuitTimer > 20) { l.detection = 'search'; l.pursuitTimer = 0; g.toast('Izgubili su ti trag. Ostani skriven.', 'info'); }
@@ -66,7 +66,7 @@ export class LawSystem {
     }
     l.spawnCd -= dt;
     const limit = [0, 1, 3, 5][l.wantedLevel]!, alive = men.filter((a) => a.st !== 'defeated').length;
-    if (alive < limit && l.spawnCd <= 0 && l.detection === 'seen' && men.length < 5) { l.spawnCd = 9; this.spawn(); }
+    if (alive < limit && l.spawnCd <= 0 && l.detection === 'seen' && men.length < 5 && dist2(p.x, p.z, l.lastCrime.x, l.lastCrime.z) < 90) { l.spawnCd = 9; this.spawn(); }
     for (const a of men) if (dist2(a.x, a.z, p.x, p.z) > 160 || (a.st === 'defeated' && a.t > 25)) g.remove(a.id);
   }
   /** Zamjenici dolaze izvan vidnog polja, na prohodnoj točki. */

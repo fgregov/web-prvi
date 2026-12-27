@@ -25,7 +25,7 @@ kbd{display:inline-grid;place-items:center;min-width:1.7em;height:1.6em;padding:
 .menu .notice{color:var(--dim);max-width:52ch;font-size:.92em}
 
 .hud>*{position:absolute}.hud{position:absolute;inset:0;text-shadow:0 0 2px #120d09,0 1px 4px #120d09,0 0 12px #120d0999}
-.tl{top:18px;left:20px;max-width:min(420px,44vw)}.place,.quest{background:#1d1713a8;padding:.45em .85em .5em;border-radius:3px;text-shadow:none}.place{display:grid;gap:0;width:max-content;max-width:100%}.quest:empty{display:none}.place b{font:700 1.45em/1.1 "Zilla Slab",serif}.place span{font-size:.98em;font-variant-numeric:tabular-nums}.place .money{color:var(--gold);font-weight:700;font-size:1.1em}
+.tl{top:18px;left:20px;max-width:min(420px,44vw)}.place,.tr .quest{background:#1d1713a8;padding:.45em .85em .5em;border-radius:3px;text-shadow:none}.place{display:grid;gap:0;width:max-content;max-width:100%}.tr .quest:empty{display:none}.place b{font:700 1.45em/1.1 "Zilla Slab",serif}.place span{font-size:.98em;font-variant-numeric:tabular-nums}.place .money{color:var(--gold);font-weight:700;font-size:1.1em}
 .toasts{display:grid;gap:6px;margin-top:14px;justify-items:start}.toast{background:#1d1713e6;padding:.35em .8em;border-radius:3px;text-shadow:none;animation:in .2s ease-out}.toast.quest{background:var(--gold);color:var(--ink);font-weight:700}.toast.money{color:var(--gold);font-weight:700}.toast.warn{background:#5a2419f0}.toast.rep{color:#a9d3d6}
 @keyframes in{from{opacity:0;transform:translateX(-10px)}}
 .tr{top:18px;right:20px;width:min(330px,40vw);display:grid;gap:10px;justify-items:end;text-align:right}

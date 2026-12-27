@@ -266,7 +266,7 @@ export class Sim {
     const pl = this.s.player, p = pl.position;
     if (pl.mounted || this.downed || this.dialogue) return undefined;
     let best: Target | undefined, bs = 1e9;
-    const facing = (x: number, z: number, d: number) => { const a = Math.abs(wrapAngle(yawOf(x - p.x, z - p.z) - pl.yaw)); return d < 1.4 || a < 1.3 ? a * 0.5 : 99; };
+    const facing = (x: number, z: number, d: number) => { const a = Math.abs(wrapAngle(yawOf(x - p.x, z - p.z) - pl.yaw)); return d < 1.6 || a < 2 ? a * 0.5 : 99; };
     const here = this.world.buildingAt(p.x, p.z)?.id;
     for (const a of this.actors) {
       if (a.hidden || a.kind === 'rabbit' && a.st !== 'defeated') continue;
@@ -309,7 +309,7 @@ export class Sim {
   toggleMount(): boolean { return this.s.player.mounted ? this.dismount() : this.mount(); }
   private mount(): boolean {
     const p = this.s.player, h = this.horse();
-    if (dist2(h.x, h.z, p.position.x, p.position.z) > 2.5) { this.toast('Konj nije dovoljno blizu. Pozovi ga tipkom H.', 'info'); return false; }
+    if (dist2(h.x, h.z, p.position.x, p.position.z) > 2.8) { this.toast('Konj nije dovoljno blizu. Pozovi ga tipkom H.', 'info'); return false; }
     if (this.world.buildingAt(p.position.x, p.position.z) && !this.world.buildingAt(p.position.x, p.position.z)!.horse) return false;
     p.mounted = true; h.mode = 'idle'; this.horsePath = [];
     p.position.x = h.x; p.position.z = h.z; p.yaw = h.yaw; this.horseSpeed = 0; this.syncPrev();
@@ -333,7 +333,7 @@ export class Sim {
     const p = this.s.player, h = this.horse(), d = dist2(h.x, h.z, p.position.x, p.position.z);
     if (p.mounted) return '';
     this.sfx('whistle');
-    if (d < 4) return this.say('Konj je već uz tebe.');
+    if (d < 2.4) return this.say('Konj je već uz tebe.');
     if (d <= 130 + h.bond * 0.5) { h.mode = 'follow'; this.horseThink = 0; this.horseStuck = 0; return this.say(HORSES[h.type].name + ' dolazi.'); }
     if (this.inCombat()) return this.say('Konj te ne čuje. Pokušaj kad opasnost prođe.');
     const q = this.nearHitch(); h.x = q[0]; h.z = q[1]; h.mode = 'idle';
@@ -348,7 +348,7 @@ export class Sim {
     this.horseSpeed = 0;
     if (h.mode !== 'follow') return;
     const d = dist2(h.x, h.z, p.position.x, p.position.z);
-    if (d < 2.6) { h.mode = 'idle'; this.horsePath = []; return; }
+    if (d < 2.1) { h.mode = 'idle'; this.horsePath = []; return; }
     this.horseThink -= dt;
     if (this.horseThink <= 0 || !this.horsePath.length) { this.horseThink = 1.2; this.horsePath = this.nav.find(h.x, h.z, p.position.x, p.position.z) ?? [[p.position.x, p.position.z]]; }
     const speed = d > 20 ? 10 : d > 8 ? 6.5 : 4;
