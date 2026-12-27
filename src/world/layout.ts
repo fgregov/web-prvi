@@ -111,7 +111,7 @@ const f = (k: string, x: number, z: number, w: number, d: number, h: number): Fu
 const c = (x: number, z: number, rot = 0): Furn => ({ k: 'chair', x, z, w: 0.5, d: 0.5, h: 0.95, soft: true, rot });
 const soft = (k: string, x: number, z: number, w: number, d: number, h: number): Furn => ({ k, x, z, w, d, h, soft: true });
 /** Interior partition along local z with a 1.4 m opening centred on `gap`. */
-const part = (z: number, x0: number, x1: number, gap: number): Furn[] => [f('iwall', (x0 + gap - 1) / 2, z, gap - 1 - x0, 0.14, 3), f('iwall', (gap + 1 + x1) / 2, z, x1 - gap - 1, 0.14, 3)];
+const part = (z: number, x0: number, x1: number, gap: number): Furn[] => [f('iwall', (x0 + gap - 1) / 2, z, gap - 1 - x0, 0.14, 3), f('iwall', (gap + 1 + x1) / 2, z, x1 - gap - 1, 0.14, 3), { k: 'lintel', x: gap, z, w: 2, d: 0.14, h: 2.3, soft: true }];
 export const FURN: Partial<Record<BKind, Furn[]>> = {
   salon: [f('counter', -3.5, -4, 9, 0.9, 1.1), f('bottles', -3.5, -6.6, 8, 0.5, 2.2), f('table', 5.2, -1.6, 1.4, 1.4, 0.8), f('table', 5.2, 3.2, 1.4, 1.4, 0.8), f('table', -5.2, 1.8, 1.4, 1.4, 0.8), f('piano', -8.2, -1, 0.9, 2, 1.4), f('bed', 7.6, -5.2, 1.5, 2.5, 0.6), c(5.2, -2.9, 0), c(5.2, -0.3, Math.PI), c(3.7, -1.6, Math.PI / 2), c(6.7, -1.6, -Math.PI / 2), c(5.2, 1.9, 0), c(5.2, 4.5, Math.PI), c(3.7, 3.2, Math.PI / 2), c(6.7, 3.2, -Math.PI / 2), c(-5.2, 0.4, 0), c(-5.2, 3.2, Math.PI), c(-6.7, -1, -Math.PI / 2)],
   hotel: [

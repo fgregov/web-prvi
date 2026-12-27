@@ -7,20 +7,23 @@ import { BRIDGES, POIS, RAIL, RIVER, ROADS, WORLD } from '../world/worldDefiniti
 import { CHANGES, changeKey } from '../content/changes';
 import type { GameState } from '../state';
 import { COUNTY_ROADS, JUNCTIONS, STREETS, STREET_WIDTH } from '../world/streets';
-import { Geo, MAT, glowTexture, signTexture, surfaceMaterial } from './geo';
+import { Geo, MAT, glowTexture, signTexture } from './geo';
+import { grassGeo, leafMaterial, plantGeo } from './flora';
+import { ceiling, holes, openRoof, room, roomBox, styleOf, wallSide } from './interior';
+import { NOISE, allMaterials, light, litMaterial, setRoom, surfaceMaterial, wind, type Shader } from './material';
 
 const col = (h: number) => new THREE.Color(h);
-const NOISE = `float hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y);}`;
-
-export interface Quality { shadows: number; ratio: number; view: number; grass: number; particles: number; /** Distance of the detailed character models. */ detail: number; /** Range in which streets are built with every detail; beyond it buildings are simple shapes. */ street: number }
+export interface Quality { shadows: number; ratio: number; view: number; grass: number; particles: number; /** Distance of the detailed character models. */ detail: number; /** Range in which streets are built with every detail; beyond it buildings are simple shapes. */ street: number; /** Local lights, relief, reflected sky and texture size. */ lights: number; bump: number; env: boolean; tex: 256 | 512 }
 export const QUALITY: Record<'low' | 'medium' | 'high', Quality> = {
-  low: { shadows: 0, ratio: 0.85, view: 300, grass: 0, particles: 0.4, detail: 16, street: 85 },
-  medium: { shadows: 1024, ratio: 1.25, view: 480, grass: 2600, particles: 0.8, detail: 32, street: 125 },
-  high: { shadows: 2048, ratio: 2, view: 700, grass: 6000, particles: 1, detail: 36, street: 165 },
+  low: { shadows: 0, ratio: 0.85, view: 300, grass: 0, particles: 0.4, detail: 16, street: 85, lights: 3, bump: 0, env: false, tex: 256 },
+  medium: { shadows: 1024, ratio: 1.25, view: 480, grass: 5200, particles: 0.8, detail: 32, street: 125, lights: 5, bump: 0.8, env: true, tex: 512 },
+  high: { shadows: 2048, ratio: 2, view: 700, grass: 11000, particles: 1, detail: 36, street: 165, lights: 6, bump: 1, env: true, tex: 512 },
 };
 
 const win2 = (g: Geo, gl: Geo, x: number, wy: number, z: number, trim: number) => { const o = Math.sign(x); g.box(x + o * 0.13, wy, z, 0.1, 1.5, 1.26, trim); gl.box(x + o * 0.17, wy, z, 0.06, 1.25, 1, 0xffffff); g.box(x + o * 0.2, wy, z, 0.05, 1.25, 0.06, trim); };
+/** Paint and timber that have stood in the sun: hues calm down toward the grey of old boards. */
+const AGE = new THREE.Color(0x8b7f6f), TMP = new THREE.Color();
+const aged = (c: number, k = 0.34) => TMP.set(c).lerp(AGE, k).multiplyScalar(0.94).getHex();
 interface Cell { x: number; z: number; b: Building[]; p: Prop[]; f: (typeof FENCES)[number][]; bridges: (typeof BRIDGES)[number][]; level: 0 | 1 | 2; g?: THREE.Group; lamps: THREE.Vector3[]; fires: THREE.Vector3[]; chimneys: THREE.Vector3[]; vanes: THREE.Object3D[] }
 /** Props large enough to matter in the distance. */
 const BIG = new Set(['watertower', 'windmill', 'headframe', 'tower', 'tent', 'wagon', 'pole', 'appletree', 'tree', 'pinetree', 'stand', 'outhouse', 'scaffold', 'cratestack', 'logpile', 'railcar', 'engine', 'watertank', 'crane', 'stones', 'ruin', 'hay', 'lamp', 'campfire']);
@@ -33,10 +36,15 @@ export class WorldView {
   readonly glass = new THREE.MeshBasicMaterial({ color: 0x3a4650 });
   readonly water: { value: number } = { value: 0 };
   readonly gates = new Map<string, THREE.Object3D>();
-  private roofs = new Map<string, THREE.Object3D>();
-  private wood: THREE.MeshLambertMaterial;
-  private plain: THREE.MeshLambertMaterial;
-  private foliage = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  /** Lamp chimneys and stove doors indoors: always alight. */
+  readonly bulb = new THREE.MeshBasicMaterial({ color: 0xffd08a });
+  /** Real panes: you can see through them both ways, and lamplight warms them after dark. */
+  readonly pane = new THREE.MeshStandardMaterial({ color: 0x8fa3a6, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.2, depthWrite: false, emissive: 0xffa850, emissiveIntensity: 0 });
+  private paneGeo = new Geo();
+  /** Hanging lamps of the rooms that are built right now. */
+  readonly roomLamps = new Map<string, THREE.Vector3[]>();
+  private wood = surfaceMaterial();
+  private plain = this.wood;
   private vanes: THREE.Object3D[] = []; private vaneGeo: THREE.BufferGeometry;
   private chunks: { o: THREE.Object3D; x: number; z: number; near: boolean }[] = [];
   /** Terrain, vegetation and rails: made the first time they come into view, released far behind. */
@@ -44,24 +52,41 @@ export class WorldView {
   /** 64 m cells of buildings, props and fences. */
   private cells: Cell[] = [];
   private interiors = new Map<string, THREE.Object3D[]>();
-  streetRange = 125;
+  streetRange = 125; treeRange = 130;
   private glow!: THREE.Points;
   private grass: THREE.InstancedMesh | undefined;
   private grassAt = new THREE.Vector2(1e9, 1e9);
 
   constructor(private w: World) {
-    this.wood = this.plain = surfaceMaterial();
     this.vaneGeo = this.vane(); this.terrain(); this.river(); this.structures(); this.fields(); this.plants(); this.rails(); this.lampGlow();
   }
   private y(x: number, z: number) { return this.w.terrain.height(x, z); }
 
   private terrain() {
     const T = this.w.terrain, n = T.n, seg = 50, chunks = (n - 1) / seg;
-    const compile = (s: THREE.WebGLProgramParametersWithUniforms) => {
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;\n' + NOISE).replace('#include <color_fragment>', '#include <color_fragment>\nfloat n1=vn(vW.xz*.55),n2=vn(vW.xz*2.7),n3=vn(vec2(vW.x+vW.z,vW.y*3.)*.7),n4=vn(vW.xz*11.),n5=vn(vW.xz*.045),nr=1.-smoothstep(14.,46.,distance(vW,cameraPosition));diffuseColor.rgb*=.72+.2*n1+.17*n2+.08*n3+.16*n5;diffuseColor.rgb*=1.+nr*((n4-.5)*.26-smoothstep(.8,.86,vn(vW.xz*5.3+7.))*.2);');
+    // Earth, grass, leaf litter and rock are blended per pixel from the same baked surfaces as the buildings; `sp` holds their shares
+    const compile = (s: Shader) => {
+      s.uniforms['uSurf'] = light.uSurf; s.uniforms['uBump'] = light.uBump;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 sp;varying vec3 vSp,vGn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSp=sp;vGn=normal;');
+      s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>
+uniform mediump sampler2DArray uSurf;uniform float uBump;varying vec3 vSp,vGn;float tH;
+vec4 tx(vec2 u,float l){return texture(uSurf,vec3(u,l));}
+vec4 tl(vec2 p,float l,float k){return mix(tx(p*k,l),tx(p.yx*k*.37+.31,l),smoothstep(.3,.7,vn(p*.13)));}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+vec2 gp=vWp.xz;vec4 ge=tl(gp,10.,.36),gg=tl(gp,14.,.5),gl=tl(gp,13.,.8);vec3 an=abs(vGn);vec4 gr=an.x>an.z?tx(vWp.zy*.17,11.):tx(vWp.xy*.17,11.);gr=mix(gr,tx(gp*.2,11.),smoothstep(.75,.95,an.y));
+vec4 wg=vec4(max(0.,1.-vSp.x-vSp.y-vSp.z),vSp)+vec4(ge.a,gg.a,gr.a,gl.a)*.55;wg*=vec4(max(0.,1.-vSp.x-vSp.y-vSp.z),vSp);float gm=max(max(wg.x,wg.y),max(wg.z,wg.w));wg=pow(max(wg-gm*.45,0.),vec4(1.5));wg/=dot(wg,vec4(1.))+1e-5;
+vec4 gc=ge*wg.x+gg*wg.y+gr*wg.z+gl*wg.w;tH=gc.a;float far=smoothstep(60.,260.,distance(vWp,cameraPosition));
+diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.6)*(.8+.22*vn(gp*.045)+.18*vn(gp*.31));`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=1.-uWet*(.45+.25*vn(gp*.4));')
+        .replace('#include <normal_fragment_maps>', `if(uBump>0.){float bk=uBump*(1.-smoothstep(9.,38.,length(vViewPosition)));if(bk>.01){float hx=dFdx(tH),hy=dFdy(tH);vec3 sp=-vViewPosition,px=dFdx(sp),py=dFdy(sp),R1=cross(py,normal),R2=cross(normal,px);float dt=dot(px,R1);normal=normalize(abs(dt)*normal-sign(dt)*(hx*R1+hy*R2)*bk*.05);}}`);
     };
-    const plainMat = new THREE.MeshLambertMaterial({ vertexColors: true }); plainMat.onBeforeCompile = compile;
+    const share = (x: number, z: number, i: number, j: number): [number, number, number] => {
+      const rd = T.road[j * n + i]!, rv = T.river[j * n + i]!, sl = T.slope(x, z), p = this.w.poiAt(x, z), east = clamp((x - 40) / 380, 0, 1) * clamp((z + 380) / 280, 0, 1) * (1 - smooth(780, 1000, z) * (1 - smooth(380, 660, x))), k = noise2(x / 38, z / 38, 23);
+      const rock = smooth(0.42, 0.85, sl), bare = Math.max(smooth(8, 3.5, rd), smooth(18, 13, rv), p ? smooth(p.r, p.r * 0.72, dist2(x, z, p.x, p.z)) * 0.8 : 0), leaf = clamp((-z - 250) / 420, 0, 1) * smooth(0.45, 0.7, noise2(x / 120, z / 120, this.w.seed + 40)) * (1 - bare) * (1 - rock);
+      const grass = clamp(0.85 - east * 1.25 + (k - 0.5) * 1.1 + (rv < 70 ? 0.35 : 0), 0, 1) * (1 - bare) * (1 - rock) * (1 - leaf);
+      return [grass, rock, leaf];
+    };
+    const plainMat = litMaterial({ vertexColors: true, roughness: 1 }, 'ground', compile);
     const rock = col(0x9a5236), rock2 = col(0xc07a4e), dry = col(0xb99a5c), green = col(0x7d8a4a), pine = col(0x5f7044), road = col(0xc9a673), sand = col(0xcdb07c), wet = col(0x6d6a48), red = col(0xb4714a), c = new THREE.Color();
     const color = (i: number, j: number) => {
       const x = i * T.cell - WORLD.half, z = j * T.cell - WORLD.half, h = T.h[j * n + i]!, rd = T.road[j * n + i]!, rv = T.river[j * n + i]!;
@@ -76,18 +101,18 @@ export class WorldView {
       return c;
     };
     const make = (ci: number, cj: number) => (): THREE.Object3D[] => {
-      const map = this.roadTexture(ci * 200 - WORLD.half, cj * 200 - WORLD.half), mat = map ? new THREE.MeshLambertMaterial({ vertexColors: true, map }) : plainMat; if (map) mat.onBeforeCompile = compile;
-      const pos: number[] = [], nor: number[] = [], cl: number[] = [], uv: number[] = [], idx: number[] = [], s1 = seg + 1;
+      const map = this.roadTexture(ci * 200 - WORLD.half, cj * 200 - WORLD.half), mat = map ? litMaterial({ vertexColors: true, roughness: 1, map }, 'ground', compile) : plainMat;
+      const pos: number[] = [], nor: number[] = [], cl: number[] = [], uv: number[] = [], sp: number[] = [], idx: number[] = [], s1 = seg + 1;
       for (let j = 0; j <= seg; j++) for (let i = 0; i <= seg; i++) {
         const gi = ci * seg + i, gj = cj * seg + j, x = gi * T.cell - WORLD.half, z = gj * T.cell - WORLD.half;
         pos.push(x, T.h[gj * n + gi]!, z);
         const hx = T.h[gj * n + Math.min(n - 1, gi + 1)]! - T.h[gj * n + Math.max(0, gi - 1)]!, hz = T.h[Math.min(n - 1, gj + 1) * n + gi]! - T.h[Math.max(0, gj - 1) * n + gi]!, l = Math.hypot(hx, 8, hz);
         nor.push(-hx / l, 8 / l, -hz / l);
-        const k = color(gi, gj); cl.push(k.r, k.g, k.b); uv.push(i / seg, 1 - j / seg);
+        const k = color(gi, gj); cl.push(k.r, k.g, k.b); uv.push(i / seg, 1 - j / seg); sp.push(...share(x, z, gi, gj));
         if (i < seg && j < seg) { const a = j * s1 + i, b = a + 1, d = a + s1, e = d + 1; idx.push(a, d, b, b, d, e); }
       }
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('sp', new THREE.Float32BufferAttribute(sp, 3)); g.setIndex(idx);
       const m = new THREE.Mesh(g, mat); m.receiveShadow = true;
       return [m];
     };
@@ -145,15 +170,15 @@ export class WorldView {
   private sink: Pick<Cell, 'lamps' | 'fires' | 'chimneys' | 'vanes'> = { lamps: [], fires: [], chimneys: [], vanes: [] };
   private clearCell(c: Cell) {
     if (c.g) { this.group.remove(c.g); c.g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry !== this.vaneGeo) m.geometry.dispose(); }); delete c.g; }
-    for (const b of c.b) { this.roofs.delete(b.id); this.dropInterior(b.id); }
+    for (const b of c.b) this.dropInterior(b.id);
     c.lamps = []; c.fires = []; c.chimneys = []; c.vanes = []; c.level = 0;
   }
-  private dropInterior(id: string) { for (const o of this.interiors.get(id) ?? []) { this.group.remove(o); (o as THREE.Mesh).geometry.dispose(); } this.interiors.delete(id); }
+  private dropInterior(id: string) { for (const o of this.interiors.get(id) ?? []) { this.group.remove(o); (o as THREE.Mesh).geometry.dispose(); } this.interiors.delete(id); this.roomLamps.delete(id); }
   /** Level 2 has every shutter and railing; level 1 keeps the silhouette, colours and lit windows. */
   private buildCell(c: Cell, level: 1 | 2) {
     this.clearCell(c);
     const group = new THREE.Group(), wood = new Geo(), plain = new Geo(), glass = new Geo(), full = level === 2; plain.mat = MAT.plain;
-    this.sink = c; this.into = group;
+    this.sink = c; this.into = group; this.paneGeo = new Geo();
     for (const b of c.b) if (full) { this.building(b, wood, glass); if (b.sign) group.add(this.sign(b)); } else this.shell(b, wood, glass);
     for (const q of c.p) if (full || BIG.has(q.k)) { wood.mat = MAT.plank; plain.mat = MAT.plain; this.prop(q, wood, plain, glass); if (full && (q.k === 'streetsign' || q.k === 'signpost')) group.add(q.k === 'signpost' ? this.wayPost(q) : this.streetSign(q));  }
     wood.mat = MAT.plank;
@@ -161,20 +186,22 @@ export class WorldView {
     for (const b of c.bridges) this.bridge(wood, b);
     wood.root.identity(); plain.root.identity();
     for (const [g, m] of [[wood, this.wood], [plain, this.plain], [glass, this.glass]] as const) if (!g.empty) { const o = new THREE.Mesh(g.build(), m); o.castShadow = full && m !== this.glass; o.receiveShadow = true; group.add(o); }
+    if (!this.paneGeo.empty) { const o = new THREE.Mesh(this.paneGeo.build(), this.pane); o.renderOrder = 3; group.add(o); }
     const gm = this.grounding(c.b, full ? c.p : []); if (gm) group.add(gm);
     c.g = group; c.level = level; this.group.add(group);
   }
   private into!: THREE.Group;
-  /** Furniture is only made for houses the player is close to. */
+  /** Linings, ceiling, lamps and furniture are made for houses the player is close to, well before the door. */
   private interior(b: Building) {
     const g = new Geo(), gl = new Geo(), root = new THREE.Matrix4().makeRotationY(doorYaw[b.door]).setPosition(b.x, this.y(b.x, b.z), b.z), out: THREE.Object3D[] = [];
-    g.root.copy(root); gl.root.copy(root); for (const f of FURN[b.kind] ?? []) this.furn(g, gl, f);
-    for (const [q, m] of [[g, this.wood], [gl, this.glass]] as const) if (!q.empty) { const o = new THREE.Mesh(q.build(), m); o.receiveShadow = true; o.castShadow = q === g; this.group.add(o); out.push(o); }
+    g.root.copy(root); gl.root.copy(root); for (const f of FURN[b.kind] ?? []) this.furn(g, gl, f, b);
+    this.roomLamps.set(b.id, room(b, g, gl).map((q) => new THREE.Vector3(...q).applyMatrix4(root)));
+    for (const [q, m] of [[g, this.wood], [gl, this.bulb]] as const) if (!q.empty) { const o = new THREE.Mesh(q.build(), m); o.receiveShadow = true; o.castShadow = q === g; this.group.add(o); out.push(o); }
     this.interiors.set(b.id, out);
   }
   /** Distant version of a building. */
   private shell(b: Building, g: Geo, gl: Geo) {
-    const y = this.y(b.x, b.z), root = new THREE.Matrix4().makeRotationY(doorYaw[b.door]).setPosition(b.x, y, b.z), { w, d, h, trim } = b, hw = w / 2, hd = d / 2, c = b.color, roofC = this.roofColor(b);
+    const y = this.y(b.x, b.z), root = new THREE.Matrix4().makeRotationY(doorYaw[b.door]).setPosition(b.x, y, b.z), { w, d, h } = b, trim = aged(b.trim, 0.2), hw = w / 2, hd = d / 2, c = aged(b.color), roofC = this.roofColor(b);
     g.root.copy(root); gl.root.copy(root);
     g.use(this.wallMat(b)).bx(0, -1.2, 0, w + 0.3, 1.22, d + 0.3, 0x8d8272).bx(0, 0, 0, w, h, d, c).use(MAT.paint).bx(0, 0.1, hd + 0.04, Math.min(b.doorW, 3), 2.3, 0.1, trim);
     for (const x of [-hw * 0.6, hw * 0.6]) for (let f = 0; f < b.floors; f++) { g.box(x, 1.7 + f * 2.9, hd + 0.04, 1.26, 1.5, 0.08, trim); gl.box(x, 1.7 + f * 2.9, hd + 0.09, 1, 1.25, 0.05, 0xffffff); }
@@ -190,11 +217,10 @@ export class WorldView {
     const raw = ['stable', 'warehouse', 'shed', 'mine', 'barracks'].includes(b.kind) || (b.kind === 'deco' && hash2(b.x, b.z, 5) > 0.62);
     return b.id === 'd_bank' ? MAT.brick : b.kind === 'sheriff' ? MAT.stone : raw ? MAT.plank : MAT.paint;
   }
-  /** False front, gable or hipped roof; `r` is the part that lifts away when the player is inside. */
+  /** False front, gable or hipped roof; `r` takes the roof itself, `g` the walls that rise into it. */
   private roof(b: Building, g: Geo, r: Geo, roofC: number, wall: number) {
-    const { w, d, h, trim } = b, hw = w / 2, hd = d / 2, c = b.color, dark = new THREE.Color(c).multiplyScalar(0.8).getHex();
+    const { w, d, h } = b, trim = aged(b.trim, 0.2), hw = w / 2, hd = d / 2, c = aged(b.color), dark = new THREE.Color(c).multiplyScalar(0.8).getHex();
     r.use(MAT.shingle); g.use(wall);
-    if (g === r) g.use(b.roof === 'front' ? MAT.shingle : wall);
     if (b.roof === 'front') {
       r.use(MAT.shingle).box(0, h + 0.2, -0.1, w + 0.3, 0.16, d + 0.3, roofC, { rx: -0.05 });
       g.use(wall).bx(0, h, hd + 0.14, w + 0.5, 1.9, 0.22, c).bx(0, h + 1.85, hd + 0.16, w + 0.9, 0.18, 0.45, trim).bx(0, h - 0.12, hd + 0.18, w + 0.6, 0.14, 0.34, trim);
@@ -211,7 +237,7 @@ export class WorldView {
       r.use(MAT.plank).box(0, h + rh + 0.06, 0, 0.3, 0.12, d + 1.02, trim); for (const s of [-1, 1]) for (const e of [-1, 1]) r.box(s * (hw / 2 + 0.16), h + rh / 2 + 0.02, e * (hd + 0.5), sl, 0.24, 0.07, trim, { rz: -s * a });
     }
   }
-  private signTex = new Map<string, THREE.MeshLambertMaterial>();
+  private signTex = new Map<string, THREE.MeshStandardMaterial>();
   /** Corner post with the names of the two streets that meet there. */
   private streetSign(p: Prop): THREE.Mesh {
     const j = JUNCTIONS.reduce((a, b) => (dist2(b.x, b.z, p.x, p.z) < dist2(a.x, a.z, p.x, p.z) ? b : a));
@@ -228,7 +254,7 @@ export class WorldView {
     if (!mat) {
       const c = document.createElement('canvas'); c.width = 512; c.height = 192; const x = c.getContext('2d')!;
       two.forEach(([name], i) => { x.fillStyle = i ? '#2f4a45' : '#3a2a1e'; x.fillRect(0, i * 96, 512, 96); x.strokeStyle = '#e6d6b2'; x.lineWidth = 5; x.strokeRect(7, i * 96 + 7, 498, 82); x.fillStyle = '#f4e8c9'; x.textAlign = 'center'; x.textBaseline = 'middle'; let q = 58; do { x.font = `700 ${q}px "Zilla Slab", Georgia, serif`; q -= 3; } while (x.measureText(name).width > 460 && q > 20); x.fillText(name, 256, i * 96 + 51); });
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; mat = new THREE.MeshLambertMaterial({ map: t }); this.signTex.set(key, mat);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; mat = litMaterial({ map: t, roughness: 0.8 }, 'map'); this.signTex.set(key, mat);
     }
     const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [], y = this.y(p.x, p.z);
     two.forEach(([, dx, dz], i) => {
@@ -258,7 +284,7 @@ export class WorldView {
       } }); }
     }
   }
-  private signMat(t: string, dark: boolean) { const k = t + dark; let m = this.signTex.get(k); if (!m) { m = new THREE.MeshLambertMaterial({ map: signTexture(t, dark ? '#2b2621' : '#e6d6b2', dark ? '#d7b06d' : '#3a2417') }); this.signTex.set(k, m); } return m; }
+  private signMat(t: string, dark: boolean) { const k = t + dark; let m = this.signTex.get(k); if (!m) { m = litMaterial({ map: signTexture(t, dark ? '#2b2621' : '#cbbd9c', dark ? '#c9a566' : '#3a2417'), roughness: 0.8 }, 'map'); this.signTex.set(k, m); } return m; }
   private sign(b: Building): THREE.Mesh {
     const w = Math.min(b.w * 0.72, 7.5), h = (w / 512) * 96, dark = b.kind === 'office' || b.kind === 'sheriff';
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), this.signMat(b.sign!, dark));
@@ -268,35 +294,37 @@ export class WorldView {
   }
   private building(b: Building, g: Geo, gl: Geo) {
     const y = this.y(b.x, b.z), root = new THREE.Matrix4().makeRotationY(doorYaw[b.door]).setPosition(b.x, y, b.z);
-    g.root.copy(root); gl.root.copy(root);
-    const { w, d, h, trim } = b, hw = w / 2, hd = d / 2, c = b.color, T = 0.28, roofC = this.roofColor(b);
+    g.root.copy(root); gl.root.copy(root); this.paneGeo.root.copy(root);
+    const { w, d, h } = b, trim = aged(b.trim, 0.2), hw = w / 2, hd = d / 2, c = aged(b.color), T = 0.28, roofC = this.roofColor(b), pn = this.paneGeo;
     const dark = new THREE.Color(c).multiplyScalar(0.8).getHex();
     const wall = this.wallMat(b);
     g.use(MAT.stone).bx(0, -1.2, 0, w + 0.3, 1.22, d + 0.3, 0x8d8272).use(wall); // temelj
     if (b.enter) {
-      g.use(MAT.plank).bx(0, 0.02, 0, w, 0.12, d, 0x9a7852).use(wall);
-      g.bx(-hw, 0, 0, T, h, d, dark).bx(hw, 0, 0, T, h, d, dark);
-      const dw = b.doorW / 2, side = (z: number) => { const s = hw - dw; g.bx(-dw - s / 2, 0, z, s, h, T, c).bx(dw + s / 2, 0, z, s, h, T, c).bx(0, 2.6, z, b.doorW, h - 2.6, T, c); };
-      side(hd); if (b.back) side(-hd); else g.bx(0, 0, -hd, w, h, T, dark);
+      const list = holes(b);
+      g.use(MAT.plank).bx(0, 0.02, 0, w, 0.12, d, styleOf(b).floor).use(wall);
+      for (const q of ['f', 'b', 'l', 'r'] as const) wallSide(g, b, q, list, 0, h, T, 0, q === 'f' || (q === 'b' && b.back) ? c : dark);
       // Otvorena vratnica
-      for (const z of b.back ? [hd, -hd] : [hd]) { const lw = Math.min(b.doorW * 0.5, 1.6); g.bx(-dw - 0.05, 0.14, z + 0.14 * Math.sign(z) + (lw / 2) * Math.sign(z), 0.08, 2.35, lw, trim); if (b.doorW > 3) g.bx(dw + 0.05, 0.14, z + 0.14 + lw / 2, 0.08, 2.35, lw, trim); }
+      for (const z of b.back ? [hd, -hd] : [hd]) { const lw = Math.min(b.doorW * 0.5, 1.6), dw = b.doorW / 2; g.bx(-dw - 0.05, 0.14, z + 0.14 * Math.sign(z) + (lw / 2) * Math.sign(z), 0.08, 2.35, lw, trim); if (b.doorW > 3) g.bx(dw + 0.05, 0.14, z + 0.14 + lw / 2, 0.08, 2.35, lw, trim); }
     } else {
       g.bx(0, 0, 0, w, h, d, c);
       if (b.kind !== 'church') g.bx(0, 0.1, hd + 0.04, 1.15, 2.25, 0.1, trim).bx(0, 0.2, hd + 0.09, 0.95, 2, 0.06, new THREE.Color(trim).multiplyScalar(0.7).getHex()); else g.bx(0, 0.1, hd + 0.04, 1.7, 2.6, 0.12, 0x5b4330);
     }
     // Okviri, kutovi, prozori
     g.use(MAT.paint);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.bx(sx * hw, 0, sz * hd, T + 0.1, h, T + 0.1, trim);
-    const win = (x: number, wy: number, z: number, side: boolean, ww = 1, wh = 1.25) => {
-      const o = side ? 0 : Math.sign(z), ox = side ? Math.sign(x) : 0;
-      if (side) { g.box(x + ox * 0.13, wy, z, 0.1, wh + 0.26, ww + 0.26, trim); gl.box(x + ox * 0.17, wy, z, 0.06, wh, ww, 0xffffff); g.box(x + ox * 0.2, wy, z, 0.05, wh, 0.06, trim).box(x + ox * 0.2, wy, z, 0.05, 0.06, ww, trim); if (b.enter) gl.box(x - ox * 0.16, wy, z, 0.04, wh, ww, 0xffffff); }
-      else { g.box(x, wy, z + o * 0.13, ww + 0.26, wh + 0.26, 0.1, trim); gl.box(x, wy, z + o * 0.17, ww, wh, 0.06, 0xffffff); g.box(x, wy, z + o * 0.2, 0.06, wh, 0.05, trim).box(x, wy, z + o * 0.2, ww, 0.06, 0.05, trim); if (b.enter) gl.box(x, wy, z - o * 0.16, ww, wh, 0.04, 0xffffff); }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.bx(sx * (hw + T / 2 + 0.02), 0, sz * (hd - 0.04), 0.06, h, 0.36, trim).bx(sx * (hw - 0.04), 0, sz * (hd + T / 2 + 0.02), 0.36, h, 0.06, trim);
+    // Frames stand proud of the wall, muntins sit in the opening; an enterable house has real glass, a closed one dark panes
+    const win = (x: number, wy: number, z: number, side: boolean, ww = 1, wh = 1.25, real = b.enter && wy < 3) => {
+      const o = side ? Math.sign(x) : Math.sign(z), put = (n: number, a: number, y: number, dn: number, da: number, hh: number, color: number, q = g) => (side ? q.box(x + o * n, y, z + a, dn, hh, da, color) : q.box(x + a, y, z + o * n, da, hh, dn, color));
+      for (const e of [-1, 1]) { put(0.16, e * (ww / 2 + 0.07), wy, 0.1, 0.14, wh + 0.28, trim); put(0.16, 0, wy + e * (wh / 2 + 0.07), 0.1 + (e < 0 ? 0.08 : 0), ww + 0.32, 0.14, trim); }
+      put(0.02, 0, wy, 0.05, 0.05, wh, trim); put(0.02, 0, wy, 0.05, ww, 0.05, trim); put(0.03, 0, wy + wh * 0.25, 0.03, ww, 0.03, trim);
+      if (real) put(0, 0, wy, 0.012, ww, wh, 0xffffff, pn); else { put(0.143, 0, wy, 0.01, ww, wh, 0xffffff, gl); }
     };
     if (b.kind !== 'mine') {
       const fx = b.enter ? (hw + b.doorW / 2) / 2 : hw * 0.58;
-      if (b.kind !== 'stable' || w > 14) { win(-fx, 1.7, hd, false); win(fx, 1.7, hd, false); }
+      if (b.enter) { for (const o of holes(b)) if (!o.door) { if (o.side === 'f') win(o.c, 1.7, hd, false); else win(o.side === 'l' ? -hw : hw, 1.7, o.c, true); } }
+      else if (b.kind !== 'stable' || w > 14) { win(-fx, 1.7, hd, false); win(fx, 1.7, hd, false); }
       if (b.floors === 2) for (const x of [-fx, 0, fx]) win(x, 4.6, hd, false);
-      for (const s of [-1, 1]) { win(s * hw, 1.7, -d * 0.18, true); if (d > 10) win(s * hw, 1.7, d * 0.24, true); }
+      if (!b.enter) for (const s of [-1, 1]) { win(s * hw, 1.7, -d * 0.18, true); if (d > 10) win(s * hw, 1.7, d * 0.24, true); }
     }
     // Trijem
     if (this.porch(b)) {
@@ -306,16 +334,15 @@ export class WorldView {
       for (const x of [-hw + 0.1, hw - 0.1, ...(w > 10 ? [-w * 0.2, w * 0.2] : [])]) g.bx(x, 0, hd + pd - 0.12, 0.15, 2.72, 0.15, trim).box(x, 2.55, hd + pd - 0.12, 0.6, 0.08, 0.1, trim);
       for (const s of [-1, 1]) { const len = hw - 1.9; if (len > 1) { g.bx(s * (hw - len / 2), 0.86, hd + pd - 0.12, len, 0.07, 0.07, trim).bx(s * (hw - len / 2), 0.2, hd + pd - 0.12, len, 0.05, 0.05, trim); for (let q = 0.25; q < len; q += 0.42) g.bx(s * (hw - q), 0.24, hd + pd - 0.12, 0.04, 0.62, 0.04, trim); } }
     }
-    // Krov (zasebno za interijere da se može sakriti)
-    const r = b.enter ? new Geo() : g; r.root.copy(root); this.detail(b, g, gl, r, y);
+    // The roof is part of the house: it never lifts away, whoever is inside
+    const r = g; this.detail(b, g, gl, r, y);
     this.roof(b, g, r, roofC, wall);
     g.use(MAT.paint); if (b.kind === 'church') { g.bx(0, h, hd - 1.6, 2.8, 4.6, 2.8, c).bx(0, h + 4.6, hd - 1.6, 3.2, 0.2, 3.2, trim).cyl(0, h + 6.1, hd - 1.6, 0.05, 2.1, 2.8, 0x4a4f50, { ry: Math.PI / 4 }, 4).cyl(0, h + 3.4, hd - 0.15, 0.3, 0.55, 0.8, 0xb58a3a, {}, 10).box(0, h + 7.9, hd - 1.6, 0.1, 1.1, 0.1, trim).box(0, h + 8.05, hd - 1.6, 0.6, 0.1, 0.1, trim); for (const s of [-1, 1]) win(s * hw, 2.2, 1, true, 0.8, 2); }
-    if (!['mine', 'church', 'stable', 'warehouse', 'shed', 'sawmill', 'workshop'].includes(b.kind) && hash2(b.x, b.z, 9) > 0.25) { const cx = hw * 0.55, cz = -hd * 0.5; r.use(b.kind === 'deco' ? MAT.stone : MAT.brick).bx(cx, h - 0.2, cz, 0.7, b.roof === 'front' ? 1.5 : 2.6, 0.7, b.kind === 'deco' ? 0x9a8e7e : 0xa4604a).bx(cx, h + (b.roof === 'front' ? 1.3 : 2.4), cz, 0.85, 0.16, 0.85, 0x5a3a2e); const [wx, wz] = L(b, cx, cz); this.sink.chimneys.push(new THREE.Vector3(wx, y + h + 2.2, wz)); }
-    if (b.enter) { const m = new THREE.Mesh(r.build(), this.wood); m.castShadow = true; m.receiveShadow = true; this.roofs.set(b.id, m); this.into.add(m); }
+    if (!['mine', 'church', 'stable', 'warehouse', 'shed', 'sawmill', 'workshop'].includes(b.kind) && hash2(b.x, b.z, 9) > 0.25) { const cx = hw * 0.55, cz = -hd * 0.5; r.use(b.kind === 'deco' ? MAT.stone : MAT.brick).bx(cx, h + 0.12, cz, 0.7, b.roof === 'front' ? 1.2 : 2.3, 0.7, b.kind === 'deco' ? 0x9a8e7e : 0xa4604a).bx(cx, h + (b.roof === 'front' ? 1.3 : 2.4), cz, 0.85, 0.16, 0.85, 0x5a3a2e); const [wx, wz] = L(b, cx, cz); this.sink.chimneys.push(new THREE.Vector3(wx, y + h + 2.2, wz)); }
   }
   /** What tells one house from the next: each trade and each farm has its own features. */
   private detail(b: Building, g: Geo, gl: Geo, r: Geo, y: number) {
-    const { w, d, h, trim } = b, hw = w / 2, hd = d / 2, rh = b.roof === 'gable' ? w * 0.3 : 0, fz = hd + 2.2, D = 0x553823, I = 0x3a3d40;
+    const { w, d, h } = b, trim = aged(b.trim, 0.2), hw = w / 2, hd = d / 2, rh = b.roof === 'gable' ? w * 0.3 : 0, fz = hd + 2.2, D = 0x553823, I = 0x3a3d40;
     const shutters = (x: number, wy: number, c: number) => { for (const s of [-1, 1]) { g.box(x + s * 0.83, wy, hd + 0.16, 0.42, 1.42, 0.06, c); for (let i = 0; i < 4; i++) g.box(x + s * 0.83, wy - 0.5 + i * 0.33, hd + 0.2, 0.32, 0.05, 0.03, new THREE.Color(c).multiplyScalar(0.75).getHex()); } };
     const flowers = (x: number, wy: number) => { g.use(MAT.plank).box(x, wy - 0.78, hd + 0.3, 1.2, 0.2, 0.26, D).use(MAT.plain); for (let i = 0; i < 6; i++) g.ico(x - 0.48 + i * 0.19, wy - 0.62, hd + 0.31, 0.1, 0.1, 0.1, [0xc8553a, 0x6f8a45, 0xe0b050][i % 3]!, { ry: i }); g.use(MAT.paint); };
     const xb = (x: number, y0: number, ww: number, hh: number, z: number) => { const l = Math.hypot(ww, hh), a = Math.atan2(hh, ww); g.box(x, y0 + hh / 2, z, l, 0.1, 0.05, trim, { rz: a }).box(x, y0 + hh / 2, z, l, 0.1, 0.05, trim, { rz: -a }).box(x, y0, z, ww, 0.1, 0.06, trim).box(x, y0 + hh, z, ww, 0.1, 0.06, trim); };
@@ -406,7 +433,7 @@ export class WorldView {
     }
     return true;
   }
-  private furn(g: Geo, gl: Geo, f: Furn) {
+  private furn(g: Geo, gl: Geo, f: Furn, bd: Building) {
     g.use(MAT.plank);
     if (this.furn12(g, gl, f)) return;
     const { x, z, w, d, h } = f, br = 0x7a5335, dk = 0x553823, b = 0.14, jit = (i: number) => hash2(i, Math.round(x * 10), 3);
@@ -431,7 +458,8 @@ export class WorldView {
       case 'safe': g.bx(x, b, z, w, h - 0.15, d, 0x33383a).cyl(x, 0.75, z + d / 2 + 0.03, 0.12, 0.12, 0.06, 0xb0a070, { rx: Math.PI / 2 }); break;
       case 'post': g.bx(x, b, z, w, h, d, dk); if (x > 0) g.bx(0, h - 0.25, z, Math.abs(x) * 2 + 0.6, 0.35, 0.4, dk); break;
       case 'chair': { const a = f.rot ?? 0, S = Math.sin(a), C = Math.cos(a), at = (lx: number, lz: number): [number, number] => [x + lx * C + lz * S, z - lx * S + lz * C]; g.box(x, 0.5 + b * 0.3, z, 0.44, 0.05, 0.44, br, { ry: a }); for (const [i, k] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) { const [cx, cz] = at(i * 0.18, k * 0.18); g.box(cx, 0.33, cz, 0.045, 0.42, 0.045, dk, { ry: a }); if (k < 0) g.box(cx, 0.8, cz, 0.045, 0.52, 0.045, dk, { ry: a }); } const [bx, bz] = at(0, -0.19); g.box(bx, 1.0, bz, 0.4, 0.12, 0.035, br, { ry: a }).box(bx, 0.8, bz, 0.4, 0.07, 0.03, br, { ry: a }); break; }
-      case 'iwall': g.use(MAT.paint).bx(x, b, z, w, h, d, 0xcdbd98).use(MAT.plank).bx(x, b, z, w + (w > d ? 0 : 0.05), 0.95, d + (w > d ? 0.05 : 0), 0x8a6444).bx(x, b + 0.95, z, w + (w > d ? 0 : 0.09), 0.06, d + (w > d ? 0.09 : 0), dk); break;
+      case 'lintel': { const t = ceiling(bd), S = styleOf(bd); g.use(S.high[0]).bx(x, h, z, w, t - h, d, S.high[1]).use(MAT.plank).bx(x, h - 0.04, z, w, 0.12, d + 0.07, S.beam); for (const e of [-1, 1]) g.bx(x + (e * w) / 2, b, z, 0.1, h - b, d + 0.07, S.beam); break; }
+      case 'iwall': { const t = ceiling(bd) - b, S = styleOf(bd); g.use(S.high[0]).bx(x, b, z, w, t, d, S.high[1]).use(MAT.plank).bx(x, b, z, w + (w > d ? 0 : 0.05), 0.88, d + (w > d ? 0.05 : 0), S.low?.[1] ?? 0x8a6444, { v: 1 }).bx(x, b + 0.88, z, w + (w > d ? 0 : 0.09), 0.06, d + (w > d ? 0.09 : 0), S.beam); break; }
       case 'washstand': g.bx(x, b, z, w, h - 0.2, d, br).use(MAT.plain).cyl(x, h + 0.02, z, 0.2, 0.12, 0.13, 0xf0ead8, {}, 14).cyl(x, h + 0.07, z, 0.17, 0.17, 0.01, 0x7aa0a4, {}, 14).loft(x + w * 0.3, h - 0.04, z - 0.08, [[0, 0.05, 0.05], [0.09, 0.08, 0.08], [0.19, 0.04, 0.04], [0.24, 0.055, 0.055]], 0xf0ead8, undefined, 10).use(MAT.cloth).box(x - w * 0.38, h - 0.2, z + d / 2 + 0.02, 0.16, 0.42, 0.02, 0xe8dfc8).use(MAT.plain).box(x, 1.65, z - d / 2 + 0.04, 0.42, 0.56, 0.03, 0x6a4226).box(x, 1.65, z - d / 2 + 0.06, 0.34, 0.48, 0.02, 0xa9bcc0); break;
       case 'wardrobe': g.bx(x, b, z, w, h, d, 0x6a4226).bx(x, b + h, z, w + 0.1, 0.08, d + 0.1, dk); for (const s of [-1, 1]) g.box(x + w / 2 + 0.01, b + h / 2, z + s * d * 0.24, 0.03, h * 0.86, d * 0.42, 0x7f5232).box(x + w / 2 + 0.04, b + h / 2, z + s * 0.06, 0.03, 0.08, 0.02, 0xc7a04e); break;
       case 'keys': g.bx(x, 1, z, w, 1.1, 0.1, br); for (let i = 0; i < 8; i++) g.box(x - w / 2 + 0.25 + (i % 4) * ((w - 0.5) / 3), 1.75 - Math.floor(i / 4) * 0.45, z + 0.08, 0.05, 0.13, 0.02, 0xc7a04e); break;
@@ -573,27 +601,15 @@ export class WorldView {
   }
 
   /* ── Vegetacija ── */
-  private plantGeo(k: PlantKind): THREE.BufferGeometry {
-    const g = new Geo();
-    switch (k) {
-      case 'pine': g.cyl(0, 0.8, 0, 0.13, 0.24, 1.9, 0x5a4030, {}, 6); for (let i = 0; i < 4; i++) g.cyl(0, 2 + i * 1.25, 0, 0.12, 1.75 - i * 0.38, 1.75, [0x3f5a38, 0x466340, 0x4c6b45, 0x54754b][i]!, { ry: i * 0.7, rz: 0.03 }, 7); break;
-      case 'oak': g.cyl(0, 1.1, 0, 0.18, 0.3, 2.4, 0x6a5038, { rz: 0.05 }, 6).cyl(0.4, 2.3, 0.1, 0.08, 0.14, 1.2, 0x6a5038, { rz: -0.7 }, 5).ico(0, 3.4, 0, 1.55, 1.25, 1.5, 0x73863f, { ry: 0.4 }).ico(0.95, 2.85, 0.45, 1, 0.8, 1, 0x7f9148).ico(-0.9, 3, -0.3, 1.05, 0.85, 1, 0x687b3a, { ry: 1 }).ico(0.1, 4.2, -0.2, 0.95, 0.75, 0.9, 0x86984c); break;
-      case 'cactus': g.cyl(0, 1.15, 0, 0.24, 0.26, 2.4, 0x5f7d4a, {}, 8).ell(0, 2.35, 0, 0.24, 0.22, 0.24, 0x5f7d4a); for (const s of [-1, 1]) g.cyl(s * 0.42, 1.1 + s * 0.2, 0, 0.14, 0.14, 0.5, 0x587546, { rz: 1.57 }, 7).cyl(s * 0.62, 1.45 + s * 0.2, 0, 0.13, 0.14, 0.8, 0x668650, {}, 7).ell(s * 0.62, 1.86 + s * 0.2, 0, 0.13, 0.12, 0.13, 0x668650); break;
-      case 'rock': g.ico(0, 0.45, 0, 1.05, 0.95, 1, 0x9a7a62, { ry: 0.5, rx: 0.3 }).ico(0.75, 0.2, 0.35, 0.55, 0.5, 0.6, 0x8a6a54, { ry: 1.4 }).ico(-0.6, 0.18, 0.55, 0.4, 0.35, 0.42, 0xa88a6e); break;
-      case 'bush': g.ico(0, 0.3, 0, 0.6, 0.42, 0.58, 0x8f8a52).ico(0.42, 0.24, 0.2, 0.4, 0.32, 0.4, 0x7f7f48, { ry: 1 }).ico(-0.35, 0.22, -0.2, 0.42, 0.3, 0.4, 0x9a9258, { ry: 2 }); break;
-      case 'dead': g.cyl(0, 1, 0, 0.07, 0.2, 2.2, 0x7a6550, { rz: 0.08 }, 6).cyl(0.45, 1.75, 0, 0.03, 0.08, 1.2, 0x7a6550, { rz: -0.9 }, 5).cyl(-0.35, 2.05, 0.1, 0.03, 0.07, 1, 0x7a6550, { rz: 0.7 }, 5).cyl(0.1, 2.3, -0.3, 0.02, 0.06, 0.9, 0x7a6550, { rx: -0.6 }, 5); break;
-    }
-    return g.build();
-  }
   private plants() {
     const N = 20, S = 160, H = WORLD.half, kinds: PlantKind[] = ['pine', 'oak', 'cactus', 'rock', 'bush', 'dead'], m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
     for (const k of kinds) {
-      const geo = this.plantGeo(k), by = new Map<number, typeof this.w.plants>();
+      const geo = [plantGeo(k, false), plantGeo(k, true)] as const, mat = [this.wood, leafMaterial(k === 'bush' ? 0.05 : 0.012)], by = new Map<number, typeof this.w.plants>();
       for (const p of this.w.plants) if (p.k === k) { const id = Math.floor((p.x + H) / S) * N + Math.floor((p.z + H) / S); const l = by.get(id); if (l) l.push(p); else by.set(id, [p]); }
       for (const [id, l] of by) this.lazy.push({ x: (Math.floor(id / N) + 0.5) * S - H, z: ((id % N) + 0.5) * S - H, near: k === 'bush', make: () => {
-        const im = new THREE.InstancedMesh(geo, this.foliage, l.length);
+        const im = new THREE.InstancedMesh(geo[1], geo[1].groups.length > 1 || k === 'bush' ? mat : this.wood, l.length); im.userData['lod'] = geo;
         l.forEach((p, i) => { const s = p.s * (k === 'pine' ? 1.25 : 1); m.compose(new THREE.Vector3(p.x, this.y(p.x, p.z) - 0.12, p.z), q.setFromAxisAngle(up, p.rot), new THREE.Vector3(s, s * (0.9 + (p.rot % 0.3)), s)); im.setMatrixAt(i, m); const v = 0.86 + (p.rot / 6.28) * 0.26; im.setColorAt(i, c.setRGB(v, v, v * 0.97)); });
-        im.castShadow = k !== 'bush'; im.receiveShadow = true; im.computeBoundingSphere(); im.userData['shared'] = true;
+        im.castShadow = k !== 'bush'; im.receiveShadow = true; im.computeBoundingSphere(); im.boundingSphere!.radius += 5;
         return [im];
       } });
     }
@@ -602,10 +618,7 @@ export class WorldView {
     if (this.grass) { this.group.remove(this.grass); this.grass.dispose(); this.grass = undefined; }
     this.grassAt.set(1e9, 1e9);
     if (!n) return;
-    const pos: number[] = [], cl: number[] = [];
-    for (let i = 0; i < 9; i++) { const a = i * 2.4, dx = Math.cos(a) * 0.022, dz = Math.sin(a) * 0.022, ox = Math.sin(a * 2) * 0.13, oz = Math.cos(a * 3) * 0.13, h = 0.2 + (i % 4) * 0.075; pos.push(ox - dx, 0, oz - dz, ox + dx, 0, oz + dz, ox + Math.sin(a) * 0.16, h, oz + Math.cos(a) * 0.16); cl.push(0.55, 0.5, 0.36, 0.55, 0.5, 0.36, 1, 0.95, 0.72); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-    this.grass = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), n);
+    this.grass = new THREE.InstancedMesh(grassGeo(), leafMaterial(0.14), n);
     this.grass.frustumCulled = false; this.grass.receiveShadow = true;
     this.group.add(this.grass);
   }
@@ -618,11 +631,11 @@ export class WorldView {
     const g0 = Math.floor((px - R) / st), g1 = Math.floor((pz - R) / st), n = Math.floor(Math.sqrt(gr.count));
     for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
       const ix = g0 + a, iz = g1 + b, x = (ix + hash2(ix, iz, 1)) * st, z = (iz + hash2(ix, iz, 2)) * st, dens = noise2(x / 16, z / 16, 31);
-      let s = 0.7 + hash2(ix, iz, 3) * 0.9;
-      if (T.roadAt(x, z) < 4.5 || T.riverAt(x, z) < 13 || dens < 0.36 || Math.hypot(x - px, z - pz) > R || (this.w.poiAt(x, z, -12) && dens < 0.62) || this.w.col.floorAt(x, z) !== undefined) s = 0;
+      let s = (0.3 + hash2(ix, iz, 3) * 0.75) * (0.6 + dens * 0.7);
+      if (T.roadAt(x, z) < 4.5 || T.riverAt(x, z) < 13 || dens < 0.38 + 0.2 * hash2(ix, iz, 5) || (this.w.region(x, z) === 'Eastern Canyons' && dens < 0.6) || Math.hypot(x - px, z - pz) > R || (this.w.poiAt(x, z, -12) && dens < 0.62) || this.w.col.floorAt(x, z) !== undefined) s = 0;
       m.makeRotationY(hash2(ix, iz, 4) * 6.28).scale(new THREE.Vector3(s, s, s)).setPosition(x, s ? T.height(x, z) - 0.02 : -50, z);
       gr.setMatrixAt(i, m);
-      const e = clamp(x / 420, 0, 1); gr.setColorAt(i++, c.setRGB(lerp(0.62, 0.8, e) + dens * 0.15, lerp(0.62, 0.56, e) + dens * 0.1, 0.3));
+      const e = clamp(x / 420, 0, 1); gr.setColorAt(i++, c.setRGB(lerp(0.5, 0.66, e) + dens * 0.16 + hash2(ix, iz, 6) * 0.14, lerp(0.5, 0.47, e) + dens * 0.1 + hash2(ix, iz, 7) * 0.08, lerp(0.15, 0.2, e)));
     }
     while (i < gr.count) gr.setMatrixAt(i++, m.makeScale(0, 0, 0));
     gr.instanceMatrix.needsUpdate = true; if (gr.instanceColor) gr.instanceColor.needsUpdate = true;
@@ -639,8 +652,8 @@ export class WorldView {
     for (const c of this.lazy) {
       const d = dist2(c.x, c.z, px, pz), vis = d < view * (c.near ? 0.5 : 1) + 145;
       if (vis && !c.o) { if (d < 260) { c.o = c.make(); for (const o of c.o) { this.group.add(o); o.visible = true; } } else (todo ??= []).push(c); }
-      else if (!vis && c.o && d > view + 520) { for (const o of c.o) { this.group.remove(o); const m = o as THREE.Mesh; if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); else { m.geometry.dispose(); const t = (m.material as THREE.MeshLambertMaterial).map; if (t) { t.dispose(); (m.material as THREE.Material).dispose(); } } } delete c.o; }
-      if (c.o) for (const o of c.o) o.visible = vis;
+      else if (!vis && c.o && d > view + 520) { for (const o of c.o) { this.group.remove(o); const m = o as THREE.Mesh; if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); else { m.geometry.dispose(); const t = (m.material as THREE.MeshStandardMaterial).map; if (t) { t.dispose(); (m.material as THREE.Material).dispose(); allMaterials.delete(m.material as THREE.Material); } } } delete c.o; }
+      if (c.o) for (const o of c.o) { o.visible = vis; const lod = o.userData['lod'] as [THREE.BufferGeometry, THREE.BufferGeometry] | undefined; if (vis && lod) { const g = lod[d < this.treeRange ? 0 : 1]; if ((o as THREE.Mesh).geometry !== g) (o as THREE.Mesh).geometry = g; } }
     }
     if (todo) { todo.sort((a, b) => dist2(a.x, a.z, px, pz) - dist2(b.x, b.z, px, pz)); for (const c of todo) { if (!spare()) break; c.o = c.make(); for (const o of c.o) this.group.add(o); } }
     let changed = false; const queue: [Cell, 1 | 2, number][] = [];
@@ -663,7 +676,12 @@ export class WorldView {
     for (const c of this.chunks) c.o.visible = dist2(c.x, c.z, px, pz) < view * (c.near ? 0.5 : 1) + 145;
     this.stream(px, pz, view);
     for (const c of this.crops) { const d = dist2(c.x, c.z, px, pz); c.im.geometry = d < this.cropNear ? c.hi : c.lo; c.im.castShadow = c.tall && d < 45; }
-    for (const [id, r] of this.roofs) r.visible = id !== inside;
+    wind.value = t;
+    // The rooms around the player, nearest first: this is what keeps sky and sun out of them
+    const day = 1 - night, near = [...this.interiors.keys()].map((id) => { const b = buildingById(id); return { b, d: id === inside ? -1 : dist2(b.x, b.z, px, pz) }; }).sort((a, b) => a.d - b.d);
+    for (let i = 0; i < 4; i++) { const q = near[i]?.b; if (!q) { setRoom(i); continue; } const y = this.y(q.x, q.z), barn = openRoof(q); setRoom(i, roomBox(q), y - 0.5, y + (barn ? q.h + q.w * 0.3 : q.h), q.kind === 'mine' ? 0.1 : barn ? 0.34 + day * 0.3 : 0.24 + day * 0.4, lerp(barn ? 0.5 : 1.2, barn ? 0.42 : 0.85, day)); }
+    light.uFill.value.setRGB(1, lerp(0.7, 0.86, day), lerp(0.42, 0.7, day));
+    this.pane.opacity = lerp(0.2, 0.55, night); this.pane.emissiveIntensity = night * 0.7; this.pane.color.setRGB(lerp(0.28, 0.1, night), lerp(0.34, 0.1, night), lerp(0.36, 0.1, night));
     this.vanes.forEach((v, i) => (v.rotation.z = -t * (0.8 + i * 0.13)));
     this.layGrass(px, pz);
     this.glass.color.setRGB(lerp(0.16, 1, night), lerp(0.2, 0.72, night), lerp(0.24, 0.34, night));

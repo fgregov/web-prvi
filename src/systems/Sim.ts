@@ -58,6 +58,8 @@ export class Sim {
   downed = false;
   time = 0;
   playerSpeed = 0; horseSpeed = 0; inWater = false;
+  /** Velocity on foot in m/s; `playerSpeed` is its length. */
+  readonly vel: [number, number] = [0, 0];
   prev = { x: 0, z: 0, yaw: 0, hx: 0, hz: 0, hyaw: 0 };
   debug: string[] = [];
   checkpoint: GameState | null = null;
@@ -555,11 +557,19 @@ export class Sim {
     const sprint = it.sprint && len > 0.3 && !this.sprintLock && !it.aim && c.reloadLeft <= 0;
     let want = len * (sprint ? 5.5 : it.aim ? 2.1 : it.walk ? 1.8 : 3.5);
     if (len > 0.01) this.moveYaw = yawOf(it.mx, it.mz);
-    let dir = this.moveYaw;
-    if (c.dodge > 0) { want = 7.5; dir = yawOf(c.dodgeDir[0], c.dodgeDir[1]); this.playerSpeed = want; }
-    this.playerSpeed = want > this.playerSpeed ? Math.min(want, this.playerSpeed + 13 * dt) : Math.max(want, this.playerSpeed - 20 * dt);
+    // The body has momentum: the legs push the velocity toward what is asked, so starts, stops and turns take a step or two
+    const V = this.vel, now = Math.hypot(V[0], V[1]); if (this.playerSpeed < 0.01) V[0] = V[1] = 0; else if (now > this.playerSpeed + 0.01) { V[0] *= this.playerSpeed / now; V[1] *= this.playerSpeed / now; }
+    const off = Math.abs(wrapAngle(this.moveYaw - p.yaw));
+    // From a standstill the body turns on its feet first; at a run a sharp turn is braked, then pushed off again
+    if (len > 0.01 && !it.aim && off > 1.25 && this.playerSpeed < 2.2) want = Math.min(want, 0.55);
+    if (c.dodge > 0) { want = 7.5; const d = yawOf(c.dodgeDir[0], c.dodgeDir[1]); V[0] = Math.sin(d) * want; V[1] = Math.cos(d) * want; }
+    else {
+      const tx = Math.sin(this.moveYaw) * want, tz = Math.cos(this.moveYaw) * want, dx = tx - V[0], dz = tz - V[1], dl = Math.hypot(dx, dz), slow = V[0] * dx + V[1] * dz < 0;
+      const a = (want < 0.05 ? 11 : slow ? 13 : 7.5) * (this.inWater ? 0.6 : 1) * dt; if (dl <= a) { V[0] = tx; V[1] = tz; } else { V[0] += (dx / dl) * a; V[1] += (dz / dl) * a; }
+    }
+    this.playerSpeed = Math.hypot(V[0], V[1]); const dir = this.playerSpeed > 0.02 ? yawOf(V[0], V[1]) : this.moveYaw;
     if (sprint) { p.stamina = Math.max(0, p.stamina - 10 * dt); this.restT = 0; } else { this.restT += dt; if (this.restT > 0.7) p.stamina = Math.min(100, p.stamina + 18 * this.well.staminaRegenMultiplier() * dt); }
-    if (it.aim) p.yaw = turnTo(p.yaw, it.aimYaw, dt * 14); else if (len > 0.01) p.yaw = turnTo(p.yaw, this.moveYaw, dt * 11);
+    if (it.aim) p.yaw = turnTo(p.yaw, it.aimYaw, dt * 14); else if (len > 0.01) p.yaw = turnTo(p.yaw, this.moveYaw, dt * lerp(9.5, 6.5, clamp((this.playerSpeed - 2) / 3.5, 0, 1)));
     if (this.playerSpeed > 0.02) {
       const sx = Math.sin(dir), sz = Math.cos(dir), v = this.playerSpeed * this.slopeFactor(p.position.x, p.position.z, sx, sz) * dt;
       let [x, z] = this.world.move(p.position.x, p.position.z, sx * v, sz * v, 0.38);
@@ -568,7 +578,8 @@ export class Sim {
       const h = this.horse(), hd = dist2(h.x, h.z, x, z);
       if (hd < 0.85 && hd > 0.01) { const q = this.world.move(x, z, ((x - h.x) / hd) * (0.85 - hd), ((z - h.z) / hd) * (0.85 - hd), 0.38); x = q[0]; z = q[1]; }
       const m = dist2(x, z, p.position.x, p.position.z);
-      if (m < v * 0.3 && want > 0) this.playerSpeed = Math.min(this.playerSpeed, 1.2);
+      // Along a wall only what is left of the motion counts, so the legs never run on the spot
+      if (m < v * 0.75) { const k = Math.max(m / Math.max(v, 1e-6), want > 0 && m > 1e-4 ? 0.25 : 0); V[0] *= k; V[1] *= k; this.playerSpeed *= k; }
       p.position.x = x; p.position.z = z;
     }
     this.inWater = this.world.waterDepth(p.position.x, p.position.z) > 0.2;

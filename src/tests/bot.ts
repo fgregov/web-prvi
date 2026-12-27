@@ -100,12 +100,14 @@ export class Bot {
       if (!a) throw new Error('No NPC ' + id);
       this.settle();
       if (this.dist(a.x, a.z) > 2.4) this.walk(a.x, a.z, 2.3);
-      for (let i = 0; i < 8; i++) { const d = this.dist(a.x, a.z) || 1; if (g.target()?.kind === 'talk') break; this.tick(((a.x - this.p.x) / d) * 0.4, ((a.z - this.p.z) / d) * 0.4); }
+      for (let i = 0; i < 45; i++) { const d = this.dist(a.x, a.z) || 1, q = g.target(); if (q?.kind === 'talk' && (q.actor.id === id || i > 30)) break; this.tick(((a.x - this.p.x) / d) * 0.4, ((a.z - this.p.z) / d) * 0.4); }
       const tg = g.target();
       if (tg?.kind === 'talk' && tg.actor.id === id && g.interact()) break;
       this.wait(1);
       if (t === 11) throw new Error(`Razgovor s ${id} nije moguć; meta: ${tg?.label}; st=${a.st} d=${this.dist(a.x, a.z).toFixed(1)}`);
     }
+    // The shop may open while the bot is still walking to it, so its choice is read from the dialogue itself
+    if (picks[0] === '*') picks = g.choices().some((c) => c.c.t.includes('Are you trading')) ? ['Are you trading', 'Wait until'] : ['your goods'];
     for (const k of picks) this.pick(k);
     this.finish();
   }
@@ -119,11 +121,11 @@ export class Bot {
   /** Kupnja kod Ade, uključujući čekanje otvaranja ako je zatvoreno. */
   shop() {
     const g = this.g;
-    this.talk('ada', g.shopRefusal('miller') ? ['Are you trading', 'Wait until'] : ['your goods']);
+    this.talk('ada', ['*']);
     for (let i = 0; i < 5; i++) if (g.s.player.reserveAmmo < 60) g.eco.buy('miller', 'ammo');
     for (let i = 0; i < 3; i++) if (g.count('bandage') < 4) g.eco.buy('miller', 'bandage');
   }
-  use2(id: string, picks: string[]) { const o = OBJECTS.find((x) => x.id === id)!; this.settle(); this.walk(o.x, o.z + 1.4, 0.5); for (let i = 0; i < 8 && this.dist(o.x, o.z) > 0.9; i++) this.tick(0, -0.5); if (!this.g.interact()) throw new Error('Objekt ' + id); for (const k of picks) this.pick(k); this.g.closeDialogue(); }
+  use2(id: string, picks: string[]) { const o = OBJECTS.find((x) => x.id === id)!; this.settle(); this.walk(o.x, o.z + 1.4, 0.5); for (let i = 0; i < 60 && this.dist(o.x, o.z) > 0.9; i++) this.tick(0, -0.5); for (let i = 0; i < 600; i++) { const q = this.g.target(); if (q?.kind === 'obj' && q.obj.id === id) break; this.tick(); } if (!this.g.interact()) throw new Error('Objekt ' + id); for (const k of picks) this.pick(k); this.g.closeDialogue(); }
   use(id: string) {
     const o = OBJECTS.find((x) => x.id === id)!;
     this.settle();

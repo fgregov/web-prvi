@@ -10,7 +10,12 @@ import { FURN, BUILDINGS, L } from '../world/layout';
 import { Geo, MAT, blobTexture, glowTexture } from './geo';
 import { BEATS, STRIDE, charMat, hold, load, makeCart, makeCow, makeDeer, makeHen, makeHorse, makeHuman, makeRabbit, makeSheep, poseHorse, poseHuman, strideOf, toolFor, type HorseLook, type Human, type Pose, type Quad } from './models';
 import { QUALITY, WorldView, type Quality } from './WorldView';
+import { ceiling, openRoof } from './interior';
+import { light, loadSurfaces } from './material';
 
+// A filmic curve with a little more contrast and colour than plain AgX: deep shade, no neon highlights
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `vec3 CustomToneMapping( vec3 color ) {
+vec3 c=pow(max(AgXToneMapping(color),0.),vec3(1.24));float l=dot(c,vec3(.2126,.7152,.0722));return clamp(l+(c-l)*1.3,0.,1.); }`);
 export interface CamState { yaw: number; pitch: number; aim: boolean; shake: number }
 type View = { h?: Human; q?: Quad; r?: THREE.Group; cart?: ReturnType<typeof makeCart>; phase: number; stride: number; root: THREE.Object3D; x: number; z: number; yaw: number; seat: boolean; act: string };
 const view = (root: THREE.Object3D, o: Partial<View> = {}): View => ({ root, phase: Math.random(), stride: 0, x: 1e9, z: 0, yaw: 0, seat: false, act: '', ...o });
@@ -35,7 +40,7 @@ export class SceneRenderer {
   private sky: THREE.Mesh; private skyU: Record<string, THREE.IUniform>;
   private fog = new THREE.Fog(0xd9c7a2, 90, 480);
   private lights: THREE.PointLight[] = [];
-  private roomLight = new THREE.PointLight(0xffc07a, 0, 16, 1.2);
+  private env: THREE.WebGLRenderTarget | undefined; private envKey = ''; private pmrem: THREE.PMREMGenerator | undefined;
   private views = new Map<string, View>();
   private player!: View; private playerLook = '';
   private horse!: View; private horseType = '';
@@ -51,16 +56,16 @@ export class SceneRenderer {
 
   constructor(canvas: HTMLCanvasElement, private w: World) {
     this.three = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.three.toneMapping = THREE.ACESFilmicToneMapping; this.three.toneMappingExposure = 1.05;
+    this.three.toneMapping = THREE.CustomToneMapping; this.three.toneMappingExposure = 1.2;
     this.three.shadowMap.type = THREE.PCFShadowMap;
     this.world = new WorldView(w); this.scene.add(this.world.group);
     if (!SEATS.length) { for (const b of BUILDINGS) if (b.enter) for (const f of FURN[b.kind] ?? []) if (f.k === 'chair') SEATS.push(L(b, f.x, f.z)); for (const q of w.props) if (q.k === 'bench' || q.k === 'log') SEATS.push([q.x, q.z]); }
     const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2);
     this.blobs = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0x17100a, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 160); this.blobs.frustumCulled = false; this.blobs.renderOrder = 2; this.scene.add(this.blobs);
-    this.scene.fog = this.fog; this.scene.add(this.hemi, this.sun, this.sun.target, this.roomLight);
+    this.scene.fog = this.fog; this.scene.add(this.hemi, this.sun, this.sun.target);
     this.sun.castShadow = true;
     const sc = this.sun.shadow.camera; sc.left = sc.bottom = -52; sc.right = sc.top = 52; sc.near = 1; sc.far = 240; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05;
-    for (let i = 0; i < 5; i++) { const l = new THREE.PointLight(0xffb060, 0, 19, 1.4); this.lights.push(l); this.scene.add(l); }
+    for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(0xffc284, 0, 19, 1.5); this.lights.push(l); this.scene.add(l); }
     this.skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunC: { value: new THREE.Color() }, sunD: { value: new THREE.Vector3() }, night: { value: 0 }, cloud: { value: 0 }, t: { value: 0 } };
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1200, 24, 16), new THREE.ShaderMaterial({ uniforms: this.skyU, side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: 'varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -69,7 +74,7 @@ float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(
 float f(vec2 p){return n(p)*.5+n(p*2.1)*.27+n(p*4.3)*.15+n(p*8.7)*.08;}
 void main(){vec3 d=normalize(vD);float y=max(d.y,0.);vec3 c=mix(hor,top,pow(smoothstep(0.,.62,y),.65));
 float s=max(dot(d,sunD),0.);c+=sunC*(pow(s,900.)*4.+pow(s,24.)*.3+pow(s,5.)*.14);
-if(d.y>.02){vec2 p=d.xz/(d.y+.16)*1.3;float m=f(p+vec2(t*.004,0.));float a=smoothstep(.56-cloud*.32,.86-cloud*.18,m)*smoothstep(.02,.2,d.y);vec3 cc=mix(mix(vec3(1.),hor,.45)*(1.-cloud*.32),top*1.9,night*.85);cc+=sunC*pow(s,6.)*.35;c=mix(c,cc,a*(.75-night*.35));
+if(d.y>.02){vec2 p=d.xz/(d.y+.16)*1.3;float m=f(p+vec2(t*.004,0.));float a=smoothstep(.56-cloud*.32,.86-cloud*.18,m)*smoothstep(.02,.2,d.y);vec3 cc=mix(mix(vec3(1.25),hor,.3)*(1.-cloud*.32),top*1.9,night*.85);cc+=sunC*pow(s,6.)*.35;c=mix(c,cc,a*(.75-night*.35));
 vec2 g=floor(d.xz/(d.y+.35)*170.);float st=step(.9975,h(g))*night*(1.-a);c+=vec3(.85,.9,1.)*st*(.35+.65*h(g+3.));}
 gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` }));
     this.sky.frustumCulled = false; this.sky.renderOrder = -1; this.scene.add(this.sky);
@@ -79,13 +84,18 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 24), new THREE.MeshBasicMaterial({ color: 0xf0c66a, transparent: true, opacity: 0.85, depthWrite: false })); this.ring.rotation.x = -Math.PI / 2; this.scene.add(this.ring);
     const ag = new Geo(); ag.box(0, 0.2, 0, 0.08, 0.3, 0.08, 0xe0562f).box(0, -0.05, 0, 0.08, 0.08, 0.08, 0xe0562f); this.alertGeo = ag.build();
   }
+  private surf = 0;
+  /** Fetches the local textures; awaited once while the game starts. */
+  async load(k: 'low' | 'medium' | 'high') { this.surf = QUALITY[k].tex; await loadSurfaces(QUALITY[k].tex); }
   setQuality(k: 'low' | 'medium' | 'high') {
-    this.q = QUALITY[k]; this.world.cropNear = { low: 13, medium: 20, high: 30 }[k]; this.world.streetRange = this.q.street;
+    this.q = QUALITY[k]; this.world.cropNear = { low: 13, medium: 20, high: 30 }[k]; this.world.streetRange = this.q.street; this.world.treeRange = { low: 70, medium: 130, high: 190 }[k];
     this.three.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.ratio));
     const on = this.q.shadows > 0;
     if (this.three.shadowMap.enabled !== on) { this.three.shadowMap.enabled = on; this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true; }); }
     this.sun.castShadow = on; (this.blobs.material as THREE.MeshBasicMaterial).opacity = on ? 0.42 : 0.62;
     if (on && this.sun.shadow.mapSize.x !== this.q.shadows) { this.sun.shadow.mapSize.set(this.q.shadows, this.q.shadows); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
+    light.uSunIn.value = on ? 1 : 0; light.uBump.value = this.q.bump; this.envKey = '';
+    if (this.surf && this.surf !== this.q.tex) { this.surf = this.q.tex; void loadSurfaces(this.q.tex); }
     this.world.setGrass(this.q.grass);
     this.fx.scale = this.q.particles;
     this.resize();
@@ -153,14 +163,14 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     for (const [id, m] of this.world.gates) { const open = g.flag(id); m.visible = !open; }
   }
 
-  private daylight(g: Sim, px: number, pz: number, py: number) {
+  private daylight(g: Sim, px: number, pz: number, py: number, inside?: string) {
     const h = g.hour(), wt = g.s.world.weather, cloud = { clear: 0.12, dusty: 0.35, overcast: 0.85, rain: 1 }[wt];
     const day = smooth(5, 7.4, h) * (1 - smooth(18.6, 20.8, h)), gold = Math.max(0, 1 - Math.abs(h - 6.6) / 1.9) + Math.max(0, 1 - Math.abs(h - 18.9) / 2);
     this.night = 1 - day;
     const a = ((h - 6) / 13.4) * Math.PI, sun = this.skyU['sunD']!.value as THREE.Vector3;
     if (day > 0.02) sun.set(Math.cos(a) * 0.95, Math.max(0.1, Math.sin(a)), 0.42).normalize(); else sun.set(-0.45, 0.72, 0.35).normalize();
     const c = (d: number, n: number, gd: number) => new THREE.Color(n).lerp(new THREE.Color(d), day).lerp(new THREE.Color(gd), clamp(gold, 0, 1) * 0.72);
-    const top = c(0x4f86ad, 0x0c1730, 0x5a6f96), hor = c(0xe3d3ad, 0x25344d, 0xf0a868), grey = new THREE.Color(0x8d9290).multiplyScalar(0.25 + day * 0.75);
+    const top = c(0x3d78ab, 0x0c1730, 0x5a6f96), hor = c(0xc8d3d4, 0x25344d, 0xf0a868), grey = new THREE.Color(0x8d9290).multiplyScalar(0.25 + day * 0.75);
     top.lerp(grey, cloud * 0.62); hor.lerp(grey, Math.max(0, cloud - 0.3) * 0.75); if (wt === 'dusty') hor.lerp(new THREE.Color(0xd0a468).multiplyScalar(0.25 + 0.75 * day), 0.6);
     (this.skyU['top']!.value as THREE.Color).copy(top); (this.skyU['hor']!.value as THREE.Color).copy(hor);
     (this.skyU['sunC']!.value as THREE.Color).copy(c(0xffeecb, 0x9fb4d8, 0xffa860)).multiplyScalar(day > 0.02 ? 1 - cloud * 0.75 : 0.35);
@@ -168,14 +178,30 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     this.fog.color.copy(hor); const vis = { clear: 1, dusty: 0.5, overcast: 0.85, rain: 0.6 }[wt];
     this.fog.near = this.q.view * 0.22 * vis; this.fog.far = this.q.view * vis * 1.02;
     // Mjesečina je namjerno jaka: noć mora biti čitljiva bez dizanja svjetline.
-    this.sun.color.copy(c(0xfff1d6, 0x9db8e8, 0xffb878)); this.sun.intensity = lerp(1.7, 2.7 * (1 - cloud * 0.55), day);
-    this.hemi.color.copy(c(0xd4e2ea, 0x7088b4, 0xf0c8a0)); this.hemi.groundColor.copy(c(0xb8946a, 0x46506a, 0xb08058)); this.hemi.intensity = lerp(2.9, 2.1 + cloud * 0.5, day);
+    this.sun.color.copy(c(0xfff1d6, 0x9db8e8, 0xffb878)); this.sun.intensity = lerp(1.5, 4.6 * (1 - cloud * 0.62), day);
+    this.hemi.color.copy(c(0xd4e2ea, 0x7088b4, 0xf0c8a0)); this.hemi.groundColor.copy(c(0xb8946a, 0x46506a, 0xb08058)); this.hemi.intensity = lerp(2.3, 1.45 + cloud * 0.95, day);
     const st = 104 / 1024;
     const sx = Math.round(px / st) * st, sz = Math.round(pz / st) * st;
     this.sun.target.position.set(sx, py, sz); this.sun.position.set(sx + sun.x * 110, py + sun.y * 110, sz + sun.z * 110);
-    // Mali fiksni skup lokalnih svjetala na najbližim fenjerima i vatrama
-    const src = [...this.world.fires.map((p) => ({ p, f: true })), ...(this.night > 0.15 ? this.world.lamps.map((p) => ({ p, f: false })) : [])].map((s) => ({ ...s, d: dist2(s.p.x, s.p.z, px, pz) })).filter((s) => s.d < 60).sort((x, y) => x.d - y.d);
-    this.lights.forEach((l, i) => { const s = src[i]; if (!s) { l.intensity = 0; return; } l.position.copy(s.p); if (s.f) l.position.y += 0.6; l.intensity = s.f ? (12 + Math.sin(this.t * 11) * 2 + Math.sin(this.t * 17) * 1.5) * (0.35 + this.night) : 22 * this.night; });
+    // A small fixed set of local lights serves the nearest fires, street lamps and, first of all, the lamps of the room the player is in
+    const src: { p: THREE.Vector3; k: number; f?: boolean; d: number }[] = [];
+    const add = (l: readonly THREE.Vector3[], k: number, f = false, near = 0) => { for (const p of l) { const d = dist2(p.x, p.z, px, pz); if (d < 60) src.push({ p, k, f, d: d - near }); } };
+    add(this.world.fires, 0, true);
+    for (const [id, l] of this.world.roomLamps) if (id === inside) add(l, lerp(3.2, 7.5, this.night) * Math.min(1, 2.6 / Math.max(1, l.length) + 0.25), false, 40); else if (this.night > 0.15) add(l, 4 * this.night, false, -6);
+    if (this.night > 0.15) add(this.world.lamps, 15 * this.night);
+    src.sort((x, y) => x.d - y.d);
+    this.lights.forEach((l, i) => { const s = i < this.q.lights ? src[i] : undefined; if (!s) { l.intensity = 0; return; } l.position.copy(s.p); l.position.y += s.f ? 0.6 : -0.05; l.intensity = s.f ? (8 + Math.sin(this.t * 11) * 1.4 + Math.sin(this.t * 17)) * (0.35 + this.night) : s.k * (1 + Math.sin(this.t * 7 + i * 2) * 0.02); });
+    light.uWet.value += ((wt === 'rain' ? 1 : 0) - light.uWet.value) * 0.01;
+    this.reflect();
+  }
+  /** The sky, seen from the ground, is what metal, water and wet earth reflect. Refreshed only when it has visibly changed. */
+  private reflect() {
+    if (!this.q.env) { this.scene.environment = null; return; }
+    const c = (this.skyU['hor']!.value as THREE.Color), key = [c.r, c.g, c.b, this.night].map((v) => Math.round(v * 12)).join(); if (key === this.envKey) return; this.envKey = key;
+    const sc = new THREE.Scene(), sky = new THREE.Mesh(this.sky.geometry, this.sky.material), gr = new THREE.Mesh(new THREE.CircleGeometry(1100, 24), new THREE.MeshBasicMaterial({ color: this.hemi.groundColor.clone().multiplyScalar(lerp(0.12, 0.5, 1 - this.night)) })); gr.rotation.x = -Math.PI / 2; gr.position.y = -4; sc.add(sky, gr);
+    const cl = (this.skyU['sunC']!.value as THREE.Color).clone(); (this.skyU['sunC']!.value as THREE.Color).multiplyScalar(0.25);
+    this.pmrem ??= new THREE.PMREMGenerator(this.three); const next = this.pmrem.fromScene(sc, 0, 0.5, 3000); (this.skyU['sunC']!.value as THREE.Color).copy(cl);
+    this.env?.dispose(); this.env = next; this.scene.environment = next.texture; this.scene.environmentIntensity = 0.55; gr.geometry.dispose(); gr.material.dispose();
   }
 
   private pose(o: Partial<Pose>): Pose { return { speed: 0, phase: 0, t: this.t, aim: 0, ride: false, gait: 0, down: 0, hurt: 0, talk: false, seat: false, carry: false, surrender: false, long: false, reload: 0, dodge: 0, turn: 0, tired: false, ...o }; }
@@ -200,7 +226,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     const f0 = Math.floor(before), a = before - f0, b = after - f0, seen: number[] = [];
     BEATS[gait].forEach((t, i) => { if (seen.includes(t)) return; if ((t >= a && t < b) || (t + 1 >= a && t + 1 < b)) { seen.push(t); const fz = i < 2 ? 0.5 : -0.65, hx = x + Math.sin(yaw) * fz, hz = z + Math.cos(yaw) * fz, surf = this.surfaceAt(hx, hz); this.onStep?.({ kind: 'hoof', surf, x: hx, z: hz, own, power, gait }); if (surf !== 'wood' && dist2(x, z, this.eye.x, this.eye.z) < 60) this.fx.dust(hx, y, hz, gait === 'gallop' ? 3 : gait === 'canter' ? 2 : 1, gait === 'walk' ? 0.18 : 0.4, surf === 'water' || this.wet); } });
   }
-  private aimK = 0; private downT = 0;
+  private aimK = 0; private downT = 0; private roomK = 0;
 
   render(g: Sim, alpha: number, dt: number, cs: CamState, playing: boolean, showPlayer = true) {
     this.t += dt;
@@ -291,8 +317,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     if (this.smokeT <= 0) { this.smokeT = 0.16; for (const f0 of this.world.fires) if (dist2(f0.x, f0.z, ip.x, ip.z) < 80) { for (let i = 0; i < 2; i++) this.fx.emit(f0.x + (Math.random() - 0.5) * 0.3, f0.y, f0.z + (Math.random() - 0.5) * 0.3, 0, 1.3 + Math.random(), 0, 0.45, 0.5, -0.5, 1, 0.42 + Math.random() * 0.2, 0.1, 0.8); if (Math.random() < 0.5) this.fx.emit(f0.x, f0.y + 0.8, f0.z, 0.25, 1.1, 0.1, 2.6, 0.4, 0.55, 0.42, 0.4, 0.38, 0.17); } if (Math.random() < 0.6) for (const c of this.world.chimneys) if (dist2(c.x, c.z, ip.x, ip.z) < 110 && Math.random() < 0.5) this.fx.emit(c.x, c.y, c.z, 0.45, 0.9, 0.1, 4, 0.55, 0.6, 0.55, 0.52, 0.5, 0.2); }
     if (s.world.weather === 'dusty' && Math.random() < dt * 14) { const an = Math.random() * 6.28, r = 6 + Math.random() * 22; this.fx.emit(ip.x + Math.sin(an) * r, py + 0.5 + Math.random() * 2, ip.z + Math.cos(an) * r, 5, 0.2, 1.2, 1.8, 1.6, 1, 0.66, 0.48, 0.29, 0.13); }
     const inside = this.w.buildingAt(ip.x, ip.z);
-    this.daylight(g, ip.x, ip.z, py);
-    if (inside) { this.roomLight.position.set(inside.x, this.w.terrain.height(inside.x, inside.z) + inside.h - 0.5, inside.z); this.roomLight.intensity = 9 + this.night * 14; this.roomLight.distance = Math.max(inside.w, inside.d) * 1.3; } else this.roomLight.intensity = 0;
+    this.daylight(g, ip.x, ip.z, py, inside?.id);
     if (showPlayer) this.camera(g, rx, py, rz, dt, cs, inside);
     this.world.setChanges(s); this.world.update(ip.x, ip.z, this.q.view, this.night, inside?.id, this.t);
     this.fx.update(playing ? dt : 0, this.cam.position, s.world.weather === 'rain' && !inside && !this.reduceFx, py);
@@ -306,9 +331,11 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     if (this.first || Math.hypot(this.eye.x - x, this.eye.z - z) > 6) { this.eye.set(x, y, z); this.rideK = m ? 1 : 0; } else { const e = damp(calm ? 40 : 22, dt); this.eye.x = lerp(this.eye.x, x, e); this.eye.z = lerp(this.eye.z, z, e); this.eye.y = lerp(this.eye.y, y, damp(11, dt)); }
     const up = m && g.transition?.kind !== 'dismount' ? 1 : g.transition?.kind === 'mount' && g.transition.t / g.transition.dur > 0.55 ? 1 : 0; this.rideK += (up - this.rideK) * damp(4.5, dt);
     x = this.eye.x; y = this.eye.y; z = this.eye.z; const rk = this.rideK;
-    const want = cs.aim ? lerp(2.5, 3.9, rk) : inside ? 4.4 : lerp(5.7, 8 + (calm ? 0 : clamp((sp - 6) / 7, 0, 1) * 1.6), rk);
-    const pitch = inside && !cs.aim ? clamp(cs.pitch, 0.3, 1.15) : cs.pitch;
-    const side = cs.aim ? 0.72 : inside ? 0.2 : 0.35, py = y + lerp(1.62, 2.35, rk);
+    // Indoors the camera comes in over the shoulder and stays under the ceiling, free to look up at it
+    this.roomK += ((inside && !openRoof(inside) ? 1 : 0) - this.roomK) * (this.first ? 1 : damp(calm ? 40 : 6, dt)); const ik = this.roomK * (1 - rk);
+    const want = cs.aim ? lerp(2.5, 3.9, rk) : lerp(lerp(inside ? 4.2 : 5.4, 2.7, ik), 8 + (calm ? 0 : clamp((sp - 6) / 7, 0, 1) * 1.6), rk);
+    const pitch = cs.pitch, roof = inside ? this.w.terrain.height(inside.x, inside.z) + (openRoof(inside) ? inside.h - 0.2 : ceiling(inside)) - 0.3 : 1e9;
+    const side = cs.aim ? 0.72 : lerp(0.35, 0.5, ik), py = Math.min(roof, y + lerp(1.6, 2.35, rk));
     const cy = Math.cos(cs.yaw), sy = Math.sin(cs.yaw), cp = Math.cos(pitch), spc = Math.sin(pitch);
     // desno od smjera pogleda (sy,cy) je (-cy, sy)
     const tx = x - cy * side, tz = z + sy * side, dx = -sy * cp, dy = spc, dz = -cy * cp;
@@ -321,7 +348,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     if (this.camDist > d + 0.5) this.camDist = d + 0.5;
     if (this.first) this.camDist = d;
     const c = new THREE.Vector3(px + dx * this.camDist, py + dy * this.camDist, pz + dz * this.camDist);
-    c.y = Math.max(c.y, this.w.ground(c.x, c.z) + 0.35);
+    c.y = Math.min(roof, Math.max(c.y, this.w.ground(c.x, c.z) + 0.35));
     this.camPos.lerp(c, this.first ? 1 : damp(30, dt)); this.first = false;
     this.cam.position.copy(this.camPos);
     const sk = calm || this.reduceFx ? 0 : cs.shake * this.shakeScale;

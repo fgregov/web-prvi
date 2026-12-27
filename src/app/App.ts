@@ -59,6 +59,7 @@ export class App {
     await phase('Shaping the terrain and the river', 0.1); this.world = new World();
     await phase('Laying out roads and trails', 0.35); this.nav = new Nav(this.world);
     await phase('Building towns and wilderness', 0.5); this.r = new SceneRenderer(this.canvas, this.world);
+    await phase('Loading wood, stone and leather', 0.62); await this.r.load(this.settings.quality);
     this.r.onStep = (e) => { if (this.sim) this.audio.step(e); };
     await phase('Drawing the map', 0.78); this.mapImage = paintMap(this.world);
     this.hud = new Hud(this.mapImage, () => this.settings, () => this.toggleTutorial(), () => this.action('map')); this.ui.prepend(this.hud.root);

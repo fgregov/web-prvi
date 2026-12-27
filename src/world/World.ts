@@ -53,6 +53,8 @@ export class World {
       wall(-hw - T, -hd, -hw + T, hd); wall(hw - T, -hd, hw + T, hd);
       const g = b.doorW / 2;
       const gap = (z: number) => { wall(-hw, z - T, -g, z + T); wall(g, z - T, hw, z + T); wall(-g, z - T, g, z + T, y + 2.6); };
+      // The slab over the room: nothing, the camera included, passes up through it
+      this.col.addBox({ ...rect(-hw, -hd, hw, hd), y0: y + (b.floors === 2 ? 3.36 : b.h - 0.1), y1: top + 0.4 });
       gap(hd);
       if (b.back) gap(-hd); else wall(-hw, -hd - T, hw, -hd + T);
       for (const f of FURN[b.kind] ?? []) if (!f.soft) this.col.addBox({ ...rect(f.x - f.w / 2, f.z - f.d / 2, f.x + f.w / 2, f.z + f.d / 2), y0: y - 1, y1: y + f.h });
