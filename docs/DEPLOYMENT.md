@@ -5,7 +5,7 @@ npm ci
 npm run build
 ```
 
-The result is `dist/`: `index.html`, one script, one stylesheet, fonts and `licence.txt`. The script is about 1009 kB, 302 kB after gzip.
+The result is `dist/`: `index.html`, one script, one stylesheet, fonts and `licence.txt`. The script is about 1250 kB, 392 kB after gzip.
 
 Any static file server is enough.
 
@@ -22,4 +22,4 @@ Any static file server is enough.
 
 **Saves** belong to the domain and browser. Moving to another domain leaves them behind, so players should export first.
 
-Version 1.1 has not been deployed to a public address as part of this work.
+Version 1.2 has not been deployed to a public address as part of this work.

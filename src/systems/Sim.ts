@@ -168,7 +168,7 @@ export class Sim {
     if (x.completed) return;
     x.endingId = expansionEnding(x); x.completed = true;
     if (x.endingId === 'fairer') this.setFlag('fair_trade');
-    if (x.endingId === 'accord') this.setFlag('rail_pass');
+    if (x.endingId === 'accord') { this.setFlag('rail_pass'); this.setFlag('council_fare'); }
     this.log('m19', 'Frontier ending: ' + EXPANSION_ENDINGS[x.endingId].title);
     this.bus.emit('ending', { id: 'x_' + x.endingId });
   }
@@ -237,7 +237,7 @@ export class Sim {
     if (this.downed || this.inCombat() || this.actors.some((a) => a.hostile && a.st !== 'defeated' && dist2(a.x, a.z, p.x, p.z) < 40)) return 'Nobody leaves while there is trouble nearby.';
     return this.canFastTravel() ?? (this.storyBusy() ? 'Your current business cannot wait for a coach.' : undefined);
   }
-  coachFare(from: string, to: string) { return fare(from, to, this.flag('rail_pass')); }
+  coachFare(from: string, to: string) { const f = fare(from, to, this.flag('rail_pass')); return this.flag('council_fare') ? { ...f, cents: Math.round(f.cents / 2) } : f; }
   /** One transaction: pay, travel and arrive together, or nothing at all. The horse is led behind the coach. */
   coach(from: string, to: string): string | undefined {
     const a = STAGE_STOPS[from], b = STAGE_STOPS[to]; if (!a || !b || from === to) return 'There is no such connection.';

@@ -1,9 +1,22 @@
 import { h } from '../ui/dom';
+import { STREETS } from '../world/streets';
+import { POIS } from '../world/worldDefinition';
 import type { App } from './App';
 
 /** Development only. F3 shows live numbers about movement, people, sound and drawing. */
 export function debugView(app: App, ui: HTMLElement) {
   const el = h('pre', { hidden: true, style: 'position:absolute;left:50%;top:8px;margin:0;padding:8px 12px;background:#000b;color:#dfe;font:12px/1.35 monospace;pointer-events:none;z-index:5' }); ui.append(el);
+  // F4: streets, the road graph, place limits and people around the player, drawn over the view
+  const c = h('canvas', { width: 520, height: 520, hidden: true, style: 'position:absolute;right:8px;top:8px;background:#000c;pointer-events:none;z-index:5' }) as HTMLCanvasElement; ui.append(c);
+  addEventListener('keydown', (e) => { if (e.code === 'F4') { e.preventDefault(); c.hidden = !c.hidden; } });
+  setInterval(() => {
+    const g = app.sim, x = c.getContext('2d'); if (c.hidden || !g || !x) return; const p = g.s.player.position, k = 1.3, at = (a: number, b: number): [number, number] => [260 + (a - p.x) * k, 260 + (b - p.z) * k];
+    const line = (a: readonly [number, number], b: readonly [number, number]) => { x.beginPath(); x.moveTo(...at(...a)); x.lineTo(...at(...b)); x.stroke(); }; x.clearRect(0, 0, 520, 520); x.font = '11px monospace';
+    x.strokeStyle = '#caa24e'; x.lineWidth = 4; for (const s of STREETS) for (let i = 1; i < s.pts.length; i++) line(s.pts[i - 1]!, s.pts[i]!);
+    x.strokeStyle = '#5cf'; x.lineWidth = 1; for (const n of g.nav.nodes) if (Math.hypot(n.x - p.x, n.z - p.z) < 260) for (const [m] of n.e) { const q = g.nav.nodes[m]!; line([n.x, n.z], [q.x, q.z]); }
+    x.strokeStyle = '#7f7'; x.fillStyle = '#7f7'; for (const q of POIS) { x.beginPath(); x.arc(...at(q.x, q.z), q.r * k, 0, 7); x.stroke(); x.fillText(q.id, ...at(q.x, q.z)); }
+    x.fillStyle = '#f66'; for (const a of g.actors) if (!a.hidden) { const [X, Y] = at(a.x, a.z); x.fillRect(X - 2, Y - 2, 4, 4); } x.fillStyle = '#fff'; x.fillRect(257, 257, 6, 6);
+  }, 250);
   addEventListener('keydown', (e) => { if (e.code === 'F3') { e.preventDefault(); el.hidden = !el.hidden; } });
   setInterval(() => {
     const g = app.sim; if (el.hidden || !g) return; const i = app.r.three.info.render, p = g.s.player.position, a = app.audio.stats(), b = g.world.buildingAt(p.x, p.z);

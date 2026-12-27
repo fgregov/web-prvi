@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.2.0: The Frontier Expansion
+
+An upgrade in place. Every existing ID, coordinate, control and storage key is unchanged; the county grew around the old map.
+
+### Added
+- The county is 3200 × 3200 m instead of 1600 × 1600 m. Three new towns (Rivermark Landing, Juniper Reach, Slatewater Junction) and nine new farms. Last Ember, Copper Bend, Willow Crossing and Mercy Station are now places with named streets and houses. 279 buildings, 96 of them open to enter.
+- The Frontier Accord, chapters M10 to M19, after the original campaign: seven regional records, a hearing, and four endings that stand beside the original one.
+- 18 side stories, 7 more kinds of repeatable work, and the option to put a side job down.
+- 266 people: 82 named characters (42 of them new, with a personal history) and 184 residents. Everyone answers questions about the town, directions, work, news and worries.
+- Rooms, meals, doctors, shops and a second gunsmith in the new towns. Prices differ slightly by town.
+- Stagecoaches between seven towns and a boat across the ford.
+- Knocking on doors, sitting on benches and chairs, reading signposts and notice boards, fifteen landmarks.
+- Things in the world that appear because of finished stories.
+- Conversations that look back on the first campaign, and a Story So Far page in the journal.
+- Street names on corner posts and on the map, lettered signposts on county roads, more map filters, and each settlement's own working sounds.
+- F4 in development shows streets, the road graph, place limits and people.
+
+### Changed
+- Save schema 3. Saves from 1.0 and 1.1 are converted, and the original is kept.
+- The map shows less when zoomed out and street names when zoomed in.
+- After being knocked out, you wake at the nearest clinic.
+
+### Fixed during development
+- The doorways of inn rooms were too narrow for the walking grid, so guests and cooks could not reach some rooms.
+- Riding to a farm's roadside did not count as arriving there.
+- The People's Accord ending promised a fare that had already been granted earlier; it now brings its own.
+
 ## 1.1.0: The Living Frontier
 
 An upgrade in place. Quest IDs, world coordinates, controls, storage keys and the simulation/renderer split are unchanged.

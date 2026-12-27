@@ -20,13 +20,46 @@ Eleanor Reed was looking into the books of the Gray Lantern Company and disappea
 
 Evidence found early counts when its stage begins. Each reward is paid once per instance key. The ending is computed once in M09: revenge leads to a victory without peace; an independent inquiry needs all six pieces, community 30 and three allies; the court needs four; otherwise the community keeps the evidence.
 
+## The Frontier Accord (M10 to M19)
+
+Opens when the original campaign is finished and never changes it. Goods vanish on the road, a tenth at a time, and three towns blame one another.
+
+| Chapter | Summary | Choice |
+|---|---|---|
+| M10 The Morning After | Helen Price and a disputed notice (A1) | open inquiry, or evidence first |
+| M11 The Road to Rivermark | A sealed parcel to Rivermark (A2) | |
+| M12 The Price of a Sack of Grain | Three farms, three load books (A3) | sell together, compromise, or wait for one more record |
+| M13 The Timber Road | The timber road to Juniper (A4) | talk or fight; anyone can surrender |
+| M14 A Town Between Tracks | The station and its timetable (A5) | ask over the counter, or through the auditor |
+| M15 Names Worth Keeping | Malcolm Ash at Mercy (A6) | named, or kept out of the record |
+| M16 The Ledger and the Lantern | The dossier (A7) | the sheriff, or the seven towns |
+| M17 The Weight of a Promise | Bringing the witnesses to Slatewater | the law, neighbors, or a quiet road |
+| M18 The Junction Reckoning | The hearing with Arthur Crane | which record answers which claim, and how it ends |
+| M19 A Frontier of Our Own | What the towns support first, and who keeps the records | markets, records or roads |
+
+A witness who wants to stay unnamed stays unnamed; no chapter requires otherwise. The ending is computed once, in this fixed order: a formal inquiry gives **A Fairer Frontier**, or **The Long Road** if the inquiry was quiet, the witness anonymous and doubtful names withheld; terms agreed in the room give **The People's Accord**; reading it out gives the Accord if the farms or the inquiry were public, otherwise A Fairer Frontier; an incomplete record gives **A Costly Victory**. Each ending places its own objects in the world. A Fairer Frontier also lowers shop prices by 5 %, and the Accord cuts coach fares to a quarter.
+
 ## World
 
-Towns and villages: Last Ember, Copper Bend, Willow Crossing, Mercy Station. New in 1.1: Halfway Inn, Bellweather Farm, Sweetwater Orchard, Tanner Ranch. Wild places: Ashfall Canyon, Pineglass Ridge, Gray Lantern Yards, Widow's Ford, Crow's Rest. One real second is one minute in the game, so a day lasts 24 minutes.
+The county is 3200 × 3200 m. Coordinates of all older places are unchanged.
+
+| Settlement | Character | Buildings (open) | Residents |
+|---|---|---|---|
+| Last Ember | seven quarters around Founders Avenue, court, press, market | 58 (21) | 56 |
+| Copper Bend | mining town, cooperative, aid station | 34 (9) | 31 |
+| Willow Crossing | farming town, Grange, haymarket | 26 (7) | 23 |
+| Mercy Station | refuge, kitchen, reading room | 19 (6) | 19 |
+| Rivermark Landing | river port, exchange, customs | 39 (10) | 33 |
+| Juniper Reach | highland timber town | 29 (8) | 26 |
+| Slatewater Junction | railway and freight town | 36 (10) | 31 |
+
+Rural places: Halfway Inn, Bellweather Farm, Sweetwater Orchard, Tanner Ranch, Redfern Ranch, Dry Creek Homestead, Ambrose Farm, Larkspur Farm, Ellery Farm, Cutbank Ranch, Calder Homestead, Highmeadow Ranch, Three Pines. Wild places: Ashfall Canyon, Pineglass Ridge, Gray Lantern Yards, Widow's Ford, Crow's Rest. Every town has at least two ways in, and one road graph (785 nodes) connects them all. One real second is one minute in the game, so a day lasts 24 minutes.
 
 ## People
 
-40 story characters and 47 residents. A resident has a home and a role, and picks a spot that fits the hour: field, barn, counter, bench, bar, well. A spot holds one person at a time. Shots scatter people; they drop their work and return later. Residents exist only near the player and are recreated from the clock, so distance costs nothing. At midday Last Ember has at least 24 people in the street and buildings. Story characters are never removed by the density setting.
+82 named characters and 184 residents. A resident has a home and a role, and picks a spot that fits the hour: field, barn, counter, bench, bar, well. A spot holds one person at a time. Shots scatter people; they drop their work and return later. Residents exist only near the player and are recreated from the clock, so distance costs nothing. At midday the whole population of a town is in its streets and buildings. Thomas Grove drives to the market in Last Ember every third day and is then not in Willow Crossing. There are no children in the world; this is a choice, because a pursuit can happen in any street. Story characters are never removed by the density setting.
+
+Conversation begins with story topics, then everyday ones. Recently heard lines are kept back so neighbors do not repeat each other. Helping someone, a kind word or a shared ration raises community reputation by 1 or 2, at most twice a day; amends work only below zero, once every three days per town.
 
 ## Food, rest and rooms
 
@@ -39,11 +72,13 @@ Both values run from 0 to 100 and change only with played time. A normal day cos
 | Saloon room | $5 | | Bean stew | $3 | 30 |
 | | | | Packed meal | $3.50 | 35 |
 | | | | Frontier breakfast | $4 | 40 |
-| | | | Roast dinner | $6 | 60 |
+| Boarding houses, $3 to $5 | | | Roast dinner | $6 | 60 |
+| Pearl River Hotel | $6 / $9 | | | | |
+| Grand Junction Hotel | $7 / $10 | | | | |
 
 ## Economy
 
-Money is a whole number of cents and starts at $25. Community reputation changes purchase prices by −15 % to +20 %; buying always costs more than selling. Stock is renewed every morning.
+Money is a whole number of cents and starts at $25. Community reputation changes purchase prices by −15 % to +20 %; buying always costs more than selling. Towns differ by a few percent, never enough to profit from carrying goods between shops. Stock is renewed every morning. Coaches cost by distance and lead your horse behind; they refuse passengers in danger or while wanted.
 
 | Weapon | Price | Damage | Range | Rounds | Seconds between shots |
 |---|---|---|---|---|---|
@@ -55,7 +90,7 @@ Money is a whole number of cents and starts at $25. Community reputation changes
 | Silver Ridge Rifle | $150 | 62 | 80 m | 4 | 1.35 |
 | Black Mesa Special | $210 | 42 | 34 m | 6 | 0.56 |
 
-Dustrunner costs $85 and Ironhoof $110. The main story pays $307 in total. Hauling farm produce pays $6 a load, once a day per farm.
+Dustrunner costs $85 and Ironhoof $110. The original story pays $307 and the Accord $423. Hauling farm produce pays $6 a load, once a day per farm.
 
 ## Law
 
