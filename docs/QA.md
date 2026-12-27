@@ -23,7 +23,7 @@ E2e provjere trebaju dostupan paket `playwright` s Chromiumom. Nije u ovisnostim
 | e2e oružje | sve prolazi |
 | e2e sučelje | sve prolazi |
 | e2e rubni slučajevi | sve prolazi |
-| Deset minuta u pregledniku | @SOAK@ |
+| Deset minuta u pregledniku | 0 pogrešaka u konzoli, memorija 35 MB i oko 97 elemenata od početka do kraja |
 
 **Što znači „domena“ u tablici:** pravila igre odigrana su bez preglednika. Automatski igrač hoda, jaše, puca i razgovara kroz iste radnje koje poziva sučelje. „Preglednik“ znači produkcijski build u Chromiumu sa stvarnim tipkama i mišem.
 
@@ -72,7 +72,7 @@ E2e provjere trebaju dostupan paket `playwright` s Chromiumom. Nije u ovisnostim
 | A37 | Pass | Preglednik: odredište s karte i udaljenost u HUD-u |
 | A38 | Pass | Preglednik: bez WebGL-a, izgubljen kontekst, nedostupna pohrana |
 | A39 | Pass | Preglednik: statični poslužitelj na podputanji `/igra/`, bez vanjskih zahtjeva |
-| A40 | @A40@ |
+| A40 | Pass | Preglednik: 10 stvarnih minuta automatskog kretanja i otvaranja zaslona; domena: 10 minuta mirovanja bez dvostrukih likova. Čovjek nije igrao |
 
 ## Nije provjereno (Not run)
 
