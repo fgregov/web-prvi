@@ -21,7 +21,7 @@ Run at most three browser parts at once on four cores.
 |---|---|---|
 | Vitest | 104 of 104 | 162 of 162 |
 | Browser checks | 8 parts, 96 checks, all passed | 9 parts, 110 checks, all passed |
-| Long browser run | 12 min, 0 errors, 60 MB | still running, see F60 |
+| Long browser run | 12 min, 0 errors, 60 MB | 16 min, 0 errors, 54 MB throughout |
 | Script size | 1009 kB (302 kB gzip) | 1250 kB (392 kB gzip) |
 | Simulation step | 0.03–0.17 ms | 0.06–0.28 ms |
 | Session start | 7–10 ms | 8 ms |
@@ -125,7 +125,7 @@ The larger towns cost about the same because blocks of buildings are built near 
 | F57 | Pass | Tests and browser |
 | F58 | Pass | Test scans all text for Croatian; screens read by eye |
 | F59 | Pass | Test: every reference, marker, shop, room and stop resolves |
-| F60 | Not Run | The sixteen-minute browser run was still going when this line was written |
+| F60 | Pass | Browser: 16 minutes of automatic walking, riding, key presses and opening screens through Last Ember, Copper Bend, the northern woods and the Juniper highlands; 0 errors, 54 MB throughout. Random input, not a person playing, and no mission was completed in it |
 | F61 | Pass | Tests on finished campaigns; browser on a finished 1.1 save |
 | F62 | Pass | See ASSETS.md |
 
