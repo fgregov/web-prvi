@@ -1,5 +1,8 @@
 import type { Sim } from '../systems/Sim';
+import { bedAt } from '../systems/LodgingSystem';
 import { L } from '../world/layout';
+import { INNS } from './inns';
+import { NPC } from './npcs';
 
 export interface ObjDef { id: string; name: string; prompt: string; x: number; z: number; y?: number; model: 'paper' | 'book' | 'crate' | 'track' | 'lever' | 'bed' | 'fire' | 'board' | 'cash' | 'saddle' | 'spark' | 'none' | 'herb'; if?: (g: Sim) => boolean; use: (g: Sim) => void; main?: boolean }
 const at = (b: string, x: number, z: number): { x: number; z: number } => { const [a, c] = L(b, x, z); return { x: a, z: c }; };
@@ -28,7 +31,14 @@ export const OBJECTS: ObjDef[] = [
   quest('grave1', 's6', 's1', 'Cleaned Stone', -594, 61.2, 'spark', 'Read'), quest('grave2', 's6', 's1', 'Second Inscription', -586, 73.2, 'spark', 'Read'),
   { id: 'traveler', name: 'Traveler by the Wagon', prompt: 'Help', x: 256, z: -128, model: 'crate', if: (g) => g.active('s5') && !g.flag('s5_help'), use: read('o_traveler') },
   // Usluge svijeta
-  { id: 'room', name: 'Saloon Room', prompt: 'Rent a Room', ...at('saloon', 7.6, -5.2), y: 0.6, model: 'none', use: read('rest_room') },
+  { id: 'room', name: 'Saloon Room', prompt: 'Rent a Room', ...at('saloon', 7.6, -5.2), y: 0.6, model: 'none', use: (g) => g.ui('lodging', 'saloon') },
+  // Beds of the hotel and the inn: usable once the room is rented
+  ...([['hotel', 'h1'], ['hotel', 'h2'], ['hotel', 'h3'], ['inn', 'i1'], ['inn', 'i2']] as const).flatMap(([inn, room]): ObjDef[] => {
+    const b = bedAt(room), name = INNS[inn]!.rooms.find((r) => r.id === room)!.name;
+    return [{ id: 'bed_' + room, name, prompt: 'Sleep', x: b.x, z: b.z, y: 0.6, model: 'none', if: (g) => g.lodge.stay(inn)?.room === room, use: (g) => g.ui('lodging', inn) }, { id: 'nobed_' + room, name, prompt: 'Rent at the front desk', x: b.x, z: b.z, y: 0.6, model: 'none', if: (g) => g.lodge.stay(inn)?.room !== room, use: (g) => g.toast(g.lodge.occupied(inn, room) ? 'Room Unavailable' : `Room Available. Ask ${NPC[INNS[inn]!.keeper]!.name} at the desk.`, 'info') }];
+  }),
+  { id: 'load_bw', name: 'Bellweather Produce', prompt: 'Examine', x: 321.6, z: -215.4, model: 'crate', if: (g) => g.cooldownReady('load_bw') && !g.flag('load_bw'), use: read('load_bw') },
+  { id: 'load_sw', name: 'Sweetwater Produce', prompt: 'Examine', x: -22.4, z: 290.2, model: 'crate', if: (g) => g.cooldownReady('load_sw') && !g.flag('load_sw'), use: read('load_sw') },
   { id: 'board', name: 'Notice Board', prompt: 'Read', x: -46.4, z: 33.6, y: 1.4, model: 'none', use: read('board') },
   { id: 'board2', name: 'Notice Board', prompt: 'Read', x: 383, z: -362, y: 1.4, model: 'none', use: read('board') },
   ...([['f_pg', 74, -650], ['f_wf', -166, 616], ['f_ms', -442, 380]] as [string, number, number][]).map(([id, x, z]): ObjDef => ({ id, name: 'Campfire', prompt: 'Rest', x, z, model: 'none', use: read('rest_camp') })),

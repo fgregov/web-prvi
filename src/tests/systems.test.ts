@@ -158,11 +158,11 @@ describe('konj', () => {
   it('poziv, uzjahivanje, galop, sjahivanje na prohodno mjesto', () => {
     const b = mk(), g = b.g; at(g, -120, 120); g.callHorse(); expect(g.horse().mode).toBe('follow');
     for (let i = 0; i < 30 / DT && b.dist(g.horse().x, g.horse().z) > 2.45; i++) g.update(DT, NO_INTENT);
-    expect(g.toggleMount()).toBe(true); const x = b.p.x;
+    expect(g.toggleMount()).toBe(true); expect(g.toggleMount()).toBe(false); b.wait(1.6); expect(g.s.player.mounted).toBe(true); const x = b.p.x;
     let v = 0; for (let i = 0; i < 4 / DT; i++) { g.update(DT, { ...NO_INTENT, mx: 1, sprint: true }); v = Math.max(v, g.horseSpeed); }
     expect(v).toBeGreaterThan(10); expect(b.p.x - x).toBeGreaterThan(20); expect(g.horse().x).toBe(b.p.x);
     for (let i = 0; i < 40; i++) g.update(DT, NO_INTENT);
-    expect(g.toggleMount()).toBe(true); expect(world.walkable(b.p.x, b.p.z, 0.38)).toBe(true); expect(b.dist(g.horse().x, g.horse().z)).toBeGreaterThan(1);
+    expect(g.toggleMount()).toBe(true); b.wait(2); expect(g.s.player.mounted).toBe(false); expect(world.walkable(b.p.x, b.p.z, 0.38)).toBe(true); expect(b.dist(g.horse().x, g.horse().z)).toBeGreaterThan(1);
   });
   it('daleki konj čeka na privezu, a u borbi se ne teleportira', () => {
     const g = mk().g; at(g, 385, -400); expect(g.callHorse()).toContain('Copper Bend');

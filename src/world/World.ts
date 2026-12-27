@@ -53,7 +53,7 @@ export class World {
       const gap = (z: number) => { wall(-hw, z - T, -g, z + T); wall(g, z - T, hw, z + T); wall(-g, z - T, g, z + T, y + 2.6); };
       gap(hd);
       if (b.back) gap(-hd); else wall(-hw, -hd - T, hw, -hd + T);
-      for (const f of FURN[b.kind] ?? []) this.col.addBox({ ...rect(f.x - f.w / 2, f.z - f.d / 2, f.x + f.w / 2, f.z + f.d / 2), y0: y - 1, y1: y + f.h });
+      for (const f of FURN[b.kind] ?? []) if (!f.soft) this.col.addBox({ ...rect(f.x - f.w / 2, f.z - f.d / 2, f.x + f.w / 2, f.z + f.d / 2), y0: y - 1, y1: y + f.h });
     }
   }
   /** Telegrafski stupovi uz glavne ceste. */

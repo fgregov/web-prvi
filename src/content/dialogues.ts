@@ -1,5 +1,6 @@
 import type { Sim } from '../systems/Sim';
-import { SERVICES } from './items';
+import { INNS } from './inns';
+import { SERVICES, SHOPS } from './items';
 import { NPC } from './npcs';
 import { ROUTE_TARGETS } from './quests';
 
@@ -210,19 +211,31 @@ for (const id of ROUTE_TARGETS) n('r1_' + id, id, "Mail, and the same day? Samue
 
 /* ── Usluge ──────────────────────────────────────── */
 const shop = (npc: string, id: string, label = 'Show me your goods.') => topic(npc, label, (g) => g.shopRefusal(id) === undefined, 'shop_' + id);
-for (const [npc, id] of [['ada', 'miller'], ['hollis', 'hollis'], ['vale', 'vale'], ['ruth', 'mercy']] as const) { shop(npc, id); }
-for (const id of ['miller', 'hollis', 'vale', 'mercy', 'bar', 'peddler']) n('shop_' + id, 'x', '', [], (g) => g.ui('shop', id));
-for (const [npc, id] of [['ada', 'miller'], ['hollis', 'hollis']] as const) {
+for (const [npc, id] of [['ada', 'miller'], ['hollis', 'hollis'], ['vale', 'vale'], ['ruth', 'mercy'], ['calloway', 'gunsmith']] as const) { shop(npc, id); }
+for (const id of ['miller', 'hollis', 'vale', 'mercy', 'bar', 'peddler', 'gunsmith', 'stand_bw', 'stand_sw']) n('shop_' + id, 'x', '', [], (g) => g.ui('shop', id));
+for (const [npc, id] of [['ada', 'miller'], ['hollis', 'hollis'], ['calloway', 'gunsmith']] as const) {
   topic(npc, (g) => 'Are you trading? (' + (g.shopRefusal(id) ?? '') + ')', (g) => g.shopRefusal(id) !== undefined, 'closed_' + id);
-  n('closed_' + id, npc, (g) => (g.s.law.wantedLevel >= 2 ? "Not while you're wanted. Settle it with Nora, then come back." : "We're closed. I open at 7 in the morning. You're welcome to wait on the porch."), [{ t: 'Wait until opening.', if: (g) => g.s.law.wantedLevel < 2, fx: (g) => g.waitUntil(7) }, { t: "I'll be back." }]);
+  n('closed_' + id, npc, (g) => (g.s.law.wantedLevel >= 2 ? "Not while you're wanted. Settle it with Nora, then come back." : `We're closed. I open at ${SHOPS[id]!.open} in the morning. You're welcome to wait on the porch.`), [{ t: 'Wait until opening.', if: (g) => g.s.law.wantedLevel < 2, fx: (g) => g.waitUntil(SHOPS[id]!.open) }, { t: "I'll be back." }]);
 }
 topic('miriam', 'What are you serving?', () => true, 'bar');
 n('bar', 'miriam', 'Stew, wild sage lemonade, and something stronger for the careful sort. Nobody has to order just to sit here.', [
+  { t: 'Order a Meal', to: 'meals_saloon' },
   { t: 'Trail Ration ($3)', to: 'shop_bar' },
   { t: 'Lemonade ($1, +20 stamina)', need: (g) => (g.s.player.moneyCents < 100 ? "You don't have $1." : undefined), fx: (g) => { g.money(-100, 'Lemonade'); g.s.player.stamina = Math.min(100, g.s.player.stamina + 20); }, to: 'bar' },
-  { t: 'Rent a Room ($5)', to: 'rest_room' }, { t: 'Nothing, thanks.' }]);
-const restCh = (h: number, room: boolean): Choice => ({ t: `${h === 99 ? 'Until morning (8:00)' : h + ' hours'}${room ? ' ($5)' : ''}`, ...(room ? { need: (g: Sim) => (g.s.player.moneyCents < SERVICES.room ? "You don't have $5." : undefined) } : {}), fx: (g) => g.rest(h === 99 ? g.hoursUntil(8) : h, room) });
-n('rest_room', 'Saloon Room', 'Clean linen, a window facing the bell. Rest restores your health, your stamina and your horse.', [restCh(6, true), restCh(12, true), restCh(99, true), { t: 'Not now.' }]);
+  { t: 'Rent a Room ($5)', to: 'lodging_saloon' }, { t: 'Nothing, thanks.' }]);
+const restCh = (h: number, room: boolean): Choice => ({ t: h === 99 ? 'Until morning (8:00)' : h + ' hours', fx: (g) => g.rest(h === 99 ? g.hoursUntil(8) : h, room) });
+for (const id of Object.keys(INNS)) { n('lodging_' + id, 'x', '', [], (g) => g.ui('lodging', id)); n('meals_' + id, 'x', '', [], (g) => g.ui('meals', id)); }
+for (const [npc, id] of [['harriet', 'hotel'], ['gideon', 'inn']] as const) { topic(npc, 'I need a room.', () => true, 'lodging_' + id); topic(npc, 'What is cooking?', () => true, 'meals_' + id); }
+topic('ruth', 'Could you spare a bowl of soup?', (g) => g.s.player.moneyCents < 200 && g.s.player.nourishment < 45, 'soup');
+n('soup', 'ruth', 'Nobody leaves Mercy hungry. Sit. You can owe me a kindness, not a debt.', [{ t: 'Thank you, Ruth.', fx: (g) => { const r = g.well.charity(); if (!r.ok) g.toast(r.why, 'warn'); } }]);
+/* Farm produce: collected at the farm, carried to a buyer, paid once per load. */
+for (const [farm, npc, name] of [['bw', 'folk_bw2', 'Bellweather'], ['sw', 'folk_sw2', 'Sweetwater']] as const) {
+  n('load_' + farm, `${name} produce`, 'Two crates stand ready by the barn, tagged for Miller’s store in Last Ember. The tag says the carrier is paid on delivery.', [
+    { t: 'Load the crates.', fx: (g) => { if (g.flag('load_' + farm)) return; g.setFlag('load_' + farm); g.s.cooldowns['load_' + farm] = g.minutes() + 1440; g.s.waypoint = { x: 12, z: 33 }; g.toast(`${name} produce loaded. Deliver it to Ada Miller.`, 'quest'); g.sfx('cloth'); } }, { t: 'Leave them.' }]);
+  topic('ada', `Produce from ${name}.`, (g) => g.flag('load_' + farm), 'sold_' + farm);
+  n('sold_' + farm, 'ada', 'Fresh, dry and counted. That is how I like it. Here is the carrying fee.', [{ t: 'Pleasure doing business.', fx: (g) => { if (!g.flag('load_' + farm)) return; g.setFlag('load_' + farm, false); g.moneyOnce(`produce:${farm}:${Math.floor(g.s.cooldowns['load_' + farm] ?? 0)}`, 600, 'Produce delivery'); g.rep('community', 1, 'Produce delivery'); } }]);
+  void npc;
+}
 n('rest_camp', 'Campfire', 'You can rest by the fire for free, but it restores only part of your health.', [restCh(6, false), restCh(12, false), restCh(99, false), { t: 'Not now.' }]);
 for (const [npc, id] of [['vale', 'heal_vale'], ['ruth', 'heal_ruth']] as const) {
   topic(npc, 'I need treatment ($8).', (g) => g.s.player.hp < 100, id);
@@ -265,7 +278,7 @@ export const TOPICS = T;
 
 /** Ulazni čvor razgovora: pozdrav ovisi o reputaciji, vremenu i fazi priče. */
 export function hub(g: Sim, id: string): Node {
-  const def = NPC[id];
+  const def = NPC[id] ?? g.actor(id)?.def;
   if (!def) return { who: id, text: '…', choices: [{ t: 'Goodbye.' }] };
   const h = g.hour(), rep = g.s.reputation.community, visits = g.talkCount(id);
   let text: string;
@@ -278,7 +291,8 @@ export function hub(g: Sim, id: string): Node {
   const list = TOPICS.filter((t) => t.npc === id && t.if(g)).sort((a, b) => Number(!!b.main) - Number(!!a.main));
   const choices: Choice[] = list.map((t) => ({ t: (t.main ? '◆ ' : '') + (typeof t.t === 'string' ? t.t : t.t(g)), to: t.to }));
   choices.push({ t: 'Goodbye.' });
-  return { who: id, text, choices };
+  if (g.actor(id)?.folk && SHOPS['stand_bw']) for (const sid of ['stand_bw', 'stand_sw']) if (SHOPS[sid]!.keeper === id && !g.shopRefusal(sid)) choices.unshift({ t: 'Show me your goods.', to: 'shop_' + sid });
+  return { who: NPC[id] ? id : `${def.name} · ${def.role}`, text, choices };
 }
 const POST: Record<string, string> = {
   zora: "Read the papers? First time they've written about us and not in place of us.",
@@ -286,4 +300,4 @@ const POST: Record<string, string> = {
   bez_mira: "Vane's gone. And still, last night somebody was going door to door with new contracts.",
   vlastiti_put: 'We voted last night. Three hours of arguing. It was wonderful.',
 };
-export const QUEST_ITEMS: Record<string, [string, string]> = { qi_saddle: ["Ben Cole's Saddle", 'To be returned to the Flint & Hoof stable.'], qi_package: ['Parcel for Mercy', 'Bandages for the clinic.'], qi_copper: ['Copper from Hollis', 'A shipment for Ada Miller.'], qi_letter: ['Letter with No Address', '"To the one who cleans the names."'], qi_mail: ['Mailbag', 'The daily mail for the recipient on the map.'] };
+export const QUEST_ITEMS: Record<string, [string, string]> = { load_bw: ['Bellweather Produce', 'Two crates for Ada Miller.'], load_sw: ['Sweetwater Produce', 'Two crates for Ada Miller.'], qi_saddle: ["Ben Cole's Saddle", 'To be returned to the Flint & Hoof stable.'], qi_package: ['Parcel for Mercy', 'Bandages for the clinic.'], qi_copper: ['Copper from Hollis', 'A shipment for Ada Miller.'], qi_letter: ['Letter with No Address', '"To the one who cleans the names."'], qi_mail: ['Mailbag', 'The daily mail for the recipient on the map.'] };

@@ -1,0 +1,79 @@
+import { L } from '../world/layout';
+
+/** Visible activities; the renderer has a pose and the audio system a sound for the noisy ones. */
+export type Act = 'stand' | 'counter' | 'sit' | 'drink' | 'hoe' | 'feed' | 'chop' | 'sweep' | 'carry' | 'hammer' | 'wash' | 'write' | 'cook' | 'brush' | 'rest' | 'pick' | 'milk' | 'lean' | 'patrol' | 'chat';
+export interface Station {
+  id: string; poi: string; tag: string; act: Act; x: number; z: number; yaw: number;
+  /** Further points worked through in turn (rows, hauling, patrols). */
+  pts?: [number, number][]; dwell?: number; carry?: boolean; indoor?: boolean;
+}
+const S = 0, N = Math.PI, E = Math.PI / 2, W = -Math.PI / 2;
+type O = Partial<Pick<Station, 'pts' | 'dwell' | 'carry' | 'indoor'>>;
+const list: Station[] = [], count = new Map<string, number>();
+const st = (poi: string, tag: string, act: Act, x: number, z: number, yaw = 0, o: O = {}) => { const k = poi + ':' + tag, n = (count.get(k) ?? 0) + 1; count.set(k, n); list.push({ id: `${k}:${n}`, poi, tag, act, x, z, yaw, ...o }); };
+const inb = (b: string, poi: string, tag: string, act: Act, lx: number, lz: number, yaw: number, o: O = {}) => { const [x, z] = L(b, lx, lz); st(poi, tag, act, x, z, yaw, { indoor: true, ...o }); };
+
+// Last Ember
+for (const [x, z, yaw] of [[5.2, -2.9, S], [5.2, -0.3, N], [5.2, 1.9, S], [5.2, 4.5, N], [6.7, 3.2, W], [-6.7, -1, W]] as const) inb('saloon', 'last_ember', 'saloon', x < 0 ? 'sit' : 'drink', x, z, yaw);
+for (const x of [-6.4, -0.6, 0.8]) inb('saloon', 'last_ember', 'saloon', 'drink', x, -3.1, N);
+for (const [x, z, yaw] of [[3.6, 0, S], [3.6, 2.4, N], [3.6, 5.8, N], [2.3, 4.6, E]] as const) inb('hotel', 'last_ember', 'lobby', 'sit', x, z, yaw);
+inb('store', 'last_ember', 'shopping', 'stand', -3.6, 0.6, W); inb('store', 'last_ember', 'shopping', 'stand', 3.4, 1.2, E); inb('store', 'last_ember', 'shopping', 'chat', -1.4, 0.2, N);
+inb('post', 'last_ember', 'shopping', 'stand', 1.4, 0.6, N); inb('gunsmith', 'last_ember', 'shopping', 'stand', -2, 1, W);
+for (const x of [-20.6, -6.4, 25, 37.5, 7.5]) st('last_ember', 'bench', 'sit', x, 32.9, S);
+st('last_ember', 'bench', 'sit', -30.5, 47.1, N);
+st('last_ember', 'haul', 'carry', 6.6, 34.4, N, { pts: [[6.6, 34.4], [36.6, 44.2], [16.8, 34.2]], dwell: 5, carry: true });
+st('last_ember', 'haul', 'carry', -58.6, 47.2, W, { pts: [[-58.6, 47.2], [-43, 45], [-56, 45.6]], dwell: 5, carry: true });
+st('last_ember', 'haul', 'carry', -40.6, 34.6, N, { pts: [[-40.6, 34.6], [-27, 46.4], [-4, 34.8]], dwell: 6, carry: true });
+st('last_ember', 'sweep', 'sweep', -13, 32.6, S, { pts: [[-15, 32.6], [-11, 32.6]], dwell: 9 });
+st('last_ember', 'sweep', 'sweep', 30, 32.6, S, { pts: [[28, 32.6], [33, 32.6]], dwell: 9 });
+st('last_ember', 'sweep', 'sweep', -13, 46.8, N, { pts: [[-15, 46.8], [-11, 46.8]], dwell: 9 });
+st('last_ember', 'repair', 'hammer', 50, 32.4, N); st('last_ember', 'repair', 'hammer', 58.8, 45.4, S); st('last_ember', 'repair', 'hammer', -56.9, 45.5, S);
+st('last_ember', 'chop', 'chop', -24, 62.2, N); st('last_ember', 'wash', 'wash', 18.6, 58.4, S); st('last_ember', 'water', 'wash', 21.4, 45.8, S);
+for (const [x, z, a, b] of [[2, 36.6, 3.4, 36.9], [-34, 44, -32.6, 44.2], [46, 41, 47.4, 41.3]] as const) { st('last_ember', 'chat', 'chat', x, z, E); st('last_ember', 'chat', 'chat', a, b, W); }
+st('last_ember', 'patrol', 'patrol', -40, 38, E, { pts: [[-60, 41], [-20, 37], [20, 43], [66, 40], [24, 37], [-18, 43]], dwell: 6 });
+for (const [x, z] of [[-24.5, 33.6], [9, 34], [35, 34], [-9.5, 46.4]] as const) st('last_ember', 'lean', 'lean', x, z, z < 40 ? S : N);
+st('last_ember', 'feed', 'feed', -65, 35.8, N); st('last_ember', 'feed', 'brush', -58.4, 40, W);
+
+// Copper Bend
+st('copper_bend', 'haul', 'carry', 384, -427.8, W, { pts: [[385.6, -428.4], [411, -436.4], [383, -416]], dwell: 5, carry: true });
+st('copper_bend', 'haul', 'carry', 419, -425.4, E, { pts: [[418.6, -424.8], [398, -431.6]], dwell: 6, carry: true });
+st('copper_bend', 'dig', 'hammer', 418.8, -443, E); st('copper_bend', 'dig', 'hammer', 429.6, -441, N); st('copper_bend', 'dig', 'hammer', 430, -434.6, E); st('copper_bend', 'dig', 'chop', 414, -409.8, S);
+st('copper_bend', 'bench', 'sit', 380.6, -366.4, E); st('copper_bend', 'bench', 'sit', 400.4, -388, W);
+st('copper_bend', 'chat', 'chat', 391, -372, E); st('copper_bend', 'chat', 'chat', 392.4, -371.7, W); st('copper_bend', 'chat', 'chat', 392, -400, E); st('copper_bend', 'chat', 'chat', 393.4, -400.3, W);
+st('copper_bend', 'sweep', 'sweep', 382, -374, E, { pts: [[382, -375.6], [382, -370.5]], dwell: 9 }); st('copper_bend', 'wash', 'wash', 416.6, -396, E);
+inb('cb_store', 'copper_bend', 'shopping', 'stand', -3.4, 0.8, N); inb('cb_store', 'copper_bend', 'shopping', 'stand', 3, 1, S);
+st('copper_bend', 'patrol', 'patrol', 390, -380, S, { pts: [[390, -352], [391, -400], [389, -448]], dwell: 7 });
+for (const [x, z] of [[381.8, -388], [399.8, -404]] as const) st('copper_bend', 'lean', 'lean', x, z, x < 390 ? E : W);
+
+// Mercy Station
+st('mercy_station', 'hoe', 'hoe', -498, 366, W, { pts: [[-498, 366], [-498, 370], [-502, 370]], dwell: 11 }); st('mercy_station', 'water', 'wash', -473, 371, W);
+st('mercy_station', 'bench', 'sit', -470, 356.4, S); st('mercy_station', 'bench', 'sit', -455.6, 356.4, S); st('mercy_station', 'chop', 'chop', -472.2, 391.6, W); st('mercy_station', 'feed', 'feed', -504, 379.8, N);
+inb('ms_hall', 'mercy_station', 'meal', 'sit', -1.5, 0.4, W); inb('ms_hall', 'mercy_station', 'meal', 'sit', 3.7, -2, W); inb('ms_hall', 'mercy_station', 'meal', 'sit', 3.7, 0.6, W);
+
+// Willow Crossing
+st('willow_crossing', 'feed', 'feed', -466, -307.4, S); st('willow_crossing', 'feed', 'feed', -500, -340.4, W); st('willow_crossing', 'hoe', 'hoe', -505, -338, N, { pts: [[-509, -339], [-505, -335], [-501, -331]], dwell: 10 });
+st('willow_crossing', 'haul', 'carry', -472, -343, N, { pts: [[-472, -342.6], [-498, -339.6], [-464, -344.6]], dwell: 6, carry: true }); st('willow_crossing', 'chop', 'chop', -497, -352.6, W); st('willow_crossing', 'bench', 'sit', -489, -348.4, S); st('willow_crossing', 'repair', 'hammer', -465, -319.2, S);
+
+// Bellweather Farm
+st('bellweather', 'stall', 'counter', 295.3, -209, W);
+for (const [x, z] of [[314, -204], [319, -202], [324, -199]] as const) st('bellweather', 'hoe', 'hoe', x, z, N, { pts: [[x, z], [x, z + 5], [x, z + 10]], dwell: 11 });
+st('bellweather', 'pick', 'pick', 306, -177, E, { pts: [[306, -177], [313, -176], [320, -174]], dwell: 10 }); st('bellweather', 'pick', 'pick', 336, -199, E, { pts: [[336, -199], [342, -195], [348, -191]], dwell: 10 });
+st('bellweather', 'feed', 'feed', 309, -211, N); st('bellweather', 'feed', 'feed', 334, -175, E); st('bellweather', 'haul', 'carry', 322, -214, N, { pts: [[329, -209.4], [329, -222], [320.4, -210.6]], dwell: 6, carry: true });
+st('bellweather', 'bench', 'sit', 302, -220.4, S); st('bellweather', 'water', 'wash', 304.6, -214.6, W); st('bellweather', 'shed', 'lean', 324.5, -223, S, { indoor: true }); st('bellweather', 'shed', 'sit', 331, -221.6, S, { indoor: true });
+
+// Sweetwater Orchard
+st('sweetwater', 'stall', 'counter', -52.8, 299, W);
+for (const [x, z] of [[-26, 300], [-10, 308], [-18, 324]] as const) st('sweetwater', 'pick', 'pick', x, z, E, { pts: [[x, z], [x + 2.4, z + 4], [x - 0.4, z + 8]], dwell: 11 });
+st('sweetwater', 'haul', 'carry', -16, 290, N, { pts: [[-16, 302], [-14, 280], [-8.4, 286.4]], dwell: 6, carry: true }); st('sweetwater', 'feed', 'feed', -28, 288.6, S); st('sweetwater', 'hoe', 'hoe', 12, 302, S, { pts: [[12, 302], [12, 307], [16, 311]], dwell: 11 });
+st('sweetwater', 'bench', 'sit', -39, 283.4, S); st('sweetwater', 'wash', 'wash', -46, 284.4, N); st('sweetwater', 'shed', 'lean', -16, 279, S, { indoor: true }); st('sweetwater', 'shed', 'sit', -10, 280, S, { indoor: true });
+
+// Tanner Ranch
+st('tanner', 'feed', 'feed', 12, -161.8, S); st('tanner', 'feed', 'feed', -14, -169.8, S); st('tanner', 'milk', 'milk', 2, -166, E); st('tanner', 'repair', 'hammer', 10.6, -184.7, N); st('tanner', 'repair', 'hammer', 4, -180, S);
+st('tanner', 'haul', 'carry', -10, -184, N, { pts: [[-8.6, -186], [-13.6, -170.6], [0, -190]], dwell: 6, carry: true }); st('tanner', 'hoe', 'hoe', -30, -148, S, { pts: [[-30, -149], [-26, -145], [-21, -142]], dwell: 11 });
+st('tanner', 'chop', 'chop', -36, -188.2, N); st('tanner', 'bench', 'sit', -29, -187.4, S); st('tanner', 'shed', 'lean', -4, -192, S, { indoor: true }); st('tanner', 'shed', 'sit', 3, -191, S, { indoor: true });
+
+// Halfway Inn
+inb('inn', 'halfway', 'table', 'sit', -4.4, 0.6, S); inb('inn', 'halfway', 'table', 'drink', -5.8, 1.8, E); inb('inn', 'halfway', 'table', 'sit', -3, 1.8, W); inb('inn', 'halfway', 'cook', 'cook', 6.6, -3.4, N);
+st('halfway', 'bench', 'sit', 245, -23.2, S); st('halfway', 'bench', 'sit', 255, -23.2, S); st('halfway', 'chop', 'chop', 260.5, -31.2, N); st('halfway', 'feed', 'feed', 236, -18.2, N); st('halfway', 'haul', 'carry', 262, -20, E, { pts: [[262, -20.4], [242, -23.6]], dwell: 6, carry: true });
+export const STATIONS: readonly Station[] = list;
+export const STATION: Record<string, Station> = Object.fromEntries(list.map((s) => [s.id, s]));

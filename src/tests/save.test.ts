@@ -37,9 +37,9 @@ describe('spremanje', () => {
   });
   it('oštećeno mjesto ne ruši popis', async () => { const r = new MemRepo(), m = new SaveManager(r); await r.put('slot1', { nije: 1 } as never); await m.save('auto', newGameState(1)); const s = await m.summaries(); expect(s[0]!.ok).toBe(true); expect(s[1]!.ok).toBe(false); });
   it('dvadeset učitavanja ne umnaža entitete ni nagrade', () => {
-    let b = new Bot(); b.travel('last_ember'); b.wait(1); const n = b.g.actors.filter((a) => a.def).length, m = b.g.s.player.moneyCents;
+    let b = new Bot(); b.travel('last_ember'); b.wait(1); const n = b.g.actors.filter((a) => a.def && !a.ride).length, m = b.g.s.player.moneyCents;
     for (let i = 0; i < 20; i++) { b = new Bot(toState(parseSave(JSON.stringify(serialize(b.g.s, 'slot1'))))); b.wait(0.5); }
-    expect(b.g.actors.filter((a) => a.def).length).toBe(n); expect(b.g.s.player.moneyCents).toBe(m); expect(new Set(b.g.actors.map((a) => a.id)).size).toBe(b.g.actors.length);
+    expect(b.g.actors.filter((a) => a.def && !a.ride).length).toBe(n); expect(b.g.s.player.moneyCents).toBe(m); expect(new Set(b.g.actors.map((a) => a.id)).size).toBe(b.g.actors.length);
   });
 });
 describe('postavke', () => {
@@ -50,6 +50,6 @@ describe('dugotrajan rad', () => {
   it('deset minuta mirovanja: bez dvostrukih likova, NaN-a i curenja', () => {
     const b = new Bot(); b.maxMs = 60000; b.travel('last_ember'); const t0 = b.g.time; let max = 0;
     while (b.g.time - t0 < 600) { b.g.update(DT, NO_INTENT); max = Math.max(max, b.g.actors.length); if (b.g.downed) b.g.rescue(); }
-    b.check(); expect(max).toBeLessThan(80); expect(new Set(b.g.actors.map((a) => a.id)).size).toBe(b.g.actors.length); expect(b.g.debug.filter((d) => d.startsWith('NaN'))).toEqual([]);
+    b.check(); expect(max).toBeLessThan(120); expect(new Set(b.g.actors.map((a) => a.id)).size).toBe(b.g.actors.length); expect(b.g.debug.filter((d) => d.startsWith('NaN'))).toEqual([]);
   });
 });

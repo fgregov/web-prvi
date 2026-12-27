@@ -165,7 +165,7 @@ export class App {
       case 'holster': g.toggleWeapon(); break;
       case 'surrender': g.law.surrender(); break;
       case 'bandage': case 'meal': case 'tonic': { const r = g.eco.use(a); if (!r.ok) g.toast(r.why, 'warn'); break; }
-      case 'slot1': case 'slot2': case 'slot3': { const w = g.s.player.weapons[Number(a.slice(4)) - 1]; if (w) { g.combat.equip(w); g.s.player.weaponDrawn = true; } else g.toast('That weapon slot is empty.', 'info'); break; }
+      case 'slot1': case 'slot2': case 'slot3': { const w = g.s.player.loadout[Number(a.slice(4)) - 1]; if (w) { g.combat.equip(w); g.s.player.weaponDrawn = true; } else g.toast('That weapon slot is empty.', 'info'); break; }
       default: break;
     }
   }

@@ -40,6 +40,8 @@ export class CombatSystem {
   equip(id: string) {
     const p = this.g.s.player;
     if (!p.weapons.includes(id) || p.activeWeaponId === id) return;
+    // A weapon from the saddlebags takes over the quick key of the one it replaces.
+    if (!p.loadout.includes(id)) { if (p.loadout.length < 3) p.loadout.push(id); else p.loadout[Math.max(0, p.loadout.indexOf(p.activeWeaponId))] = id; }
     p.activeWeaponId = id; this.reloadLeft = 0; this.fireCd = 0.3;
     this.g.bus.emit('sfx', { id: 'cloth' });
   }
@@ -62,7 +64,7 @@ export class CombatSystem {
     const hitWall = t < 1;
     let hit: Actor | undefined;
     for (const c of g.actors) {
-      if (c.hidden || c.st === 'defeated' || c.id === 'juniper') continue;
+      if (c.hidden || c.st === 'defeated' || c.id === 'juniper' || c.pen !== undefined) continue;
       const u = this.rayActor(m, to, c);
       if (u !== undefined && u < t) { t = u; hit = c; }
     }
@@ -115,6 +117,7 @@ export class CombatSystem {
     if (g.downed || this.dodge > 0) return;
     p.hp = Math.max(0, p.hp - n);
     this.lastHurt = g.time;
+    g.cancelMount();
     g.bus.emit('hurt', { amount: n }); g.bus.emit('sfx', { id: 'hurt' });
     if (p.hp <= 0) { g.downed = true; p.mounted = false; g.bus.emit('downed', {}); }
   }

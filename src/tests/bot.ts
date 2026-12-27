@@ -85,9 +85,10 @@ export class Bot {
       g.callHorse();
       for (let i = 0; i < 25 / DT && Math.hypot(g.horse().x - this.p.x, g.horse().z - this.p.z) > 2.4; i++) { this.fightStep(); this.tick(); }
       if (!g.toggleMount()) { this.walk(g.horse().x, g.horse().z, 2.2); g.toggleMount(); }
+      for (let i = 0; i < 90 && g.transition; i++) this.tick();
     }
     this.walk(q.safe[0], q.safe[1], 4);
-    if (g.s.player.mounted) { this.wait(1); for (let i = 0; i < 20 && g.s.player.mounted; i++) if (!g.toggleMount()) this.tick(1, 0); }
+    if (g.s.player.mounted) { this.wait(1); for (let i = 0; i < 90 && g.s.player.mounted; i++) if (!g.toggleMount()) this.tick(g.transition ? 0 : 1, 0); }
   }
   settle() { this.g.s.player.weaponDrawn = false; for (let i = 0; i < 40 / DT && this.g.inCombat(); i++) { this.fightStep(); this.tick(); } this.g.s.player.weaponDrawn = false; }
   /** Priđi NPC-ju, pritisni E i biraj odgovore čiji tekst sadrži navedene dijelove. */

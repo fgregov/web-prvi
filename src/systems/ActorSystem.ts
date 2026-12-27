@@ -50,8 +50,9 @@ export class ActorSystem {
     return !!p;
   }
   scare(a: Actor, x: number, z: number) {
-    if (a.st === 'defeated' || a.st === 'escort' || a.foe || a.id === 'juniper') return;
-    a.st = 'flee'; a.t = 9; a.seen = [x, z]; a.think = 0;
+    if (a.st === 'defeated' || a.st === 'escort' || a.foe || a.id === 'juniper' || a.pen !== undefined || a.hidden) return;
+    if (a.folk) this.g.life.interrupted(a);
+    delete a.act; a.st = 'flee'; a.t = 9; a.seen = [x, z]; a.think = 0;
   }
   toCover(a: Actor) {
     const g = this.g, p = g.s.player.position;
@@ -63,18 +64,42 @@ export class ActorSystem {
     }
     if (best && this.goto(a, best[0], best[1], 4.6)) { a.st = 'cover'; a.t = 4.5; }
   }
+  private tick = 0;
   update(dt: number) {
     const p = this.g.s.player.position;
-    this.presence();
+    this.presence(); this.tick++;
+    let k = 0;
+    const close: Actor[] = [];
     for (const a of [...this.g.actors]) {
+      k++;
       a.px = a.x; a.pz = a.z; a.pyaw = a.yaw;
       const d = dist2(a.x, a.z, p.x, p.z);
       let step = dt;
       if (d > 110 && a.st !== 'escort') { a.acc += dt; if (a.acc < 0.6) continue; step = a.acc; a.acc = 0; }
+      // Medium tier: a third of the steps, spread across the crowd. Fights and escorts are never thinned out.
+      else if (d > 60 && !a.hostile && a.st !== 'escort' && a.id !== 'juniper') { a.acc += dt; if ((this.tick + k) % 3) continue; step = a.acc; a.acc = 0; }
       a.t += a.st === 'defeated' ? step : -step;
       a.hurtT = Math.max(0, a.hurtT - step); a.shootCd -= step; a.coverCd -= step; a.think -= step;
       this.think(a, step, d);
       this.walk(a, step);
+      if (d < 45 && a.kind === 'human' && !a.hidden && !a.ride && a.st !== 'defeated' && a.st !== 'escort') close.push(a);
+    }
+    this.separate(close, dt);
+  }
+  /** Walking people make room for each other instead of passing through. */
+  private separate(l: Actor[], dt: number) {
+    const w = this.g.world;
+    for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
+      const a = l[i]!, b = l[j]!, dx = b.x - a.x, dz = b.z - a.z;
+      if (Math.abs(dx) > 0.75 || Math.abs(dz) > 0.75) continue;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.7) continue;
+      const ma = a.path.length > 0, mb = b.path.length > 0;
+      if (!ma && !mb) continue;
+      const nx = d > 0.02 ? dx / d : 1, nz = d > 0.02 ? dz / d : 0, push = Math.min(0.7 - d, dt * 1.6);
+      // Sidestep a little as well, so two people meeting head-on do not block each other.
+      const shove = (q: Actor, s: number) => { const r = w.move(q.x, q.z, (nx * s - nz * 0.5 * Math.abs(s)) * push, (nz * s + nx * 0.5 * Math.abs(s)) * push, 0.3); q.x = r[0]; q.z = r[1]; };
+      if (ma) shove(a, -1); if (mb) shove(b, 1);
     }
   }
   private presT = 0;
@@ -125,6 +150,7 @@ export class ActorSystem {
   }
   private walk(a: Actor, dt: number) {
     a.moving = 0;
+    if (a.path.length && !a.folk) delete a.act;
     if (!a.path.length || a.st === 'defeated' || a.st === 'surrender' || (a.st === 'escort' && a.t > 0)) return;
     if (this.g.dialogueWith(a.id)) return;
     let left = a.speed * dt;
@@ -138,7 +164,7 @@ export class ActorSystem {
       // Lokalno izbjegavanje igrača i drugih likova
       const near = dist2(nx, nz, p.position.x, p.position.z);
       if (near < 0.85 && !a.hostile && a.st !== 'escort') { const px = -dz / d, pz = dx / d; const w = g.world.move(a.x, a.z, px * s, pz * s, 0.35); nx = w[0]; nz = w[1]; }
-      if ((a.hostile || a.kind !== 'human') && s < 2) { const w = g.world.move(a.x, a.z, nx - a.x, nz - a.z, 0.4, a.kind === 'horse' ? false : false); nx = w[0]; nz = w[1]; }
+      if ((a.hostile || a.kind !== 'human' && a.pen === undefined) && s < 2) { const w = g.world.move(a.x, a.z, nx - a.x, nz - a.z, 0.4, a.kind === 'horse' ? false : false); nx = w[0]; nz = w[1]; }
       a.x = nx; a.z = nz; left -= s;
       a.yaw = turnTo(a.yaw, yawOf(dx, dz), dt * 9);
       if (s < d) break;
@@ -166,13 +192,14 @@ export class ActorSystem {
 
   private think(a: Actor, dt: number, d: number) {
     const g = this.g, p = g.s.player.position;
-    if (g.dialogueWith(a.id)) { this.face(a, p.x, p.z, dt); return; }
+    if (g.dialogueWith(a.id)) { if (a.act !== 'sit' && a.act !== 'drink') this.face(a, p.x, p.z, dt); return; }
     if (a.st === 'defeated') {
       if (a.t > a.downT) { a.st = 'flee'; a.hp = a.maxHp; a.t = 8; a.seen = [p.x, p.z]; a.think = 0; }
       return;
     }
     if (a.st === 'surrender') { if (a.t < -40 && d > 40) g.remove(a.id); return; }
     if (a.kind === 'horse') { this.juniper(a, d); return; }
+    if (a.pen !== undefined) { g.life.thinkAnimal(a, d); return; }
     if (a.faction === 'animal') { this.wild(a, d); return; }
     if (a.st === 'escort') {
       const q = RDV[ESCORT.indexOf(a.id)]!;
@@ -188,21 +215,25 @@ export class ActorSystem {
         const an = yawOf(a.x - a.seen[0], a.z - a.seen[1]) + g.rng.range(-0.6, 0.6), q = g.world.freeNear(a.x + Math.sin(an) * 18, a.z + Math.cos(an) * 18, 0.5);
         if (q) this.goto(a, q[0], q[1], 4.4);
       }
-      if (a.t <= 0) { a.st = 'travel'; a.path = []; a.tries = 0; a.moveT = g.time; if (!a.def) this.goto(a, a.home[0], a.home[1], 1.8); }
+      if (a.t <= 0) { a.st = 'travel'; a.path = []; a.tries = 0; a.moveT = g.time; if (a.folk) a.goal = 'station'; else if (!a.def) this.goto(a, a.home[0], a.home[1], 1.8); }
       return;
     }
+    if (a.folk) { g.life.think(a, dt, d); return; }
+    if (a.ride) { g.life.thinkTraveler(a, d); return; }
     if (a.dyn) { if (a.st === 'travel' && a.think <= 0) { a.think = 30; const n = g.nav.nodes[g.nav.nearestNode(a.x + g.rng.range(-60, 60), a.z + g.rng.range(-60, 60))]!; this.goto(a, n.x, n.z, 1.6); } else if (a.node && d < 14) this.face(a, p.x, p.z, dt); return; }
     if (a.st === 'travel') { if (dist2(a.x, a.z, a.home[0], a.home[1]) < 1.2) { a.st = 'idle'; a.path = []; a.t = 4; } return; }
     // idle/wander
     const w = a.def?.wander ?? 0;
     if (!a.path.length) {
-      if (d < 3.5) this.face(a, p.x, p.z, dt);
+      const post = dist2(a.x, a.z, a.home[0], a.home[1]) < 1.2, h = g.hour(), act = post ? (a.def?.leisure && a.home[0] === a.def.leisure[0] ? a.def.actOff ?? 'stand' : h >= 22 || h < 6 ? a.def?.act === 'sit' ? 'sit' : 'stand' : a.def?.act) : undefined;
+      if (act) a.act = act; else delete a.act;
+      if (d < 3.5 && a.act !== 'sit') this.face(a, p.x, p.z, dt);
       else if (!w || dist2(a.x, a.z, a.home[0], a.home[1]) < 1.2) a.yaw = turnTo(a.yaw, a.home[2], dt * 3);
       a.st = 'idle';
       if (w && a.t <= 0 && d < 110) {
         a.t = g.rng.range(5, 13);
         const x = a.home[0] + g.rng.range(-w, w), z = a.home[1] + g.rng.range(-w, w);
-        if (g.world.walkable(x, z, 0.5) && !g.world.buildingAt(x, z) && this.goto(a, x, z, 1.4)) a.st = 'wander';
+        if (!(a.def?.act && a.t % 2 < 1.2 && a.act !== 'stand') && g.world.walkable(x, z, 0.5) && !g.world.buildingAt(x, z) && this.goto(a, x, z, 1.4)) a.st = 'wander';
       }
     }
   }

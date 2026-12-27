@@ -132,6 +132,8 @@ export class Nav {
     for (let c = b; c !== -1; c = from[c]!) out.unshift([this.nodes[c]!.x, this.nodes[c]!.z]);
     return out;
   }
+  /** Road-only route between two graph nodes. */
+  road(a: number, b: number): Path { return this.route(a, b); }
   nearestNode(x: number, z: number): number {
     let best = 0, bd = 1e9;
     this.nodes.forEach((q, i) => { const d = dist2(q.x, q.z, x, z); if (d < bd) { bd = d; best = i; } });

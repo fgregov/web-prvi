@@ -57,6 +57,7 @@ export class EconomySystem {
       const cost = this.buyPrice(id);
       if (p.moneyCents < cost) return no('Insufficient funds.');
       p.moneyCents -= cost; p.weapons.push(id); p.weaponStates[id] = { currentAmmo: 0 };
+      if (p.loadout.length < 3) p.loadout.push(id); // reachable by a quick key, but never drawn on its own
       return this.after();
     }
     const st = this.stock(shop);
@@ -89,7 +90,8 @@ export class EconomySystem {
     if (this.count(id) < 1) return no("You're out of this: " + d.name.toLowerCase() + '.');
     switch (d.use) {
       case 'bandage': if (p.hp >= 100) return no('Your health is already full.'); this.take(id, 1); p.hp = Math.min(100, p.hp + 25); break;
-      case 'meal': if (g.inCombat()) return no("You can't eat in the middle of a fight."); if (p.hp >= 100 && p.stamina >= 100) return no("You aren't hungry."); this.take(id, 1); p.hp = Math.min(100, p.hp + 15); p.stamina = Math.min(100, p.stamina + 30); break;
+      case 'meal': if (g.inCombat()) return no("You can't eat in the middle of a fight."); if (p.hp >= 100 && p.stamina >= 100 && p.nourishment >= 97) return no("You aren't hungry."); this.take(id, 1); g.well.eatItem(id); p.hp = Math.min(100, p.hp + 15); p.stamina = Math.min(100, p.stamina + 30); break;
+      case 'food': if (g.inCombat()) return no("You can't eat in the middle of a fight."); if (p.nourishment >= 97) return no("You aren't hungry."); this.take(id, 1); g.well.eatItem(id); return { ok: true };
       case 'tonic': if (p.tonicCd > 0) return no(`Wait another ${Math.ceil(p.tonicCd)} s.`); if (p.stamina >= 100) return no('Your stamina is full.'); this.take(id, 1); p.stamina = Math.min(100, p.stamina + 35); p.tonicCd = 20; break;
       case 'feed': { const h = g.horse(); if (!p.mounted && Math.hypot(h.x - p.position.x, h.z - p.position.z) > 4) return no("Your horse isn't nearby."); this.take(id, 1); h.stamina = Math.min(HORSES[h.type].stamina, h.stamina + 25); h.bond = Math.min(100, h.bond + 3); break; }
       case 'coat': p.coat = p.coat === d.look ? 'default' : d.look!; break;

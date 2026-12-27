@@ -4,19 +4,26 @@ export const WORLD = { half: 800, playable: 765, seed: 1871, waterY: -1.1 };
 export type Dir = 'n' | 's' | 'e' | 'w';
 export interface Poi {
   id: string; name: string; x: number; z: number; r: number; desc: string;
+  /** Shape of the community: decides map icons and how people live there. */
+  kind: 'town' | 'village' | 'farm' | 'inn' | 'wild';
   town?: boolean; hitch: [number, number]; safe: [number, number];
 }
 /** hitch = privez/povratna točka konja, safe = siguran dolazak (brzo putovanje, oporavak). */
 export const POIS: Poi[] = [
-  { id: 'last_ember', name: 'Last Ember', x: 0, z: 40, r: 88, town: true, hitch: [-62, 38], safe: [-66, 42], desc: "The valley's main town. Saloon, store, hotel, gunsmith, sheriff, post office, stable and clinic." },
-  { id: 'copper_bend', name: 'Copper Bend', x: 390, z: -400, r: 78, town: true, hitch: [386, -346], safe: [391, -342], desc: 'A mining town under the thumb of the Gray Lantern Company.' },
-  { id: 'willow_crossing', name: 'Willow Crossing', x: -480, z: -330, r: 62, town: true, hitch: [-440, -326], safe: [-444, -331], desc: 'A ranch and a bridge over the Black Willow.' },
-  { id: 'mercy_station', name: 'Mercy Station', x: -470, z: 370, r: 62, town: true, hitch: [-424, 356], safe: [-420, 353], desc: 'A small community and a safe refuge.' },
-  { id: 'ashfall', name: 'Ashfall Canyon', x: 500, z: 300, r: 58, hitch: [470, 268], safe: [464, 264], desc: "Canyons, an abandoned mine and smugglers' trails." },
-  { id: 'pineglass', name: 'Pineglass Ridge', x: 80, z: -640, r: 50, hitch: [70, -604], safe: [68, -600], desc: 'Pine woods and an overlook above the whole valley.' },
-  { id: 'gray_lantern', name: 'Gray Lantern Yards', x: 610, z: -80, r: 96, hitch: [532, -84], safe: [526, -78], desc: "The company's fenced labor compound." },
-  { id: 'widows_ford', name: "Widow's Ford", x: -170, z: 610, r: 48, hitch: [-140, 604], safe: [-138, 612], desc: 'A riverbank where travelers and fishing folk stop to rest.' },
-  { id: 'crows_rest', name: "Crow's Rest", x: -590, z: 40, r: 52, hitch: [-582, 4], safe: [-580, -2], desc: 'An old cemetery and an abandoned station.' },
+  { id: 'last_ember', kind: 'town', name: 'Last Ember', x: 0, z: 40, r: 88, town: true, hitch: [-62, 38], safe: [-66, 42], desc: "The valley's main town. Saloon, store, hotel, gunsmith, sheriff, post office, stable and clinic." },
+  { id: 'copper_bend', kind: 'town', name: 'Copper Bend', x: 390, z: -400, r: 78, town: true, hitch: [386, -346], safe: [391, -342], desc: 'A mining town under the thumb of the Gray Lantern Company.' },
+  { id: 'willow_crossing', kind: 'farm', name: 'Willow Crossing', x: -480, z: -330, r: 62, town: true, hitch: [-440, -326], safe: [-444, -331], desc: 'A ranch and a bridge over the Black Willow.' },
+  { id: 'mercy_station', kind: 'village', name: 'Mercy Station', x: -470, z: 370, r: 62, town: true, hitch: [-424, 356], safe: [-420, 353], desc: 'A small community and a safe refuge.' },
+  { id: 'ashfall', kind: 'wild', name: 'Ashfall Canyon', x: 500, z: 300, r: 58, hitch: [470, 268], safe: [464, 264], desc: "Canyons, an abandoned mine and smugglers' trails." },
+  { id: 'pineglass', kind: 'wild', name: 'Pineglass Ridge', x: 80, z: -640, r: 50, hitch: [70, -604], safe: [68, -600], desc: 'Pine woods and an overlook above the whole valley.' },
+  { id: 'gray_lantern', kind: 'wild', name: 'Gray Lantern Yards', x: 610, z: -80, r: 96, hitch: [532, -84], safe: [526, -78], desc: "The company's fenced labor compound." },
+  { id: 'widows_ford', kind: 'wild', name: "Widow's Ford", x: -170, z: 610, r: 48, hitch: [-140, 604], safe: [-138, 612], desc: 'A riverbank where travelers and fishing folk stop to rest.' },
+  { id: 'crows_rest', kind: 'wild', name: "Crow's Rest", x: -590, z: 40, r: 52, hitch: [-582, 4], safe: [-580, -2], desc: 'An old cemetery and an abandoned station.' },
+  // Added in 1.1. Centres stay at least ~190 m from every other place so that local walking grids do not compete.
+  { id: 'halfway', kind: 'inn', name: 'Halfway Inn', x: 236, z: -16, r: 46, town: true, hitch: [231, -13], safe: [226, -5], desc: 'A roadside inn at the county crossroads. Beds, hot food and gossip from every direction.' },
+  { id: 'bellweather', kind: 'farm', name: 'Bellweather Farm', x: 318, z: -203, r: 48, town: true, hitch: [298, -199], safe: [294, -193], desc: 'Corn, wheat and cabbages on the road to Copper Bend. The farm stand sells to travelers.' },
+  { id: 'sweetwater', kind: 'farm', name: 'Sweetwater Orchard', x: -22, z: 300, r: 48, town: true, hitch: [-54, 293], safe: [-58, 303], desc: 'Apple rows and beehives beside the south road.' },
+  { id: 'tanner', kind: 'farm', name: 'Tanner Ranch', x: -12, z: -172, r: 50, town: true, hitch: [-42, -174], safe: [-47, -166], desc: 'A cattle ranch on the road north.' },
 ];
 export const poiById = (id: string): Poi => {
   const p = POIS.find((q) => q.id === id);

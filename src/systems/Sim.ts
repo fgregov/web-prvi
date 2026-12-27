@@ -17,10 +17,17 @@ import { CombatSystem } from './CombatSystem';
 import { EconomySystem } from './EconomySystem';
 import { EncounterSystem } from './EncounterSystem';
 import { LawSystem } from './LawSystem';
+import { LifeSystem } from './LifeSystem';
+import { LodgingSystem } from './LodgingSystem';
 import { MiniGame } from './MiniGame';
 import { QuestSystem } from './QuestSystem';
+import { WellbeingSystem } from './WellbeingSystem';
 import type { Actor, Intent, SimEvents, ToastKind } from './types';
 
+export type Gait = 'idle' | 'walk' | 'trot' | 'canter' | 'gallop';
+/** Metres covered by one full stride at each gait. */
+export const STRIDE: Record<Gait, number> = { idle: 1, walk: 1.9, trot: 2.9, canter: 3.9, gallop: 5.6 };
+export const gaitFor = (v: number): Gait => (v < 0.15 ? 'idle' : v < 2.6 ? 'walk' : v < 5.4 ? 'trot' : v < 9 ? 'canter' : 'gallop');
 export type Target = { kind: 'talk'; actor: Actor; label: string; prompt: string } | { kind: 'loot'; actor: Actor; label: string; prompt: string } | { kind: 'obj'; obj: ObjDef; label: string; prompt: string };
 const WEATHER_HR: Record<WeatherKind, string> = { clear: 'Clear', dusty: 'Dusty', overcast: 'Cloudy', rain: 'Rain' };
 export const SAGE: [number, number][] = [];
@@ -30,6 +37,11 @@ export class Sim {
   readonly bus = new EventBus<SimEvents>();
   readonly quests: QuestSystem; readonly eco: EconomySystem; readonly law: LawSystem; readonly combat: CombatSystem;
   readonly enc: EncounterSystem; readonly act: ActorSystem; readonly cards: MiniGame;
+  readonly life: LifeSystem; readonly well: WellbeingSystem; readonly lodge: LodgingSystem;
+  /** Mounting or dismounting in progress. Never saved: until it commits, the saved state is simply the old one. */
+  transition: { kind: 'mount' | 'dismount'; t: number; dur: number; side: 1 | -1; from: [number, number]; to: [number, number]; cues: number } | null = null;
+  /** Horse gait for animation and sound; `phase` counts full strides. */
+  gait: Gait = 'idle'; gaitPhase = 0; private steady = 0; private aheadT = 0; private aheadCap = 99; private callCd = 0; private neighAt = 0;
   readonly rng: Rng;
   actors: Actor[] = [];
   private amap = new Map<string, Actor>();
@@ -49,7 +61,7 @@ export class Sim {
   constructor(readonly world: World, readonly nav: Nav, readonly s: GameState) {
     this.rng = new Rng(s.world.rng);
     this.quests = new QuestSystem(this); this.eco = new EconomySystem(this); this.law = new LawSystem(this); this.combat = new CombatSystem(this);
-    this.enc = new EncounterSystem(this); this.act = new ActorSystem(this); this.cards = new MiniGame(this);
+    this.enc = new EncounterSystem(this); this.act = new ActorSystem(this); this.life = new LifeSystem(this); this.well = new WellbeingSystem(this); this.lodge = new LodgingSystem(this); this.cards = new MiniGame(this);
     for (const id of ['gate_main', 'gate_side']) world.col.setOff(id, !!s.world.flags[id]);
     nav.invalidate('gray_lantern');
     if (!SAGE.length) { const r = new Rng(77); for (let i = 0; i < 3000 && SAGE.length < 34; i++) { const x = r.range(-700, 700), z = r.range(-700, 700), rv = world.terrain.riverAt(x, z); if (rv > 18 && rv < 60 && world.walkable(x, z, 0.6) && !world.poiAt(x, z)) SAGE.push([x, z]); } }
@@ -151,14 +163,17 @@ export class Sim {
       w.weatherLeft = this.rng.range(150, 420);
     }
   }
-  private jump(hours: number) { this.advance(hours * 60); for (const a of this.actors) if (a.def && a.st !== 'escort') { const s = this.act.spot(a.def); const q = this.world.freeNear(s.s[0], s.s[1], 0.35, 6); if (q && a.st !== 'safe') { a.x = a.px = q[0]; a.z = a.pz = q[1]; a.home = [s.s[0], s.s[1], s.s[2] ?? 0]; a.path = []; a.st = 'idle'; a.hidden = s.inside; } } }
+  /** Lets time pass and puts everybody where the new hour finds them. */
+  passTime(hours: number, drain = true) { this.jump(hours, drain); }
+  private jump(hours: number, drain = true) { this.advance(hours * 60); if (drain) this.well.drain(hours * 60, 0.6); this.settleNamed(); this.life.resettle(); }
+  private settleNamed() { for (const a of this.actors) if (a.def && !a.folk && !a.ride && a.st !== 'escort') { const s = this.act.spot(a.def); const q = this.world.freeNear(s.s[0], s.s[1], 0.35, 6); if (q && a.st !== 'safe') { a.x = a.px = q[0]; a.z = a.pz = q[1]; a.home = [s.s[0], s.s[1], s.s[2] ?? 0]; a.path = []; a.st = 'idle'; delete a.act; a.hidden = s.inside; } } }
   rest(hours: number, room: boolean) {
     const p = this.s.player;
     if (this.inCombat() || this.s.law.wantedLevel > 0) { this.toast('You cannot rest while in immediate danger.', 'warn'); return; }
     if (room) { if (p.moneyCents < SERVICES.room) return; this.money(-SERVICES.room, 'Room'); }
     this.closeDialogue();
     this.jump(hours);
-    p.hp = room ? 100 : Math.min(100, p.hp + 40); p.stamina = 100;
+    p.hp = room ? 100 : Math.min(100, p.hp + 40); p.stamina = 100; p.rest = Math.min(room ? 100 : Math.max(p.rest, 70), p.rest + hours * (room ? 13 : 9));
     const h = this.horse(); h.stamina = HORSES[h.type].stamina; if (room) h.hp = 100;
     this.bus.emit('fade', { text: `${Math.round(hours)} h passed. Day ${this.s.world.dayIndex}, ${this.clock()}.` });
     this.bus.emit('safe', { reason: 'rest' });
@@ -176,7 +191,7 @@ export class Sim {
     if (why) return why;
     if (!this.s.player.discoveredPoIs.includes(id)) return "You haven't discovered that location yet.";
     const q = poiById(id), p = this.s.player.position, d = dist2(p.x, p.z, q.x, q.z);
-    this.dismountForce(); this.teleport(q.safe[0], q.safe[1]); this.bringHorse(); this.advance(Math.max(10, d / 7));
+    this.dismountForce(); this.teleport(q.safe[0], q.safe[1]); this.bringHorse(); const min = Math.max(10, d / 7); this.advance(min); this.well.drain(min, 0.8); this.life.resettle();
     this.bus.emit('fade', { text: `Trip: ${q.name}, ${this.clock()}` });
     return undefined;
   }
@@ -191,7 +206,7 @@ export class Sim {
   /** Povratak u ambulantu nakon onesposobljavanja. */
   rescue() {
     const p = this.s.player, pay = p.moneyCents >= SERVICES.rescue ? SERVICES.rescue : 0;
-    p.moneyCents -= pay; p.hp = 60; p.stamina = 100; p.weaponDrawn = false; this.downed = false;
+    p.moneyCents -= pay; p.hp = 60; p.stamina = 100; this.transition = null; p.weaponDrawn = false; this.downed = false;
     this.law.clearPursuit();
     for (const a of this.actors.filter((q) => q.foe)) this.remove(a.id);
     const [x, z] = doorPoint('doctor', 2.6);
@@ -264,7 +279,7 @@ export class Sim {
   /* ── Interakcija ── */
   target(): Target | undefined {
     const pl = this.s.player, p = pl.position;
-    if (pl.mounted || this.downed || this.dialogue) return undefined;
+    if (pl.mounted || this.transition || this.downed || this.dialogue) return undefined;
     let best: Target | undefined, bs = 1e9;
     const facing = (x: number, z: number, d: number) => { const a = Math.abs(wrapAngle(yawOf(x - p.x, z - p.z) - pl.yaw)); return d < 1.6 || a < 2 ? a * 0.5 : 99; };
     const here = this.world.buildingAt(p.x, p.z)?.id;
@@ -306,33 +321,72 @@ export class Sim {
   }
 
   /* ── Konj ── */
-  toggleMount(): boolean { return this.s.player.mounted ? this.dismount() : this.mount(); }
+  toggleMount(): boolean { if (this.transition) return false; return this.s.player.mounted ? this.dismount() : this.mount(); }
+  /** Free standing place beside the horse. side 1 = the horse's left. */
+  private flank(side: number, r = 0.95): [number, number] | undefined {
+    const h = this.horse(), x = h.x + Math.cos(h.yaw) * side * r, z = h.z - Math.sin(h.yaw) * side * r;
+    return this.world.walkable(x, z, 0.32) && this.world.waterDepth(x, z) < 0.9 ? [x, z] : undefined;
+  }
   private mount(): boolean {
-    const p = this.s.player, h = this.horse();
-    if (dist2(h.x, h.z, p.position.x, p.position.z) > 2.8) { this.toast("Your horse isn't close enough. Press H to call it.", 'info'); return false; }
-    if (this.world.buildingAt(p.position.x, p.position.z) && !this.world.buildingAt(p.position.x, p.position.z)!.horse) return false;
-    p.mounted = true; h.mode = 'idle'; this.horsePath = [];
-    p.position.x = h.x; p.position.z = h.z; p.yaw = h.yaw; this.horseSpeed = 0; this.syncPrev();
-    this.sfx('mount');
+    const p = this.s.player, h = this.horse(), d = dist2(h.x, h.z, p.position.x, p.position.z);
+    if (d > 2.8) { this.toast("Your horse isn't close enough. Press H to call it.", 'info'); return false; }
+    const b = this.world.buildingAt(p.position.x, p.position.z);
+    if (b && !b.horse) { this.toast('Step outside to mount.', 'info'); return false; }
+    // The nearer flank wins; the other one is used when something blocks it.
+    const near = Math.cos(h.yaw) * (p.position.x - h.x) - Math.sin(h.yaw) * (p.position.z - h.z) >= 0 ? 1 : -1;
+    const side = (this.flank(near) ? near : this.flank(-near) ? -near : near) as 1 | -1, to = this.flank(side) ?? [p.position.x, p.position.z];
+    h.mode = 'idle'; this.horsePath = []; this.horseSpeed = 0; this.playerSpeed = 0; p.weaponDrawn = false;
+    this.transition = { kind: 'mount', t: 0, dur: 0.95 + Math.min(0.45, dist2(to[0], to[1], p.position.x, p.position.z) / 4), side, from: [p.position.x, p.position.z], to, cues: 0 };
+    this.sfx('leather');
     return true;
   }
   private dismount(): boolean {
-    const p = this.s.player, h = this.horse();
-    for (const s of [Math.PI / 2, -Math.PI / 2, Math.PI, 0]) {
-      const x = h.x + Math.sin(h.yaw + s) * 1.5, z = h.z + Math.cos(h.yaw + s) * 1.5;
-      if (!this.world.walkable(x, z, 0.4) || this.world.waterDepth(x, z) > 0.9) continue;
-      p.mounted = false; p.position.x = x; p.position.z = z; p.position.y = this.world.ground(x, z); h.mode = 'idle'; this.horseSpeed = 0; this.syncPrev();
-      this.sfx('mount');
-      return true;
-    }
-    this.toast('You are too close to an obstacle to dismount safely.', 'warn');
-    return false;
+    const p = this.s.player, h = this.horse(), s = [1, -1].find((q) => this.flank(q, 1.15)) as 1 | -1 | undefined;
+    if (!s) { const q = this.world.freeNear(h.x, h.z, 0.4, 2.2); if (!q || this.world.waterDepth(q[0], q[1]) > 0.9) { this.toast('You are too close to an obstacle to dismount safely.', 'warn'); return false; } this.transition = { kind: 'dismount', t: 0, dur: 0.9, side: 1, from: [h.x, h.z], to: q, cues: 0 }; }
+    else this.transition = { kind: 'dismount', t: 0, dur: 0.9, side: s, from: [h.x, h.z], to: this.flank(s, 1.15)!, cues: 0 };
+    p.weaponDrawn = false;
+    return true;
   }
-  dismountForce() { if (this.s.player.mounted && !this.dismount()) this.s.player.mounted = false; }
+  /** Runs the transition. The rider changes place exactly once, at its end; each cue sounds once. */
+  private transit(dt: number) {
+    const t = this.transition!, p = this.s.player, h = this.horse();
+    if (t.kind === 'dismount' && this.horseSpeed > 0.4) { this.ride(dt, { mx: 0, mz: 0, sprint: false, aim: false, aimYaw: 0 }); const q = this.flank(t.side, 1.15); if (q) t.to = q; t.from = [h.x, h.z]; return; }
+    this.horseSpeed = 0; this.playerSpeed = 0; this.gait = 'idle';
+    t.t += dt;
+    const k = t.t / t.dur, cue = (n: number, at: number, id: string) => { if (k >= at && !(t.cues & n)) { t.cues |= n; this.bus.emit('sfx', { id, x: h.x, z: h.z }); } };
+    if (t.kind === 'mount') {
+      // Walk to the stirrup during the first third; the swing itself is animation only.
+      const w = clamp(k / 0.35, 0, 1);
+      p.position.x = lerp(t.from[0], t.to[0], w); p.position.z = lerp(t.from[1], t.to[1], w); p.yaw = turnTo(p.yaw, h.yaw - t.side * 1.1 * (1 - clamp((k - 0.35) / 0.4, 0, 1)), dt * 9);
+      cue(1, 0.4, 'stirrup'); cue(2, 0.85, 'mount');
+      if (k >= 1) { this.transition = null; p.mounted = true; h.mode = 'idle'; p.position.x = h.x; p.position.z = h.z; p.yaw = h.yaw; this.moveYaw = h.yaw; this.steady = 0; }
+    } else {
+      cue(1, 0.12, 'leather'); cue(2, 0.82, 'land');
+      if (k >= 1) {
+        const q = this.world.walkable(t.to[0], t.to[1], 0.38) ? t.to : this.world.freeNear(h.x, h.z, 0.4, 3);
+        this.transition = null;
+        if (!q) { this.toast('You are too close to an obstacle to dismount safely.', 'warn'); return; }
+        p.mounted = false; p.position.x = q[0]; p.position.z = q[1]; p.yaw = h.yaw; h.mode = 'idle'; this.moveYaw = p.yaw;
+      }
+    }
+  }
+  /** Being hit before the rider is in the saddle breaks off mounting; the player simply stays on the ground. */
+  cancelMount() { const t = this.transition; if (t?.kind === 'mount' && t.t / t.dur < 0.8) { this.transition = null; const p = this.s.player.position, q = this.world.freeNear(p.x, p.z, 0.4, 3); if (q) { p.x = q[0]; p.z = q[1]; } } }
+  dismountForce() {
+    this.transition = null;
+    const p = this.s.player, h = this.horse();
+    if (!p.mounted) return;
+    p.mounted = false; this.horseSpeed = 0; h.mode = 'idle';
+    const q = this.flank(1, 1.15) ?? this.flank(-1, 1.15) ?? this.world.freeNear(h.x, h.z, 0.4, 4);
+    if (q) { p.position.x = q[0]; p.position.z = q[1]; p.position.y = this.world.ground(q[0], q[1]); }
+    this.syncPrev();
+  }
   callHorse(): string {
     const p = this.s.player, h = this.horse(), d = dist2(h.x, h.z, p.position.x, p.position.z);
-    if (p.mounted) return '';
+    if (p.mounted || this.transition || this.callCd > 0) return '';
+    this.callCd = 1.4;
     this.sfx('whistle');
+    if (d <= 130 + h.bond * 0.5) this.neighAt = this.time + 0.75 + Math.min(1.1, d / 70);
     if (d < 2.4) return this.say('Your horse is already beside you.');
     if (d <= 130 + h.bond * 0.5) { h.mode = 'follow'; this.horseThink = 0; this.horseStuck = 0; return this.say(HORSES[h.type].name + ' is on the way.'); }
     if (this.inCombat()) return this.say("Your horse can't hear you. Try again once the danger has passed.");
@@ -343,6 +397,9 @@ export class Sim {
   private say(t: string) { this.toast(t, 'info'); return t; }
   private updateHorse(dt: number) {
     const h = this.horse(), p = this.s.player, max = HORSES[h.type].stamina;
+    this.callCd = Math.max(0, this.callCd - dt);
+    if (this.neighAt && this.time >= this.neighAt) { this.neighAt = 0; this.bus.emit('sfx', { id: dist2(h.x, h.z, p.position.x, p.position.z) > 12 ? 'neigh' : 'snort', x: h.x, z: h.z }); }
+    this.gait = gaitFor(this.horseSpeed); this.gaitPhase = (this.gaitPhase + (this.horseSpeed * dt) / STRIDE[this.gait]) % 1024;
     if (p.mounted) return;
     h.stamina = Math.min(max, h.stamina + 9 * dt);
     this.horseSpeed = 0;
@@ -371,7 +428,7 @@ export class Sim {
   syncPrev() { const p = this.s.player, h = this.horse(); this.prev = { x: p.position.x, z: p.position.z, yaw: p.yaw, hx: h.x, hz: h.z, hyaw: h.yaw }; }
   dodge(): boolean {
     const p = this.s.player, c = this.combat;
-    if (p.mounted || c.dodgeCd > 0 || p.stamina < 18 || this.downed) return false;
+    if (this.transition || p.mounted || c.dodgeCd > 0 || p.stamina < 18 || this.downed) return false;
     p.stamina -= 18; c.dodge = 0.42; c.dodgeCd = 1.3; this.restT = 0; c.dodgeDir = [Math.sin(this.moveYaw), Math.cos(this.moveYaw)];
     this.sfx('dodge');
     return true;
@@ -388,10 +445,11 @@ export class Sim {
     if (it.aim && !p.weaponDrawn) p.weaponDrawn = true;
     this.combat.update(dt);
     this.updateHorse(dt);
-    if (p.mounted) this.ride(dt, it); else this.onFoot(dt, it);
+    this.well.update(dt);
+    if (this.transition) this.transit(dt); else if (p.mounted) this.ride(dt, it); else this.onFoot(dt, it);
     p.position.y = this.world.ground(p.position.x, p.position.z);
     if (!Number.isFinite(p.position.x + p.position.z)) { Object.assign(p.position, p.lastSafePosition); this.debug.push('NaN position corrected'); }
-    this.act.update(dt);
+    this.act.update(dt); this.life.update(dt);
     this.law.update(dt);
     this.enc.update(dt);
     this.places(dt);
@@ -413,8 +471,8 @@ export class Sim {
     if (len > 0.01) this.moveYaw = yawOf(it.mx, it.mz);
     let dir = this.moveYaw;
     if (c.dodge > 0) { want = 7.5; dir = yawOf(c.dodgeDir[0], c.dodgeDir[1]); this.playerSpeed = want; }
-    this.playerSpeed = want > this.playerSpeed ? Math.min(want, this.playerSpeed + 18 * dt) : Math.max(want, this.playerSpeed - 26 * dt);
-    if (sprint) { p.stamina = Math.max(0, p.stamina - 10 * dt); this.restT = 0; } else { this.restT += dt; if (this.restT > 0.7) p.stamina = Math.min(100, p.stamina + 18 * dt); }
+    this.playerSpeed = want > this.playerSpeed ? Math.min(want, this.playerSpeed + 13 * dt) : Math.max(want, this.playerSpeed - 20 * dt);
+    if (sprint) { p.stamina = Math.max(0, p.stamina - 10 * dt); this.restT = 0; } else { this.restT += dt; if (this.restT > 0.7) p.stamina = Math.min(100, p.stamina + 18 * this.well.staminaRegenMultiplier() * dt); }
     if (it.aim) p.yaw = turnTo(p.yaw, it.aimYaw, dt * 14); else if (len > 0.01) p.yaw = turnTo(p.yaw, this.moveYaw, dt * 11);
     if (this.playerSpeed > 0.02) {
       const sx = Math.sin(dir), sz = Math.cos(dir), v = this.playerSpeed * this.slopeFactor(p.position.x, p.position.z, sx, sz) * dt;
@@ -435,11 +493,20 @@ export class Sim {
     if (h.stamina < 8) this.sprintLock = true;
     if (h.stamina > d.stamina * 0.25) this.sprintLock = false;
     const gallop = it.sprint && len > 0.3 && !this.sprintLock;
-    const want = len < 0.1 ? 0 : gallop ? d.speed : len < 0.6 || it.walk ? 4 : 7;
-    if (gallop) h.stamina = Math.max(0, h.stamina - 12 * dt); else h.stamina = Math.min(d.stamina, h.stamina + (want ? 5 : 10) * dt);
+    // Walk on request, trot when setting off or with a half-pushed stick, canter once under way, gallop on demand.
+    this.steady = len > 0.6 && !it.walk ? this.steady + dt : 0;
+    let want = len < 0.1 ? 0 : gallop ? d.speed : it.walk ? 1.9 : len < 0.6 || this.steady < 0.7 ? 4.2 : 7;
+    this.aheadT -= dt;
+    if (this.aheadT <= 0) { // Look a stride ahead a few times a second and ease off before walls, trees and drops.
+      this.aheadT = 0.12; this.aheadCap = 99;
+      const sx = Math.sin(h.yaw), sz = Math.cos(h.yaw), clear = (q: number) => this.world.walkable(h.x + sx * q, h.z + sz * q, 0.5);
+      if (this.horseSpeed > 8 && !clear(Math.min(7, this.horseSpeed * 0.6))) this.aheadCap = 7; if (this.horseSpeed > 3.5 && !clear(2.6)) this.aheadCap = 3.4;
+    }
+    want = Math.min(want, this.aheadCap);
+    if (gallop) h.stamina = Math.max(0, h.stamina - 12 * dt); else h.stamina = Math.min(d.stamina, h.stamina + (want > 3 ? 5 : want ? 7 : 10) * dt);
     if (len > 0.1) { this.moveYaw = yawOf(it.mx, it.mz); h.yaw = turnTo(h.yaw, this.moveYaw, dt * (3.6 - this.horseSpeed * 0.12) * ctrl); }
     const off = Math.abs(wrapAngle(this.moveYaw - h.yaw)), eff = want * (off > 1.2 ? 0.45 : 1);
-    this.horseSpeed = eff > this.horseSpeed ? Math.min(eff, this.horseSpeed + 7 * dt) : Math.max(eff, this.horseSpeed - 14 * dt);
+    this.horseSpeed = eff > this.horseSpeed ? Math.min(eff, this.horseSpeed + 5.5 * dt) : Math.max(eff, this.horseSpeed - (want ? 9 : 12) * dt);
     if (this.horseSpeed > 0.02) {
       const sx = Math.sin(h.yaw), sz = Math.cos(h.yaw), v = this.horseSpeed * this.slopeFactor(h.x, h.z, sx, sz) * dt;
       const [x, z] = this.world.move(h.x, h.z, sx * v, sz * v, 0.75, true);
@@ -451,7 +518,7 @@ export class Sim {
     }
     this.playerSpeed = this.horseSpeed;
     p.position.x = h.x; p.position.z = h.z; p.yaw = it.aim ? it.aimYaw : h.yaw;
-    this.restT += dt; if (this.restT > 0.7) p.stamina = Math.min(100, p.stamina + 18 * dt);
+    this.restT += dt; if (this.restT > 0.7) p.stamina = Math.min(100, p.stamina + 18 * this.well.staminaRegenMultiplier() * dt);
     this.inWater = this.world.waterDepth(h.x, h.z) > 0.2;
   }
   private places(dt: number) {

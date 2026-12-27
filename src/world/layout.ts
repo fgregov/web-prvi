@@ -1,7 +1,7 @@
 import type { Dir } from './worldDefinition';
 
 /** Zgrade i rekviziti. Fasada (w) je duž ulične strane, d je dubina; `door` je smjer ulaza. */
-export type BKind = 'deco' | 'salon' | 'store' | 'sheriff' | 'post' | 'doctor' | 'stable' | 'warehouse' | 'office' | 'hall' | 'barracks' | 'mine' | 'church' | 'shed';
+export type BKind = 'deco' | 'salon' | 'store' | 'sheriff' | 'post' | 'doctor' | 'stable' | 'warehouse' | 'office' | 'hall' | 'barracks' | 'mine' | 'church' | 'shed' | 'hotel' | 'inn' | 'gunsmith';
 export interface Building {
   id: string; poi: string; name: string; sign?: string; x: number; z: number; w: number; d: number; h: number;
   door: Dir; doorW: number; kind: BKind; enter: boolean; back?: boolean; horse?: boolean;
@@ -19,17 +19,28 @@ export const BUILDINGS: Building[] = [
   b('last_ember', 'post', 'post', -37, 27, 9, 8, 's', { name: 'Post Office', sign: 'POST OFFICE', color: 0x8a5f43, trim: 0xd9c79f }),
   b('last_ember', 'saloon', 'salon', -13, 24, 18, 14, 's', { name: 'The Hollow Bell', sign: 'THE HOLLOW BELL', color: 0xa3563a, trim: 0xe6d6b2, h: 4.2 }),
   b('last_ember', 'store', 'store', 12, 26, 12, 10, 's', { name: "Miller's General Store", sign: "MILLER'S STORE", color: 0x5c8d92, trim: 0xe6d6b2 }),
-  b('last_ember', 'd_hotel', 'deco', 31, 25.5, 11, 11, 's', { floors: 2, color: 0xb99a63, trim: 0x5b4330 }),
+  b('last_ember', 'hotel', 'hotel', 31, 24, 18, 14, 's', { name: 'Marigold Hotel', sign: 'MARIGOLD HOTEL', floors: 2, h: 6.4, color: 0xb99a63, trim: 0x5b4330 }),
   b('last_ember', 'd_h1', 'deco', 48, 26, 9, 9, 's', { roof: 'gable', color: 0x9b8059 }),
   b('last_ember', 'd_h2', 'deco', 64, 24, 9, 8, 's', { roof: 'gable', color: 0x8d6a4d }),
   b('last_ember', 'stable', 'stable', -50, 55, 17, 13, 'n', { name: 'Flint & Hoof Stable', sign: 'FLINT & HOOF', doorW: 5, horse: true, roof: 'gable', color: 0x8c4a32, trim: 0xe6d6b2, h: 4.4 }),
   b('last_ember', 'doctor', 'doctor', -27, 53, 10, 9, 'n', { name: "Dr. Vale's Clinic", sign: 'DR. VALE', color: 0xcdbf9d, trim: 0x4a5a5c }),
-  b('last_ember', 'd_barber', 'deco', -13, 52.5, 8, 8, 'n', { color: 0x7f8a72 }),
+  b('last_ember', 'gunsmith', 'gunsmith', -13, 53, 10, 9, 'n', { name: 'Calloway Gunsmith', sign: 'GUNSMITH', color: 0x7f8a72, trim: 0x3f342a }),
   b('last_ember', 'd_bank', 'deco', 3, 54, 12, 11, 'n', { floors: 2, color: 0x9a5b45, trim: 0xd9c79f }),
   b('last_ember', 'church', 'church', 28, 55, 9, 14, 'n', { enter: false, roof: 'gable', color: 0xe0d5ba, trim: 0x6b5a45, h: 5 }),
   b('last_ember', 'd_h3', 'deco', 46, 53, 9, 8, 'n', { roof: 'gable', color: 0xa67c52 }),
   b('last_ember', 'd_h4', 'deco', -30, 80, 9, 8, 'n', { roof: 'gable', color: 0x8a7355 }),
   b('last_ember', 'd_h5', 'deco', 10, 84, 10, 8, 'n', { roof: 'gable', color: 0x9d6b48 }),
+  // Halfway Inn
+  b('halfway', 'inn', 'inn', 250, -30, 15, 11, 's', { name: 'Halfway Inn', sign: 'HALFWAY INN', roof: 'gable', h: 3.8, color: 0x8a6a48, trim: 0xe6d6b2 }),
+  b('halfway', 'in_barn', 'deco', 271, -32, 10, 9, 's', { roof: 'gable', color: 0x7a4632, h: 4 }),
+  // Farms and ranches
+  b('bellweather', 'bw_house', 'deco', 305, -226, 12, 9, 's', { roof: 'gable', floors: 2, h: 5.6, color: 0xd8d0b8, trim: 0x5c6d5a }),
+  b('bellweather', 'bw_barn', 'stable', 328, -227, 16, 13, 's', { name: 'Bellweather Barn', sign: 'BELLWEATHER', doorW: 5, horse: true, roof: 'gable', color: 0x8c4a32, trim: 0xe6d6b2, h: 4.8 }),
+  b('sweetwater', 'sw_house', 'deco', -36, 278, 12, 9, 's', { roof: 'gable', color: 0xc9bfa0, trim: 0x7a4a34 }),
+  b('sweetwater', 'sw_barn', 'stable', -13, 276, 15, 12, 's', { name: 'Sweetwater Cider Barn', sign: 'SWEETWATER', doorW: 5, horse: true, roof: 'gable', color: 0x6f7a55, trim: 0xe6d6b2, h: 4.6 }),
+  b('tanner', 'tr_house', 'deco', -27, -193, 12, 9, 's', { roof: 'gable', color: 0xa8875a, trim: 0x4a3626 }),
+  b('tanner', 'tr_barn', 'stable', 0, -196, 17, 13, 's', { name: 'Tanner Barn', sign: 'TANNER', doorW: 5, horse: true, roof: 'gable', color: 0x7c4030, trim: 0xe6d6b2, h: 4.8 }),
+  b('tanner', 'tr_bunk', 'deco', 24, -190, 10, 7, 's', { roof: 'gable', color: 0x86694b }),
   // Copper Bend – ulica sjever-jug uz x=390
   b('copper_bend', 'cb_store', 'store', 374, -372, 11, 9, 'e', { name: 'Hollis Dry Goods', sign: 'HOLLIS DRY GOODS', color: 0x8f6b3d, trim: 0xd9c79f }),
   b('copper_bend', 'cb_office', 'office', 374, -392, 11, 9, 'e', { name: 'Company Office', sign: 'GRAY LANTERN CO.', color: 0x4d5558, trim: 0xb9b19b }),
@@ -83,10 +94,27 @@ export function L(bd: Building | string, lx: number, lz: number): [number, numbe
 export const doorYaw: Record<Dir, number> = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 };
 export const doorPoint = (id: string, out = 2.2): [number, number] => { const q = buildingById(id); return L(q, 0, q.d / 2 + out); };
 
-export interface Furn { k: string; x: number; z: number; w: number; d: number; h: number }
+/** `soft` furniture is drawn but does not collide (chairs, rugs), so seats stay reachable. */
+export interface Furn { k: string; x: number; z: number; w: number; d: number; h: number; soft?: boolean; rot?: number }
 const f = (k: string, x: number, z: number, w: number, d: number, h: number): Furn => ({ k, x, z, w, d, h });
+const c = (x: number, z: number, rot = 0): Furn => ({ k: 'chair', x, z, w: 0.5, d: 0.5, h: 0.95, soft: true, rot });
+const soft = (k: string, x: number, z: number, w: number, d: number, h: number): Furn => ({ k, x, z, w, d, h, soft: true });
+/** Interior partition along local z with a 1.4 m opening centred on `gap`. */
+const part = (z: number, x0: number, x1: number, gap: number): Furn[] => [f('iwall', (x0 + gap - 0.7) / 2, z, gap - 0.7 - x0, 0.14, 3), f('iwall', (gap + 0.7 + x1) / 2, z, x1 - gap - 0.7, 0.14, 3)];
 export const FURN: Partial<Record<BKind, Furn[]>> = {
-  salon: [f('counter', -3.5, -4, 9, 0.9, 1.1), f('bottles', -3.5, -6.6, 8, 0.5, 2.2), f('table', 5.2, -1.6, 1.4, 1.4, 0.8), f('table', 5.2, 3.2, 1.4, 1.4, 0.8), f('table', -5.2, 1.8, 1.4, 1.4, 0.8), f('piano', -8.2, -1, 0.9, 2, 1.4), f('bed', 7.6, -5.2, 1.5, 2.5, 0.6)],
+  salon: [f('counter', -3.5, -4, 9, 0.9, 1.1), f('bottles', -3.5, -6.6, 8, 0.5, 2.2), f('table', 5.2, -1.6, 1.4, 1.4, 0.8), f('table', 5.2, 3.2, 1.4, 1.4, 0.8), f('table', -5.2, 1.8, 1.4, 1.4, 0.8), f('piano', -8.2, -1, 0.9, 2, 1.4), f('bed', 7.6, -5.2, 1.5, 2.5, 0.6), c(5.2, -2.9, 0), c(5.2, -0.3, Math.PI), c(3.7, -1.6, Math.PI / 2), c(6.7, -1.6, -Math.PI / 2), c(5.2, 1.9, 0), c(5.2, 4.5, Math.PI), c(3.7, 3.2, Math.PI / 2), c(6.7, 3.2, -Math.PI / 2), c(-5.2, 0.4, 0), c(-5.2, 3.2, Math.PI), c(-6.7, -1, -Math.PI / 2)],
+  hotel: [
+    ...part(-1.7, -9, -3, -5.5), ...part(-1.7, -3, 3, 0.5), ...part(-1.7, 3, 9, 5.5), f('iwall', -3, -4.35, 0.14, 5.2, 3), f('iwall', 3, -4.35, 0.14, 5.2, 3),
+    f('bed', -7.6, -5.4, 1.5, 2.4, 0.6), f('bed', -1.6, -5.4, 1.5, 2.4, 0.6), f('bed', 7.5, -5.3, 1.9, 2.6, 0.65), f('washstand', -4, -6.4, 0.9, 0.6, 0.9), f('washstand', 1.9, -6.4, 0.9, 0.6, 0.9), f('washstand', 4.2, -6.4, 0.9, 0.6, 0.9), f('wardrobe', 3.6, -3.6, 0.7, 1.4, 2),
+    f('counter', -5.8, 2, 4.4, 0.8, 1.1), f('keys', -5.8, -1.4, 2.4, 0.2, 2.1), f('stairs', 7.9, 2.2, 1.9, 5.6, 2.8), f('table', 3.6, 1.2, 1.3, 1.3, 0.8), f('table', 3.6, 4.6, 1.3, 1.3, 0.8), f('plant', -8.2, 6.1, 0.6, 0.6, 1.2),
+    c(3.6, 0, 0), c(3.6, 2.4, Math.PI), c(3.6, 5.8, Math.PI), c(2.3, 4.6, Math.PI / 2), c(-7.6, 5, Math.PI / 2), soft('rug', 0, 3.6, 2.6, 4.4, 0.02), soft('rug', 6, -4, 2, 1.4, 0.02),
+  ],
+  inn: [
+    ...part(-1.1, -7.5, -2, -4.5), ...part(-1.1, -2, 3, 0.5), ...part(-1.1, 3, 7.5, 5.5), f('iwall', -2, -3.3, 0.14, 4.4, 3), f('iwall', 3, -3.3, 0.14, 4.4, 3),
+    f('bed', -6.5, -4, 1.4, 2.3, 0.6), f('bed', -0.9, -4, 1.4, 2.3, 0.6), f('washstand', -2.7, -4.9, 0.8, 0.6, 0.9), f('washstand', 2.3, -4.9, 0.8, 0.6, 0.9), f('stove', 6.7, -4.6, 1, 1, 1.6), f('shelf', 4.1, -5, 1.6, 0.5, 2.1),
+    f('counter', 5, 1.4, 3.6, 0.8, 1.1), f('table', -4.4, 1.8, 1.4, 1.4, 0.8), c(-4.4, 0.6, 0), c(-4.4, 3, Math.PI), c(-5.8, 1.8, Math.PI / 2), c(-3, 1.8, -Math.PI / 2), soft('rug', 0, 3, 2.4, 2, 0.02),
+  ],
+  gunsmith: [f('counter', 0, -0.9, 5.4, 0.9, 1.1), f('gunrack', 0, -4.1, 7, 0.4, 2.3), f('gunrack', -4.6, 0.6, 0.4, 3.4, 2.3), f('workbench', 3.9, 2.2, 1, 2.2, 0.95), f('crate', -3.8, 3.4, 0.9, 0.9, 0.9)],
   store: [f('counter', 0, -1.6, 6, 0.9, 1.1), f('shelf', -5.4, -0.6, 0.7, 6, 2.2), f('shelf', 5.4, -0.6, 0.7, 6, 2.2), f('shelf', 0, -4.5, 8, 0.5, 2.2), f('crate', 4, 3.4, 1, 1, 1)],
   sheriff: [f('desk', 1.6, -1, 2.4, 1, 0.9), f('cell', -3.2, -2.2, 3, 3, 2.6), f('shelf', 4.5, -1.6, 0.5, 3, 2)],
   post: [f('counter', 0, -0.8, 5, 0.8, 1.1), f('shelf', 0, -3.6, 7, 0.5, 2.2), f('crate', -3.4, 2.4, 1, 1, 1)],
@@ -100,17 +128,24 @@ export const FURN: Partial<Record<BKind, Furn[]>> = {
   mine: [f('post', -2.6, -7, 0.4, 0.4, 3.2), f('post', 2.6, -7, 0.4, 0.4, 3.2), f('post', -2.6, 0, 0.4, 0.4, 3.2), f('post', 2.6, 0, 0.4, 0.4, 3.2), f('post', -2.6, 7, 0.4, 0.4, 3.2), f('post', 2.6, 7, 0.4, 0.4, 3.2), f('crates', -2.1, 3.4, 1.6, 1.8, 1.6), f('ore', 2.2, -4, 1.4, 2, 1)],
 };
 
-export type PropKind = 'barrel' | 'crate' | 'well' | 'watertower' | 'wagon' | 'hay' | 'lamp' | 'board' | 'campfire' | 'tent' | 'grave' | 'cart' | 'headframe' | 'pole' | 'log' | 'trough' | 'hitch' | 'signpost' | 'tower' | 'cratestack' | 'boat' | 'garden' | 'scaffold';
+export type PropKind = 'barrel' | 'crate' | 'well' | 'watertower' | 'wagon' | 'hay' | 'lamp' | 'board' | 'campfire' | 'tent' | 'grave' | 'cart' | 'headframe' | 'pole' | 'log' | 'trough' | 'hitch' | 'signpost' | 'tower' | 'cratestack' | 'boat' | 'garden' | 'scaffold' | 'bench' | 'rainbarrel' | 'windmill' | 'appletree' | 'scarecrow' | 'stand' | 'beehive' | 'firewood' | 'outhouse' | 'laundry' | 'coop' | 'anvil' | 'sacks';
 export interface Prop { k: PropKind; x: number; z: number; rot: number; s: number }
 /** r, visina kolizije */
 export const PROP_COL: Record<PropKind, [number, number]> = {
   barrel: [0.45, 1.1], crate: [0.65, 1.1], well: [1.2, 1.2], watertower: [1.9, 9], wagon: [1.5, 2.2], hay: [0.9, 1.2], lamp: [0.15, 3.4], board: [0.6, 2.2], campfire: [0.6, 0.5], tent: [1.5, 2.2], grave: [0.35, 1], cart: [0.9, 1.4], headframe: [2.4, 10], pole: [0.2, 7], log: [0.5, 0.6], trough: [0.8, 0.8], hitch: [0.5, 1.1], signpost: [0.2, 2.4], tower: [1.6, 8], cratestack: [1.05, 2], boat: [1, 0.8], garden: [0, 0], scaffold: [1.6, 5],
+  bench: [0.45, 0.6], rainbarrel: [0.48, 1.2], windmill: [1.5, 9], appletree: [0.35, 4], scarecrow: [0.2, 2], stand: [1.2, 2.4], beehive: [0.4, 1.1], firewood: [0.8, 1], outhouse: [0.85, 2.4], laundry: [0.1, 1.9], coop: [1, 1.4], anvil: [0.4, 0.9], sacks: [0.6, 0.9],
 };
 const P: Record<string, [PropKind, number, number, number?, number?][]> = {
-  last_ember: [['well', 20, 47.5], ['watertower', 72, 58], ['wagon', 38, 45.5, 1.5], ['barrel', -23.4, 33.2], ['barrel', -2.6, 33], ['crate', 6.8, 33], ['barrel', 19.4, 33], ['crate', -41, 33], ['lamp', -44, 34], ['lamp', -26, 34], ['lamp', 0, 34], ['lamp', 22, 34], ['lamp', 42, 34], ['lamp', -36, 46.5], ['lamp', -5, 46.5], ['lamp', 14, 46.5], ['lamp', 38, 47], ['board', -46.4, 33.6, 0], ['trough', -65, 34], ['hitch', -59, 34], ['hay', -60.5, 48.5], ['hay', -62, 51], ['cart', 58, 47, 0.4], ['signpost', -78, 46], ['signpost', 78, 33], ['crate', -6, 60], ['barrel', -8, 61]],
-  copper_bend: [['headframe', 424, -446], ['cart', 412, -438, 0.5], ['cart', 416, -431, 1.2], ['cratestack', 384, -430], ['cratestack', 383.5, -427], ['barrel', 382, -379], ['lamp', 383, -382], ['lamp', 398, -396], ['lamp', 383, -408], ['lamp', 398, -412], ['wagon', 399.5, -430, 0], ['board', 383, -362, 1.57], ['hitch', 386, -350, 1.57], ['cratestack', 358, -434], ['barrel', 357, -451], ['scaffold', 432, -432], ['crate', 420, -424], ['signpost', 396, -338]],
-  willow_crossing: [['hay', -474, -344], ['hay', -450, -343], ['trough', -478, -346], ['wagon', -500, -338, 0.8], ['lamp', -472, -336], ['lamp', -448, -336], ['signpost', -436, -324], ['barrel', -484, -348], ['garden', -508, -344, 0, 1]],
-  mercy_station: [['well', -475, 372.5], ['garden', -500, 368, 0, 1], ['garden', -500, 376, 0, 1], ['tent', -438, 372], ['tent', -434, 380], ['campfire', -442, 380], ['lamp', -478, 361], ['lamp', -456, 361], ['lamp', -460, 380], ['barrel', -453, 357], ['crate', -492, 358.5], ['wagon', -430, 366, 0.3], ['signpost', -418, 346], ['hitch', -424, 361]],
+  last_ember: [['well', 20, 47.5], ['watertower', 72, 58], ['wagon', 38, 45.5, 1.5], ['barrel', -23.4, 33.2], ['barrel', -2.6, 33], ['crate', 6.8, 33], ['barrel', 19.4, 33], ['crate', -41, 33], ['lamp', -44, 34], ['lamp', -26, 34], ['lamp', 0, 34], ['lamp', 22, 34], ['lamp', 42, 34], ['lamp', -36, 46.5], ['lamp', -5, 46.5], ['lamp', 14, 46.5], ['lamp', 38, 47], ['board', -46.4, 33.6, 0], ['trough', -65, 34], ['hitch', -59, 34], ['hay', -60.5, 48.5], ['hay', -62, 51], ['cart', 58, 47, 0.4], ['signpost', -78, 46], ['signpost', 78, 33], ['crate', -6, 60], ['barrel', -7, 61],
+    ['bench', -20.6, 32.9], ['bench', -6.4, 32.9], ['bench', 25, 32.9], ['bench', 37.5, 32.9], ['bench', 7.5, 32.9], ['bench', -30.5, 47.1, Math.PI], ['rainbarrel', 5.4, 32.6], ['rainbarrel', -31.6, 32.3], ['rainbarrel', -49.6, 32.6], ['firewood', -24, 60.5], ['laundry', 18, 60], ['outhouse', 40, 66], ['outhouse', -20, 14], ['anvil', -56, 46.5], ['sacks', 17.2, 33], ['barrel', 41, 33]],
+  halfway: [['signpost', 214, 4], ['bench', 245, -23.2], ['bench', 255, -23.2], ['trough', 236, -20], ['hitch', 233, -17], ['lamp', 247, -21], ['lamp', 238, -8], ['wagon', 264, -20, 1.2], ['rainbarrel', 258.6, -24], ['firewood', 260.5, -33], ['well', 262, -14], ['barrel', 241.4, -26], ['outhouse', 240, -44], ['hay', 268, -25.6]],
+  bellweather: [['signpost', 288, -190], ['stand', 297, -209, 1.57], ['windmill', 345, -222], ['hay', 338, -218], ['hay', 340, -216.5], ['scarecrow', 330, -196], ['trough', 317, -218], ['coop', 312, -214], ['well', 303, -216], ['cart', 319, -213, 0.8], ['bench', 302, -220.4], ['firewood', 296, -227], ['outhouse', 292, -234], ['lamp', 299, -214], ['sacks', 336.6, -219.5], ['rainbarrel', 311.6, -221]],
+  sweetwater: [['signpost', -62, 286], ['stand', -51, 299, 1.57], ['beehive', 10, 284], ['beehive', 12, 287], ['beehive', 10, 290], ['well', -26, 287], ['cart', -20, 288, 1.2], ['crate', -7, 284], ['crate', -6, 285.4], ['bench', -39, 283.4], ['firewood', -44, 278], ['outhouse', -46, 268], ['lamp', -42, 288], ['barrel', -20.6, 283.4], ['barrel', -21.8, 283.2], ['laundry', -46, 283],
+    ...[-36, -28, -20, -12, -4, 4].flatMap((x) => [298, 306, 314, 322, 330].map((z): [PropKind, number, number, number, number] => ['appletree', x, z, (x * z) % 6, 0.9 + ((x * 7 + z * 3) & 7) / 30]))],
+  tanner: [['signpost', -50, -158], ['windmill', 16, -183], ['trough', -14, -168], ['trough', 12, -160], ['hay', -11, -187], ['hay', -13, -189], ['wagon', -34, -180, 0.7], ['well', -19, -184], ['anvil', 10.6, -186], ['firewood', -36, -190], ['bench', -29, -187.4], ['lamp', -21, -186], ['outhouse', 34, -196], ['log', 20, -183], ['rainbarrel', -20.4, -188]],
+  copper_bend: [['headframe', 424, -446], ['cart', 412, -438, 0.5], ['cart', 416, -431, 1.2], ['cratestack', 384, -430], ['cratestack', 383.5, -427], ['barrel', 382, -379], ['lamp', 383, -382], ['lamp', 398, -396], ['lamp', 383, -408], ['lamp', 398, -412], ['wagon', 399.5, -430, 0], ['board', 383, -362, 1.57], ['hitch', 386, -350, 1.57], ['cratestack', 358, -434], ['barrel', 357, -451], ['scaffold', 432, -432], ['crate', 420, -424], ['signpost', 396, -338], ['bench', 380.6, -366.4, 1.57], ['bench', 400.4, -388, -1.57], ['rainbarrel', 380.6, -397.4], ['laundry', 418, -396], ['firewood', 414, -412], ['outhouse', 420, -378], ['sacks', 380.4, -423.4]],
+  willow_crossing: [['hay', -474, -344], ['hay', -450, -343], ['trough', -478, -346], ['wagon', -500, -338, 0.8], ['lamp', -472, -336], ['lamp', -448, -336], ['signpost', -436, -324], ['barrel', -484, -348], ['garden', -508, -344, 0, 1], ['trough', -466, -309], ['bench', -489, -348.4], ['coop', -500, -346], ['windmill', -512, -334], ['firewood', -499, -354]],
+  mercy_station: [['well', -475, 372.5], ['garden', -500, 368, 0, 1], ['garden', -500, 376, 0, 1], ['tent', -438, 372], ['tent', -434, 380], ['campfire', -442, 380], ['lamp', -478, 361], ['lamp', -456, 361], ['lamp', -460, 380], ['barrel', -453, 357], ['crate', -492, 358.5], ['wagon', -430, 366, 0.3], ['signpost', -418, 346], ['hitch', -424, 361], ['bench', -470, 356.4], ['bench', -455.6, 356.4], ['laundry', -490, 384], ['firewood', -474, 393], ['anvil', -446, 374.5], ['coop', -506, 382]],
   ashfall: [['campfire', 512, 310], ['tent', 505, 316], ['tent', 516, 319], ['cratestack', 519, 308], ['cratestack', 508, 303.5], ['cratestack', 533, 312], ['barrel', 518, 315], ['cart', 531, 309, 0.6], ['lamp', 521, 306.5], ['signpost', 460, 256], ['wagon', 490, 312, 0.9], ['log', 509, 308]],
   pineglass: [['campfire', 74, -650], ['tent', 66, -654], ['log', 71, -648], ['log', 78, -648], ['signpost', 74, -612], ['crate', 101, -648], ['barrel', 91, -648.5], ['hitch', 72, -608]],
   gray_lantern: [['tower', 572, -122], ['tower', 658, -38], ['cratestack', 622, -92], ['cratestack', 626, -60], ['cratestack', 606, -66], ['cratestack', 580, -92], ['cratestack', 634, -76], ['cart', 612, -72, 0.7], ['lamp', 572, -72], ['lamp', 572, -88], ['lamp', 610, -104], ['lamp', 640, -58], ['lamp', 625, -96], ['wagon', 526, -44, 0.5], ['barrel', 591, -107], ['barrel', 657, -58], ['signpost', 534, -72], ['log', 520, -40], ['cratestack', 545, -98], ['cratestack', 556, -62]],
@@ -120,9 +155,30 @@ const P: Record<string, [PropKind, number, number, number?, number?][]> = {
 /** Ograde: [poi, x0,z0,x1,z1, visoka, id?] – osno poravnate. */
 export const FENCES: [string, number, number, number, number, boolean, string?][] = [
   ['willow_crossing', -478, -318, -452, -318, false], ['willow_crossing', -478, -300, -452, -300, false], ['willow_crossing', -478, -318, -478, -300, false], ['willow_crossing', -452, -318, -452, -312, false], ['willow_crossing', -452, -306, -452, -300, false],
+  ['tanner', -10, -179, 22, -179, false], ['tanner', -10, -151, 22, -151, false], ['tanner', 22, -179, 22, -151, false], ['tanner', -10, -179, -10, -168, false], ['tanner', -10, -164, -10, -151, false],
+  ['bellweather', 333, -184, 353, -184, false], ['bellweather', 333, -167, 353, -167, false], ['bellweather', 353, -184, 353, -167, false], ['bellweather', 333, -184, 333, -177, false], ['bellweather', 333, -173, 333, -167, false],
   ['gray_lantern', 565, -130, 565, -84, true], ['gray_lantern', 565, -76, 565, -30, true], ['gray_lantern', 565, -84, 565, -76, true, 'gate_main'],
   ['gray_lantern', 565, -130, 618, -130, true], ['gray_lantern', 622, -130, 665, -130, true], ['gray_lantern', 618, -130, 622, -130, true, 'gate_side'],
   ['gray_lantern', 665, -130, 665, -30, true], ['gray_lantern', 565, -30, 665, -30, true],
   ['crows_rest', -598, 54, -598, 78, false], ['crows_rest', -598, 78, -582, 78, false], ['crows_rest', -582, 58, -582, 78, false],
+];
+/** Farm fields: drawn as instanced crops, always walkable. */
+export const FIELDS: { poi: string; crop: 'corn' | 'wheat' | 'cabbage'; x0: number; z0: number; x1: number; z1: number }[] = [
+  { poi: 'bellweather', crop: 'corn', x0: 312, z0: -206, x1: 328, z1: -186 },
+  { poi: 'bellweather', crop: 'wheat', x0: 332, z0: -208, x1: 352, z1: -186 },
+  { poi: 'bellweather', crop: 'cabbage', x0: 304, z0: -180, x1: 330, z1: -170 },
+  { poi: 'tanner', crop: 'corn', x0: -34, z0: -152, x1: -16, z1: -138 },
+  { poi: 'sweetwater', crop: 'cabbage', x0: 9, z0: 298, x1: 20, z1: 316 },
+  { poi: 'willow_crossing', crop: 'wheat', x0: -512, z0: -342, x1: -498, z1: -326 },
+];
+/** Livestock areas: bounds in which animals graze. */
+export const PENS: { poi: string; kind: 'cow' | 'hen' | 'sheep'; n: number; x0: number; z0: number; x1: number; z1: number }[] = [
+  { poi: 'tanner', kind: 'cow', n: 7, x0: -9, z0: -178, x1: 21, z1: -152 },
+  { poi: 'willow_crossing', kind: 'cow', n: 3, x0: -476, z0: -316, x1: -454, z1: -302 },
+  { poi: 'willow_crossing', kind: 'hen', n: 4, x0: -503, z0: -346, x1: -495, z1: -339 },
+  { poi: 'bellweather', kind: 'hen', n: 6, x0: 306, z0: -218, x1: 315, z1: -210 },
+  { poi: 'bellweather', kind: 'sheep', n: 5, x0: 334, z0: -183, x1: 352, z1: -168 },
+  { poi: 'sweetwater', kind: 'hen', n: 5, x0: -32, z0: 284, x1: -24, z1: 293 },
+  { poi: 'mercy_station', kind: 'hen', n: 4, x0: -508, z0: 379, x1: -500, z1: 385 },
 ];
 export const PROPS: Prop[] = Object.values(P).flatMap((l) => l.map(([k, x, z, rot, s]) => ({ k, x, z, rot: rot ?? 0, s: s ?? 1 })));

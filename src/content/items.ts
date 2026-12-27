@@ -1,13 +1,16 @@
 import type { HorseType } from '../state';
 
 export type ItemCat = 'oruzje' | 'potrosno' | 'roba';
-export interface ItemDef { id: string; name: string; cat: ItemCat; stack: number; buy: number; sell: number; desc: string; use?: 'bandage' | 'meal' | 'tonic' | 'feed' | 'coat' | 'hat'; look?: string; icon: string }
+export interface ItemDef { id: string; name: string; cat: ItemCat; stack: number; buy: number; sell: number; desc: string; use?: 'bandage' | 'meal' | 'tonic' | 'feed' | 'coat' | 'hat' | 'food'; look?: string; icon: string }
 const I = (id: string, name: string, cat: ItemCat, stack: number, buy: number, sell: number, icon: string, desc: string, use?: ItemDef['use'], look?: string): ItemDef => ({ id, name, cat, stack, buy, sell, icon, desc, ...(use ? { use } : {}), ...(look ? { look } : {}) });
 
 /** Cijene su u centima (izmišljeni virtualni dolari). */
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries([
   I('bandage', 'Bandage', 'potrosno', 10, 500, 200, 'zavoj', 'Restores 25 health.', 'bandage'),
   I('meal', 'Trail Ration', 'potrosno', 10, 300, 100, 'obrok', 'Outside combat, restores 15 health and 30 stamina, and takes the edge off hunger.', 'meal'),
+  I('bread_cheese', 'Bread & Cheese', 'potrosno', 5, 200, 60, 'obrok', 'Carry it and eat anywhere safe: +20 nourishment.', 'food'),
+  I('packed_meal', 'Packed Meal', 'potrosno', 5, 350, 100, 'obrok', 'Carry it and eat anywhere safe: +35 nourishment.', 'food'),
+  I('apple', 'Orchard Apple', 'potrosno', 10, 40, 10, 'obrok', 'A crisp apple: +8 nourishment.', 'food'),
   I('tonic', 'Tonic', 'potrosno', 5, 700, 300, 'tonik', 'Restores 35 stamina. Short cooldown.', 'tonic'),
   I('feed', 'Horse Feed', 'potrosno', 10, 300, 100, 'zob', 'Restores 25 horse stamina and strengthens your bond.', 'feed'),
   I('hide_deer', 'Deer Hide', 'roba', 10, 0, 1000, 'koza', 'Trade goods for a merchant.'),
@@ -26,6 +29,21 @@ export const WEAPONS: Record<string, WeaponDef> = {
   ember_six: { id: 'ember_six', name: 'Ember Six', buy: 0, damage: 24, cap: 6, cd: 0.45, reload: 2, range: 28, spread: 0.016, long: false, desc: 'A dependable first revolver.' },
   copper_carbine: { id: 'copper_carbine', name: 'Copper Carbine', buy: 7500, damage: 37, cap: 7, cd: 0.7, reload: 2.6, range: 55, spread: 0.007, long: true, desc: 'Accurate at a distance.' },
   dust_twin: { id: 'dust_twin', name: 'Dust Twin', buy: 6000, damage: 48, cap: 2, cd: 0.85, reload: 2.3, range: 12, spread: 0.03, long: true, desc: 'Powerful, but only up close.' },
+  trail_warden: { id: 'trail_warden', name: 'Trail Warden', buy: 4500, damage: 20, cap: 6, cd: 0.34, reload: 1.6, range: 26, spread: 0.019, long: false, desc: 'A light, quick sidearm that forgives a hurried hand.' },
+  iron_creek: { id: 'iron_creek', name: 'Iron Creek Repeater', buy: 11500, damage: 30, cap: 10, cd: 0.52, reload: 3.1, range: 44, spread: 0.011, long: true, desc: 'A deep magazine for steady fire at middle distance.' },
+  silver_ridge: { id: 'silver_ridge', name: 'Silver Ridge Rifle', buy: 15000, damage: 62, cap: 4, cd: 1.35, reload: 3.3, range: 80, spread: 0.003, long: true, desc: 'One careful shot, a long way off.' },
+  black_mesa: { id: 'black_mesa', name: 'Black Mesa Special', buy: 21000, damage: 42, cap: 6, cd: 0.56, reload: 2.1, range: 34, spread: 0.011, long: false, desc: 'A heavy show-piece revolver, balanced by a master.' },
+};
+/** Food values; the pantry items above and the menus below share them. */
+export const NOURISH: Record<string, number> = { meal: 20, bread_cheese: 20, packed_meal: 35, apple: 8 };
+export interface MealDef { id: string; name: string; priceCents: number; nourish: number; rest: number; /** Virtual minutes of better stamina regeneration. */ bonus: number; hp: number; item?: string; desc: string }
+export const MEALS: Record<string, MealDef> = {
+  bread: { id: 'bread', name: 'Bread & Cheese', priceCents: 200, nourish: 20, rest: 0, bonus: 0, hp: 5, item: 'bread_cheese', desc: 'A heel of bread and sharp yellow cheese.' },
+  stew: { id: 'stew', name: 'Bean Stew', priceCents: 300, nourish: 30, rest: 0, bonus: 60, hp: 10, desc: 'Hot, thick and honest.' },
+  breakfast: { id: 'breakfast', name: 'Frontier Breakfast', priceCents: 400, nourish: 40, rest: 4, bonus: 120, hp: 10, desc: 'Eggs, bacon, biscuits and strong coffee.' },
+  roast: { id: 'roast', name: 'Roast Dinner', priceCents: 600, nourish: 60, rest: 0, bonus: 240, hp: 20, desc: 'Beef, potatoes and gravy. The best table in the county.' },
+  packed: { id: 'packed', name: 'Packed Meal', priceCents: 350, nourish: 35, rest: 0, bonus: 0, hp: 10, item: 'packed_meal', desc: 'Wrapped in cloth and tied with string, for the road.' },
+  coffee: { id: 'coffee', name: 'Coffee', priceCents: 100, nourish: 4, rest: 6, bonus: 0, hp: 0, desc: 'Black. Takes the edge off a long night.' },
 };
 export interface HorseDef { id: HorseType; name: string; price: number; speed: number; stamina: number; handling: number; color: number; mane: number; desc: string }
 export const HORSES: Record<HorseType, HorseDef> = {
@@ -41,6 +59,9 @@ export const SHOPS: Record<string, ShopDef> = {
   vale: { id: 'vale', name: "Dr. Vale's Clinic", keeper: 'vale', open: 0, close: 24, sells: { bandage: 8, tonic: 6 }, buysGoods: false },
   mercy: { id: 'mercy', name: 'Mercy Clinic', keeper: 'ruth', open: 0, close: 24, sells: { bandage: 6, tonic: 3 }, buysGoods: false },
   bar: { id: 'bar', name: 'The Last Ember Bar', keeper: 'miriam', open: 0, close: 24, sells: { meal: 10 }, buysGoods: false },
+  gunsmith: { id: 'gunsmith', name: 'Calloway Gunsmith', keeper: 'calloway', open: 8, close: 19, sells: { ammo: 20 }, weapons: ['trail_warden', 'dust_twin', 'copper_carbine', 'iron_creek', 'silver_ridge', 'black_mesa'], buysGoods: false },
+  stand_bw: { id: 'stand_bw', name: 'Bellweather Farm Stand', keeper: 'folk_bw1', open: 6, close: 20, sells: { bread_cheese: 5, packed_meal: 4, apple: 8, feed: 6 }, buysGoods: false },
+  stand_sw: { id: 'stand_sw', name: 'Sweetwater Farm Stand', keeper: 'folk_sw1', open: 6, close: 20, sells: { apple: 10, bread_cheese: 4, feed: 4 }, buysGoods: false },
   peddler: { id: 'peddler', name: 'Traveling Peddler', keeper: 'enc_peddler', open: 0, close: 24, sells: { ammo: 6, bandage: 3, tonic: 2, feed: 3 }, buysGoods: true },
 };
 export interface EvidenceDef { id: string; name: string; text: string }
