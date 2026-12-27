@@ -8,19 +8,19 @@ export interface Poi {
 }
 /** hitch = privez/povratna točka konja, safe = siguran dolazak (brzo putovanje, oporavak). */
 export const POIS: Poi[] = [
-  { id: 'last_ember', name: 'Last Ember', x: 0, z: 40, r: 88, town: true, hitch: [-62, 38], safe: [-66, 42], desc: 'Glavni grad doline. Salon, trgovina, ured zakona, pošta, staja i ambulanta.' },
-  { id: 'copper_bend', name: 'Copper Bend', x: 390, z: -400, r: 78, town: true, hitch: [386, -346], safe: [391, -342], desc: 'Rudarski gradić pod utjecajem Gray Lantern Companyja.' },
-  { id: 'willow_crossing', name: 'Willow Crossing', x: -480, z: -330, r: 62, town: true, hitch: [-440, -326], safe: [-444, -331], desc: 'Ranč i most preko Crne Vrbe.' },
-  { id: 'mercy_station', name: 'Mercy Station', x: -470, z: 370, r: 62, town: true, hitch: [-424, 356], safe: [-420, 353], desc: 'Mala zajednica i sigurno sklonište.' },
-  { id: 'ashfall', name: 'Ashfall Canyon', x: 500, z: 300, r: 58, hitch: [470, 268], safe: [464, 264], desc: 'Kanjoni, napušteni rudnik i krijumčarski tragovi.' },
-  { id: 'pineglass', name: 'Pineglass Ridge', x: 80, z: -640, r: 50, hitch: [70, -604], safe: [68, -600], desc: 'Borova šuma i vidikovac nad cijelom dolinom.' },
-  { id: 'gray_lantern', name: 'Gray Lantern Yards', x: 610, z: -80, r: 96, hitch: [532, -84], safe: [526, -78], desc: 'Ograđeni radni kompleks kompanije.' },
-  { id: 'widows_ford', name: "Widow's Ford", x: -170, z: 610, r: 48, hitch: [-140, 604], safe: [-138, 612], desc: 'Riječna obala, odmorište putnika i ribara.' },
-  { id: 'crows_rest', name: "Crow's Rest", x: -590, z: 40, r: 52, hitch: [-582, 4], safe: [-580, -2], desc: 'Staro groblje i napuštena postaja.' },
+  { id: 'last_ember', name: 'Last Ember', x: 0, z: 40, r: 88, town: true, hitch: [-62, 38], safe: [-66, 42], desc: "The valley's main town. Saloon, store, hotel, gunsmith, sheriff, post office, stable and clinic." },
+  { id: 'copper_bend', name: 'Copper Bend', x: 390, z: -400, r: 78, town: true, hitch: [386, -346], safe: [391, -342], desc: 'A mining town under the thumb of the Gray Lantern Company.' },
+  { id: 'willow_crossing', name: 'Willow Crossing', x: -480, z: -330, r: 62, town: true, hitch: [-440, -326], safe: [-444, -331], desc: 'A ranch and a bridge over the Black Willow.' },
+  { id: 'mercy_station', name: 'Mercy Station', x: -470, z: 370, r: 62, town: true, hitch: [-424, 356], safe: [-420, 353], desc: 'A small community and a safe refuge.' },
+  { id: 'ashfall', name: 'Ashfall Canyon', x: 500, z: 300, r: 58, hitch: [470, 268], safe: [464, 264], desc: "Canyons, an abandoned mine and smugglers' trails." },
+  { id: 'pineglass', name: 'Pineglass Ridge', x: 80, z: -640, r: 50, hitch: [70, -604], safe: [68, -600], desc: 'Pine woods and an overlook above the whole valley.' },
+  { id: 'gray_lantern', name: 'Gray Lantern Yards', x: 610, z: -80, r: 96, hitch: [532, -84], safe: [526, -78], desc: "The company's fenced labor compound." },
+  { id: 'widows_ford', name: "Widow's Ford", x: -170, z: 610, r: 48, hitch: [-140, 604], safe: [-138, 612], desc: 'A riverbank where travelers and fishing folk stop to rest.' },
+  { id: 'crows_rest', name: "Crow's Rest", x: -590, z: 40, r: 52, hitch: [-582, 4], safe: [-580, -2], desc: 'An old cemetery and an abandoned station.' },
 ];
 export const poiById = (id: string): Poi => {
   const p = POIS.find((q) => q.id === id);
-  if (!p) throw new Error('Nepoznat POI ' + id);
+  if (!p) throw new Error('Unknown POI ' + id);
   return p;
 };
 

@@ -31,7 +31,7 @@ export class CombatSystem {
   reload(): boolean {
     const p = this.g.s.player;
     if (this.reloadLeft > 0 || this.ammo().currentAmmo >= this.weapon().cap) return false;
-    if (p.reserveAmmo <= 0) { this.g.toast('Nema municije.', 'warn'); return false; }
+    if (p.reserveAmmo <= 0) { this.g.toast('Out of ammunition.', 'warn'); return false; }
     p.weaponDrawn = true;
     this.reloadLeft = this.reloadTotal = this.weapon().reload;
     this.g.bus.emit('sfx', { id: 'reload' });

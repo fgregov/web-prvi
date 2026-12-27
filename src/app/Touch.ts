@@ -12,12 +12,12 @@ export class Touch {
     const end = () => { id = -1; input.touch.x = input.touch.z = 0; this.knob.style.transform = ''; };
     stick.addEventListener('pointerdown', (e) => { id = e.pointerId; stick.setPointerCapture(id); mv(e); }); stick.addEventListener('pointermove', (e) => { if (e.pointerId === id) mv(e); }); stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
     const b = (t: string, f: () => void, cls = '') => { const x = h('button', { class: cls }, t); x.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); f(); }); return x; };
-    this.act = b('Akcija', () => on('interact'), 'big'); this.fireB = b('Pucaj', fire, 'big fire');
-    const run = b('Trk', () => { input.touch.sprint = !input.touch.sprint; run.classList.toggle('on', input.touch.sprint); });
-    this.root = h('div', { class: 'touch', hidden: true }, stick, h('div', { class: 'tb' }, this.act, this.fireB, b('Nišan', () => input.toggleAim()), run, b('Uzjaši', () => on('mount')), b('Zovi konja', () => on('call')), b('Izbjegni', () => on('dodge')), b('Zavoj', () => on('bandage')), b('Napuni', () => on('reload'))), h('div', { class: 'tt' }, b('Pauza', pause), b('Karta', () => on('map')), b('Dnevnik', () => on('journal')), b('Torba', () => on('inventory'))));
+    this.act = b('Action', () => on('interact'), 'big'); this.fireB = b('Fire', fire, 'big fire');
+    const run = b('Run', () => { input.touch.sprint = !input.touch.sprint; run.classList.toggle('on', input.touch.sprint); });
+    this.root = h('div', { class: 'touch', hidden: true }, stick, h('div', { class: 'tb' }, this.act, this.fireB, b('Aim', () => input.toggleAim()), run, b('Mount', () => on('mount')), b('Call Horse', () => on('call')), b('Dodge', () => on('dodge')), b('Bandage', () => on('bandage')), b('Reload', () => on('reload'))), h('div', { class: 'tt' }, b('Pause', pause), b('Map', () => on('map')), b('Journal', () => on('journal')), b('Bag', () => on('inventory'))));
     ui.append(this.root);
     addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && !this.seen) { this.seen = true; document.documentElement.classList.add('touching'); this.show(this.want); } }, { capture: true });
   }
   show(v: boolean) { this.want = v; this.root.hidden = !(v && this.seen); }
-  update(g: Sim) { if (this.root.hidden) return; const t = g.target(); this.act.textContent = t ? t.prompt : 'Akcija'; this.act.disabled = !t; this.fireB.hidden = !this.input.aim; }
+  update(g: Sim) { if (this.root.hidden) return; const t = g.target(); this.act.textContent = t ? t.prompt : 'Action'; this.act.disabled = !t; this.fireB.hidden = !this.input.aim; }
 }

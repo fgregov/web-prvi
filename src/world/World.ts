@@ -102,11 +102,11 @@ export class World {
   region(x: number, z: number): string {
     const p = this.poiAt(x, z, 20);
     if (p) return p.name;
-    if (this.terrain.riverAt(x, z) < 45) return 'Rijeka Crna Vrba';
-    if (z < -300) return 'Sjeverne šume';
-    if (x > 280) return 'Istočni kanjoni';
-    if (x < -280) return 'Zapadne livade';
-    return 'Dolina Vranaca';
+    if (this.terrain.riverAt(x, z) < 45) return 'Black Willow River';
+    if (z < -300) return 'Northern Woods';
+    if (x > 280) return 'Eastern Canyons';
+    if (x < -280) return 'Western Meadows';
+    return 'Ravenwash Valley';
   }
   /** Visina tla uključujući podove i mostove. */
   ground(x: number, z: number): number {

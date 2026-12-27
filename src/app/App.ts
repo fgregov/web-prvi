@@ -19,7 +19,7 @@ import { keyName, loadSettings, saveSettings, type Action } from './Settings';
 import { Touch } from './Touch';
 
 const STEP = 1 / 60;
-const CAPS: Record<string, string> = { alarm: 'uzbuna', whistle: 'zvižduk', gate: 'škripa vrata', shot: 'pucanj', shot2: 'glasan pucanj', alert: 'netko te primijetio', fall: 'pad' };
+const CAPS: Record<string, string> = { alarm: 'uzbuna', whistle: 'a whistle', gate: 'a door creaks', shot: 'pucanj', shot2: 'a loud gunshot', alert: 'someone has noticed you', fall: 'pad' };
 interface Tut { text: string; keys: string[]; done: (g: Sim) => boolean }
 
 export class App {
@@ -39,7 +39,7 @@ export class App {
     this.screens = new Screens(ui, this);
     this.input = new Input(canvas, {
       onAction: (a) => this.action(a), onFire: () => this.fire(), onEscape: () => this.escape(), onTab: () => this.action('inventory'), gameplay: () => this.gameplay(),
-      lockFailed: () => this.sim?.toast('Pokazivač se ovdje ne može zaključati. Kameru okreći povlačenjem miša.', 'info'), lockLost: () => { if (this.gameplay()) this.screens.pause(); },
+      lockFailed: () => this.sim?.toast("The pointer can't be locked here. Drag with the mouse to turn the camera.", 'info'), lockLost: () => { if (this.gameplay()) this.screens.pause(); },
       captureKey: (c) => { if (!this.screens.capture) return false; this.screens.capture(c); return true; },
     }, () => this.settings);
     this.touch = new Touch(ui, this.input, (a) => this.action(a), () => this.fire(), () => this.escape());
@@ -49,20 +49,20 @@ export class App {
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.input.reset(); if (this.gameplay()) this.screens.pause(); } });
     addEventListener('blur', () => { if (this.gameplay()) this.screens.pause(); });
     addEventListener('pagehide', () => { if (this.sim && !this.saveBlock()) void this.saveTo('auto'); });
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; if (this.sim && !this.saveBlock()) void this.saveTo('auto'); this.screens.open('lost', 'Prikaz je prekinut', [h('p', {}, 'Grafički kontekst je izgubljen. Napredak je spremljen ako je to bilo moguće. Pričekaj trenutak ili ponovno učitaj stranicu.')], { cls: 'small', closable: false, foot: [h('button', { class: 'pri', click: () => location.reload() }, 'Ponovno učitaj')] }); });
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; if (this.sim && !this.saveBlock()) void this.saveTo('auto'); this.screens.open('lost', 'Display interrupted', [h('p', {}, 'The graphics context was lost. Your progress was saved if that was possible. Wait a moment or reload the page.')], { cls: 'small', closable: false, foot: [h('button', { class: 'pri', click: () => location.reload() }, 'Reload')] }); });
     canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.screens.close('lost'); });
   }
 
   /** Stvarne faze pripreme; preglednik između njih iscrta stanje. */
   async boot(phase: (t: string, k: number) => Promise<void>) {
-    await phase('Oblikujem teren i rijeku', 0.1); this.world = new World();
-    await phase('Crtam ceste i staze', 0.35); this.nav = new Nav(this.world);
-    await phase('Gradim gradove i prirodu', 0.5); this.r = new SceneRenderer(this.canvas, this.world);
+    await phase('Shaping the terrain and the river', 0.1); this.world = new World();
+    await phase('Laying out roads and trails', 0.35); this.nav = new Nav(this.world);
+    await phase('Building towns and wilderness', 0.5); this.r = new SceneRenderer(this.canvas, this.world);
     this.r.onStep = (k, s) => this.audio.play(`${k}_${s}`);
-    await phase('Crtam kartu', 0.78); this.mapImage = paintMap(this.world);
+    await phase('Drawing the map', 0.78); this.mapImage = paintMap(this.world);
     this.hud = new Hud(this.mapImage, () => this.settings, () => this.toggleTutorial()); this.ui.prepend(this.hud.root);
-    await phase('Otvaram spremljene igre', 0.88); this.saves = new SaveManager(await openRepository());
-    await phase('Računam putove stanovnika', 0.94); for (const p of POIS) { this.nav.prebuild(p.id); await new Promise((r) => setTimeout(r)); }
+    await phase('Opening saved games', 0.88); this.saves = new SaveManager(await openRepository());
+    await phase("Planning the townsfolk's routes", 0.94); for (const p of POIS) { this.nav.prebuild(p.id); await new Promise((r) => setTimeout(r)); }
     this.applySettings();
     await this.showMenu();
     requestAnimationFrame((t) => { this.lastT = t; this.loop(t); });
@@ -109,25 +109,25 @@ export class App {
   stripSave(s: GameSave) { return toState(s); }
   async loadSlot(id: SlotId) {
     if (this.busy) return; this.busy = true;
-    try { const s = await this.saves.load(id); if (s) { this.start(toState(s)); this.sim!.checkpoint = structuredClone(this.sim!.s); this.tutI = 99; this.sim!.toast('Igra je učitana.', 'info'); } }
-    catch (e) { this.screens.open('err', 'Učitavanje nije uspjelo', [h('p', {}, e instanceof Error ? e.message : 'Nepoznata pogreška.')], { cls: 'small' }); }
+    try { const s = await this.saves.load(id); if (s) { this.start(toState(s)); this.sim!.checkpoint = structuredClone(this.sim!.s); this.tutI = 99; this.sim!.toast('Game loaded.', 'info'); } }
+    catch (e) { this.screens.open('err', 'Loading failed', [h('p', {}, e instanceof Error ? e.message : 'Unknown error.')], { cls: 'small' }); }
     finally { this.busy = false; }
   }
   async loadCheckpoint() {
     const c = this.sim?.checkpoint;
-    if (c) { const st = structuredClone(c); this.start(st); this.sim!.checkpoint = structuredClone(st); this.sim!.toast('Vraćen si na checkpoint.', 'info'); }
+    if (c) { const st = structuredClone(c); this.start(st); this.sim!.checkpoint = structuredClone(st); this.sim!.toast('You are back at the checkpoint.', 'info'); }
     else await this.loadSlot('auto');
   }
   async toMenu(save: boolean) { if (save) await this.saveTo('auto'); await this.showMenu(); }
 
   /* ── Spremanje ── */
-  saveBlock(): string | undefined { const g = this.sim; if (!g) return 'Nema aktivne igre.'; if (g.downed) return 'Ne možeš spremiti dok si onesposobljen.'; if (g.inCombat()) return 'Spremanje nije moguće tijekom borbe.'; return undefined; }
+  saveBlock(): string | undefined { const g = this.sim; if (!g) return 'There is no active game.'; if (g.downed) return "You can't save while you are down."; if (g.inCombat()) return "You can't save during combat."; return undefined; }
   unsaved() { return !!this.sim && this.sim.s.world.playSeconds - this.savedAt > 2; }
   async saveTo(id: SlotId): Promise<string | undefined> {
     const g = this.sim, why = this.saveBlock(); if (!g || why) return why;
     const at = g.s.world.playSeconds;
     try { await this.saves.save(id, g.s); this.savedAt = at; this.autoT = 0; return undefined; }
-    catch { g.toast('Spremanje nije uspjelo.', 'warn'); return 'Spremanje nije uspjelo. Provjeri slobodan prostor ili izvezi igru.'; }
+    catch { g.toast('Save failed.', 'warn'); return 'Save failed. Check your free storage or export the game.'; }
   }
   autosave(_reason: string) { if (this.sim && !this.saveBlock() && !this.sim.dialogue) void this.saveTo('auto'); }
 
@@ -165,7 +165,7 @@ export class App {
       case 'holster': g.toggleWeapon(); break;
       case 'surrender': g.law.surrender(); break;
       case 'bandage': case 'meal': case 'tonic': { const r = g.eco.use(a); if (!r.ok) g.toast(r.why, 'warn'); break; }
-      case 'slot1': case 'slot2': case 'slot3': { const w = g.s.player.weapons[Number(a.slice(4)) - 1]; if (w) { g.combat.equip(w); g.s.player.weaponDrawn = true; } else g.toast('To mjesto za oružje je prazno.', 'info'); break; }
+      case 'slot1': case 'slot2': case 'slot3': { const w = g.s.player.weapons[Number(a.slice(4)) - 1]; if (w) { g.combat.equip(w); g.s.player.weaponDrawn = true; } else g.toast('That weapon slot is empty.', 'info'); break; }
       default: break;
     }
   }
@@ -182,13 +182,13 @@ export class App {
   private tut(): Tut | undefined {
     const k = this.settings.keys, b = this.tutBase, K = (a: Action) => keyName(k[a]), hr = (g: Sim) => g.horse();
     const list: Tut[] = [
-      { keys: [K('forward'), K('left'), K('back'), K('right')], text: 'Kreći se. Drži Shift za trk.', done: (g) => dist2(g.s.player.position.x, g.s.player.position.z, b.x, b.z) > 1.5 },
-      { keys: ['Miš'], text: 'Klikni prizor i pomakni miš za pogled. Radi i povlačenje.', done: () => Math.abs(this.input.yaw - b.yaw) > 0.35 },
-      { keys: [K('mount')], text: 'Priđi svom konju Cinderu i uzjaši. Ako je daleko, pozovi ga tipkom ' + K('call') + '.', done: (g) => g.s.player.mounted },
-      { keys: [K('sprint')], text: 'Slijedi zlatni svjetlosni stup cestom do Last Embera. Shift je galop.', done: (g) => g.done('m01') || g.stage('m01', 's2') || g.stage('m01', 's3') },
-      { keys: ['◆'], text: 'Zlatni romb na mini-karti pokazuje cilj. Sjaši ispred salona The Hollow Bell.', done: (g) => !g.s.player.mounted && dist2(g.s.player.position.x, g.s.player.position.z, hr(g).x, hr(g).z) < 60 },
-      { keys: [K('interact')], text: 'Uđi u salon i razgovaraj s Miriam za šankom.', done: (g) => g.done('m01') || g.stage('m01', 's3') || !!g.dialogue },
-      { keys: [K('journal'), K('map')], text: 'Dnevnik pamti zadatke, dokaze i odluke. Karta postavlja odredište.', done: () => b.map || b.journal },
+      { keys: [K('forward'), K('left'), K('back'), K('right')], text: 'Move around. Hold Shift to run.', done: (g) => dist2(g.s.player.position.x, g.s.player.position.z, b.x, b.z) > 1.5 },
+      { keys: ['Mouse'], text: 'Click the scene and move the mouse to look around. Dragging works, too.', done: () => Math.abs(this.input.yaw - b.yaw) > 0.35 },
+      { keys: [K('mount')], text: "Walk up to your horse Cinder and mount. If it's far away, call it with " + K('call') + '.', done: (g) => g.s.player.mounted },
+      { keys: [K('sprint')], text: 'Follow the golden beam of light along the road to Last Ember. Shift is gallop.', done: (g) => g.done('m01') || g.stage('m01', 's2') || g.stage('m01', 's3') },
+      { keys: ['◆'], text: 'The gold diamond on the minimap marks your objective. Dismount in front of the Hollow Bell Saloon.', done: (g) => !g.s.player.mounted && dist2(g.s.player.position.x, g.s.player.position.z, hr(g).x, hr(g).z) < 60 },
+      { keys: [K('interact')], text: 'Go into the saloon and talk to Miriam at the bar.', done: (g) => g.done('m01') || g.stage('m01', 's3') || !!g.dialogue },
+      { keys: [K('journal'), K('map')], text: 'The journal keeps your quests, evidence and decisions. The map lets you set a waypoint.', done: () => b.map || b.journal },
     ];
     while (this.sim && this.tutI < list.length && list[this.tutI]!.done(this.sim)) this.tutI++;
     if (this.tutI >= list.length && this.settings.tutorial && this.tutI < 99) { this.tutI = 99; this.settings.tutorial = false; this.applySettings(); }
@@ -231,6 +231,6 @@ export class App {
   private nearFire(x: number, z: number) { let d = 99; for (const f of this.r.world.fires as THREE.Vector3[]) d = Math.min(d, dist2(f.x, f.z, x, z)); return Math.max(0, 1 - d / 14); }
   private perf(raw: number, dt: number) {
     if (raw > 0.5) return; this.fps += ((raw > 0 ? 1 / raw : 60) - this.fps) * 0.05; this.slowT = this.fps < 24 ? this.slowT + dt : 0;
-    if (this.slowT > 6 && !this.slowTold && this.settings.quality !== 'low') { this.slowTold = true; this.sim?.toast('Slika se sporo osvježava. Smanji kvalitetu u postavkama.', 'warn'); }
+    if (this.slowT > 6 && !this.slowTold && this.settings.quality !== 'low') { this.slowTold = true; this.sim?.toast('The frame rate is low. Lower the quality in Settings.', 'warn'); }
   }
 }

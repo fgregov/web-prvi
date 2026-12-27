@@ -14,7 +14,7 @@ const canvas = document.querySelector<HTMLCanvasElement>('#scene')!, ui = docume
 const text = load.querySelector('p')!, bar = load.querySelector('i')!;
 const frame = () => new Promise<void>((r) => { let d = false; const f = () => { if (!d) { d = true; r(); } }; requestAnimationFrame(() => setTimeout(f)); setTimeout(f, 120); });
 
-function fail(title: string, msg: string) { load.replaceChildren(h('div', { class: 'failbox' }, h('h1', {}, title), h('p', {}, msg), h('button', { class: 'pri', click: () => location.reload() }, 'Pokušaj ponovno'))); }
+function fail(title: string, msg: string) { load.replaceChildren(h('div', { class: 'failbox' }, h('h1', {}, title), h('p', {}, msg), h('button', { class: 'pri', click: () => location.reload() }, 'Try Again'))); }
 try {
   const app = new App(canvas, ui);
   await app.boot(async (t, k) => { text.textContent = t + '…'; bar.style.transform = `scaleX(${k})`; await frame(); });
@@ -22,5 +22,5 @@ try {
 } catch (e) {
   console.error(e);
   const gl = e instanceof Error && /webgl/i.test(e.message);
-  fail(gl ? 'Preglednik ne može prikazati 3D' : 'Pokretanje nije uspjelo', gl ? 'Igra treba WebGL 2. Uključi hardversko ubrzanje u postavkama preglednika ili pokušaj u novijem Chromeu, Edgeu ili Firefoxu.' : 'Dogodila se neočekivana pogreška. Spremljene igre nisu promijenjene.');
+  fail(gl ? "Your browser can't display 3D" : 'The game could not start', gl ? 'This game needs WebGL 2. Turn on hardware acceleration in your browser settings, or try a newer Chrome, Edge or Firefox.' : 'An unexpected error occurred. Your saved games were not changed.');
 }

@@ -22,7 +22,7 @@ import { QuestSystem } from './QuestSystem';
 import type { Actor, Intent, SimEvents, ToastKind } from './types';
 
 export type Target = { kind: 'talk'; actor: Actor; label: string; prompt: string } | { kind: 'loot'; actor: Actor; label: string; prompt: string } | { kind: 'obj'; obj: ObjDef; label: string; prompt: string };
-const WEATHER_HR: Record<WeatherKind, string> = { clear: 'Vedro', dusty: 'Prašnjavo', overcast: 'Oblačno', rain: 'Kiša' };
+const WEATHER_HR: Record<WeatherKind, string> = { clear: 'Clear', dusty: 'Dusty', overcast: 'Cloudy', rain: 'Rain' };
 export const SAGE: [number, number][] = [];
 
 /** Fasada domenske simulacije. Bez DOM-a i THREE-a; cijela igra može se odigrati u testu. */
@@ -85,7 +85,7 @@ export class Sim {
   routeTarget() { return this.quests.routeTarget(); }
   emit(t: string, set?: number) { this.quests.emit(t, set); }
   count(id: string) { return this.eco.count(id); }
-  give(id: string, n: number) { const ok = this.eco.give(id, n); this.toast(ok ? `+${n} ${ITEMS[id]!.name}` : 'Inventar je pun.', ok ? 'info' : 'warn'); return ok; }
+  give(id: string, n: number) { const ok = this.eco.give(id, n); this.toast(ok ? `+${n} ${ITEMS[id]!.name}` : 'Your inventory is full.', ok ? 'info' : 'warn'); return ok; }
   take(id: string, n: number) { return this.eco.take(id, n); }
   toast(text: string, kind: ToastKind = 'info') { this.bus.emit('toast', { text, kind }); }
   sfx(id: string) { this.bus.emit('sfx', { id }); }
@@ -100,30 +100,30 @@ export class Sim {
   rep(k: RepScale, d: number, why: string) {
     const o = this.s.reputation[k], v = clamp(o + d, -100, 100);
     this.s.reputation[k] = v;
-    if (v !== o) this.toast(`${{ community: 'Zajednica', law: 'Zakon', company: 'Kompanija' }[k]} ${d > 0 ? '+' : '−'}${Math.abs(v - o)} · ${why}`, 'rep');
+    if (v !== o) this.toast(`${{ community: 'Community', law: 'Law', company: 'Company' }[k]} ${d > 0 ? '+' : '−'}${Math.abs(v - o)} · ${why}`, 'rep');
   }
   evidence(id: EvidenceId) {
-    if (!this.has(id)) { this.s.campaign.evidenceIds.push(id); this.toast('Novi dokaz: ' + EVIDENCE[id]!.name, 'quest'); this.sfx('paper'); if (id !== 'E2' && id !== 'E5') this.rep('company', -15, 'Dokaz o kompaniji'); }
+    if (!this.has(id)) { this.s.campaign.evidenceIds.push(id); this.toast('New evidence: ' + EVIDENCE[id]!.name, 'quest'); this.sfx('paper'); if (id !== 'E2' && id !== 'E5') this.rep('company', -15, 'Evidence on the company'); }
     this.emit('ev:' + id);
   }
-  log(q: string, text: string) { const p = this.s.quests[q]; if (p && !p.choiceIds.includes(text)) p.choiceIds.push(text); this.s.decisions.push({ t: `Dan ${this.s.world.dayIndex}`, text }); }
+  log(q: string, text: string) { const p = this.s.quests[q]; if (p && !p.choiceIds.includes(text)) p.choiceIds.push(text); this.s.decisions.push({ t: `Day ${this.s.world.dayIndex}`, text }); }
   healHorse() { const h = this.horse(); h.hp = 100; h.stamina = HORSES[h.type].stamina; }
-  discover(id: string) { if (this.s.discoveries.includes(id)) return; this.s.discoveries.push(id); this.moneyOnce('disc:' + id, 200, 'Otkriće'); }
+  discover(id: string) { if (this.s.discoveries.includes(id)) return; this.s.discoveries.push(id); this.moneyOnce('disc:' + id, 200, 'Discovery'); }
   openGate(id: string) { this.setFlag(id); this.world.col.setOff(id, true); this.nav.invalidate('gray_lantern'); this.sfx('gate'); }
   clearEncounter(id: string, leave = false) { this.enc.clear(id, leave); }
   provoke(id: string) { this.enc.provoke(id); }
   endDyn() { this.enc.endDyn(); }
   payFine() { this.law.payFine(); }
-  steal(key: string, cents: number) { this.s.cooldowns[key] = this.minutes() + 2880; this.money(cents, 'Ukradeno'); if (!this.law.crime('theft')) this.toast('Nitko nije vidio.', 'info'); }
+  steal(key: string, cents: number) { this.s.cooldowns[key] = this.minutes() + 2880; this.money(cents, 'Stolen'); if (!this.law.crime('theft')) this.toast('Nobody saw.', 'info'); }
   cooldownReady(k: string) { return (this.s.cooldowns[k] ?? 0) <= this.minutes(); }
   startEscort() { for (const e of ESCORT) if (this.s.escort[e] !== 'safe') this.s.escort[e] = 'follow'; }
   resolveConfrontation(o: 'arrest' | 'exposed' | 'revenge') {
     if (this.s.campaign.confrontationOutcome !== 'none') return;
     this.s.campaign.confrontationOutcome = o;
-    this.log('m08', { arrest: 'Vane i Rusk su uhićeni.', exposed: 'Vane je javno razotkriven pred ljudima iz baraka.', revenge: 'Sukob s Vaneom završio je obračunom.' }[o]);
-    if (o === 'arrest') this.rep('law', 8, 'Uhićenje Vanea');
-    if (o === 'exposed') this.rep('community', 8, 'Vane razotkriven');
-    if (o === 'revenge') { this.rep('community', -10, 'Osobni obračun'); this.rep('law', -8, 'Osobni obračun'); }
+    this.log('m08', { arrest: 'Vane and Rusk were arrested.', exposed: 'Vane was exposed before the people from the barracks.', revenge: 'The conflict with Vane ended in a reckoning.' }[o]);
+    if (o === 'arrest') this.rep('law', 8, 'Vane arrested');
+    if (o === 'exposed') this.rep('community', 8, 'Vane exposed');
+    if (o === 'revenge') { this.rep('community', -10, 'Personal reckoning'); this.rep('law', -8, 'Personal reckoning'); }
     this.emit('custom:confrontation');
   }
   allies(): number {
@@ -135,7 +135,7 @@ export class Sim {
     if (c.campaignCompleted) return;
     c.endingId = computeEnding({ campaign: c, reputation: this.s.reputation, allies: this.allies() });
     c.campaignCompleted = true;
-    this.log('m09', 'Kraj: ' + ENDINGS[c.endingId].title);
+    this.log('m09', 'Ending: ' + ENDINGS[c.endingId].title);
     this.bus.emit('ending', { id: c.endingId });
   }
 
@@ -154,30 +154,30 @@ export class Sim {
   private jump(hours: number) { this.advance(hours * 60); for (const a of this.actors) if (a.def && a.st !== 'escort') { const s = this.act.spot(a.def); const q = this.world.freeNear(s.s[0], s.s[1], 0.35, 6); if (q && a.st !== 'safe') { a.x = a.px = q[0]; a.z = a.pz = q[1]; a.home = [s.s[0], s.s[1], s.s[2] ?? 0]; a.path = []; a.st = 'idle'; a.hidden = s.inside; } } }
   rest(hours: number, room: boolean) {
     const p = this.s.player;
-    if (this.inCombat() || this.s.law.wantedLevel > 0) { this.toast('Ne možeš se odmarati dok te traže ili traje borba.', 'warn'); return; }
-    if (room) { if (p.moneyCents < SERVICES.room) return; this.money(-SERVICES.room, 'Soba'); }
+    if (this.inCombat() || this.s.law.wantedLevel > 0) { this.toast('You cannot rest while in immediate danger.', 'warn'); return; }
+    if (room) { if (p.moneyCents < SERVICES.room) return; this.money(-SERVICES.room, 'Room'); }
     this.closeDialogue();
     this.jump(hours);
     p.hp = room ? 100 : Math.min(100, p.hp + 40); p.stamina = 100;
     const h = this.horse(); h.stamina = HORSES[h.type].stamina; if (room) h.hp = 100;
-    this.bus.emit('fade', { text: `Prošlo je ${Math.round(hours)} h. Dan ${this.s.world.dayIndex}, ${this.clock()}.` });
+    this.bus.emit('fade', { text: `${Math.round(hours)} h passed. Day ${this.s.world.dayIndex}, ${this.clock()}.` });
     this.bus.emit('safe', { reason: 'rest' });
   }
-  waitUntil(h: number) { this.closeDialogue(); this.jump(this.hoursUntil(h)); this.bus.emit('fade', { text: `Čekaš do ${h}:00.` }); }
+  waitUntil(h: number) { this.closeDialogue(); this.jump(this.hoursUntil(h)); this.bus.emit('fade', { text: `You wait until ${h}:00.` }); }
   clock() { const m = Math.floor(this.s.world.timeMinutes); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
   canFastTravel(): string | undefined {
-    if (this.inCombat()) return 'Nije dostupno u borbi.';
-    if (this.s.law.wantedLevel > 0) return 'Nije dostupno dok traje potjera.';
-    if (Object.values(this.s.escort).includes('follow')) return 'Netko ovisi o tvojoj pratnji.';
+    if (this.inCombat()) return 'Not available in combat.';
+    if (this.s.law.wantedLevel > 0) return 'Not available during a pursuit.';
+    if (Object.values(this.s.escort).includes('follow')) return 'Someone is depending on your escort.';
     return undefined;
   }
   fastTravel(id: string): string | undefined {
     const why = this.canFastTravel();
     if (why) return why;
-    if (!this.s.player.discoveredPoIs.includes(id)) return 'Lokacija još nije otkrivena.';
+    if (!this.s.player.discoveredPoIs.includes(id)) return "You haven't discovered that location yet.";
     const q = poiById(id), p = this.s.player.position, d = dist2(p.x, p.z, q.x, q.z);
     this.dismountForce(); this.teleport(q.safe[0], q.safe[1]); this.bringHorse(); this.advance(Math.max(10, d / 7));
-    this.bus.emit('fade', { text: `Putovanje: ${q.name}, ${this.clock()}` });
+    this.bus.emit('fade', { text: `Trip: ${q.name}, ${this.clock()}` });
     return undefined;
   }
   teleport(x: number, z: number) { const q = this.world.freeNear(x, z, 0.5) ?? [x, z], p = this.s.player; p.position.x = q[0]!; p.position.z = q[1]!; p.position.y = this.world.ground(q[0]!, q[1]!); this.syncPrev(); }
@@ -196,7 +196,7 @@ export class Sim {
     for (const a of this.actors.filter((q) => q.foe)) this.remove(a.id);
     const [x, z] = doorPoint('doctor', 2.6);
     this.teleport(x, z); this.bringHorse(); this.jump(3);
-    this.bus.emit('fade', { text: pay ? `Dr. Vale: „Imao si sreće.” Naplaćeno ${this.fmt(pay)}.` : 'Dr. Vale: „Platit ćeš kad budeš mogao.” Hitna pomoć bila je besplatna.' });
+    this.bus.emit('fade', { text: pay ? `Dr. Vale: "You got lucky." Charged ${this.fmt(pay)}.` : 'Dr. Vale: "Pay me when you can." Emergency care was free.' });
     this.bus.emit('safe', { reason: 'rescue' });
   }
 
@@ -226,10 +226,10 @@ export class Sim {
   storyBusy() { return this.stage('m07', 's3') || this.stage('m07', 's4') || this.stage('m08', 's2') || this.active('m09') || this.s.escort['juniper'] === 'follow'; }
   shopRefusal(id: string): string | undefined {
     const d = SHOPS[id];
-    if (!d) return 'Nema trgovine.';
-    if (this.s.law.wantedLevel >= 2) return 'odbijaju te dok traje potjera';
+    if (!d) return 'No such shop.';
+    if (this.s.law.wantedLevel >= 2) return "they turn you away while you're wanted";
     const h = this.hour();
-    return h < d.open || h >= d.close ? `zatvoreno, radi ${d.open}–${d.close} h` : undefined;
+    return h < d.open || h >= d.close ? `closed, open ${d.open}:00–${d.close}:00` : undefined;
   }
 
   /* ── Dijalog ── */
@@ -277,7 +277,7 @@ export class Sim {
       if (!loot && !talk) continue;
       if (this.world.buildingAt(a.x, a.z)?.id !== here && d > 1.6) continue;
       const sc = d + facing(a.x, a.z, d) + (loot ? 0.6 : 0);
-      if (sc < bs && sc < 20) { bs = sc; best = loot ? { kind: 'loot', actor: a, label: a.name, prompt: a.faction === 'animal' ? 'Uzmi kožu' : 'Preuzmi zalihe' } : { kind: 'talk', actor: a, label: a.name, prompt: a.kind === 'horse' ? 'Umiri' : 'Razgovaraj' }; }
+      if (sc < bs && sc < 20) { bs = sc; best = loot ? { kind: 'loot', actor: a, label: a.name, prompt: a.faction === 'animal' ? 'Take the hide' : 'Collect the supplies' } : { kind: 'talk', actor: a, label: a.name, prompt: a.kind === 'horse' ? 'Calm' : 'Talk' }; }
     }
     for (const o of OBJECTS) {
       const d = dist2(o.x, o.z, p.x, p.z);
@@ -288,7 +288,7 @@ export class Sim {
     }
     if (!best) for (let i = 0; i < SAGE.length; i++) {
       const [x, z] = SAGE[i]!;
-      if (dist2(x, z, p.x, p.z) < 2 && this.cooldownReady('sage' + i)) best = { kind: 'obj', label: 'Dolinska kadulja', prompt: 'Uberi', obj: { id: 'sage' + i, name: 'Kadulja', prompt: 'Uberi', x, z, model: 'herb', use: (g) => { if (g.give('sage', 1)) g.s.cooldowns['sage' + i] = g.minutes() + 1440; } } };
+      if (dist2(x, z, p.x, p.z) < 2 && this.cooldownReady('sage' + i)) best = { kind: 'obj', label: 'Valley Sage', prompt: 'Gather', obj: { id: 'sage' + i, name: 'Sage', prompt: 'Gather', x, z, model: 'herb', use: (g) => { if (g.give('sage', 1)) g.s.cooldowns['sage' + i] = g.minutes() + 1440; } } };
     }
     return best;
   }
@@ -297,7 +297,7 @@ export class Sim {
     if (!t) return false;
     if (t.kind === 'loot') { this.enc.loot(t.actor); return true; }
     if (t.kind === 'talk') {
-      if (this.inCombat()) { this.toast('Sada nije trenutak za razgovor.', 'warn'); return false; }
+      if (this.inCombat()) { this.toast('Now is not the time to talk.', 'warn'); return false; }
       this.talkTo(t.actor); return true;
     }
     this.lastTalk = undefined;
@@ -309,7 +309,7 @@ export class Sim {
   toggleMount(): boolean { return this.s.player.mounted ? this.dismount() : this.mount(); }
   private mount(): boolean {
     const p = this.s.player, h = this.horse();
-    if (dist2(h.x, h.z, p.position.x, p.position.z) > 2.8) { this.toast('Konj nije dovoljno blizu. Pozovi ga tipkom H.', 'info'); return false; }
+    if (dist2(h.x, h.z, p.position.x, p.position.z) > 2.8) { this.toast("Your horse isn't close enough. Press H to call it.", 'info'); return false; }
     if (this.world.buildingAt(p.position.x, p.position.z) && !this.world.buildingAt(p.position.x, p.position.z)!.horse) return false;
     p.mounted = true; h.mode = 'idle'; this.horsePath = [];
     p.position.x = h.x; p.position.z = h.z; p.yaw = h.yaw; this.horseSpeed = 0; this.syncPrev();
@@ -325,7 +325,7 @@ export class Sim {
       this.sfx('mount');
       return true;
     }
-    this.toast('Ovdje nema mjesta za sjahivanje.', 'warn');
+    this.toast('You are too close to an obstacle to dismount safely.', 'warn');
     return false;
   }
   dismountForce() { if (this.s.player.mounted && !this.dismount()) this.s.player.mounted = false; }
@@ -333,12 +333,12 @@ export class Sim {
     const p = this.s.player, h = this.horse(), d = dist2(h.x, h.z, p.position.x, p.position.z);
     if (p.mounted) return '';
     this.sfx('whistle');
-    if (d < 2.4) return this.say('Konj je već uz tebe.');
-    if (d <= 130 + h.bond * 0.5) { h.mode = 'follow'; this.horseThink = 0; this.horseStuck = 0; return this.say(HORSES[h.type].name + ' dolazi.'); }
-    if (this.inCombat()) return this.say('Konj te ne čuje. Pokušaj kad opasnost prođe.');
+    if (d < 2.4) return this.say('Your horse is already beside you.');
+    if (d <= 130 + h.bond * 0.5) { h.mode = 'follow'; this.horseThink = 0; this.horseStuck = 0; return this.say(HORSES[h.type].name + ' is on the way.'); }
+    if (this.inCombat()) return this.say("Your horse can't hear you. Try again once the danger has passed.");
     const q = this.nearHitch(); h.x = q[0]; h.z = q[1]; h.mode = 'idle';
     const poi = POIS.reduce((a, b) => (dist2(b.x, b.z, q[0], q[1]) < dist2(a.x, a.z, q[0], q[1]) ? b : a));
-    return this.say(`Konj je predaleko. Čeka te na privezu: ${poi.name} (vidi kartu).`);
+    return this.say(`Your horse is too far away. It is waiting at the hitching post in ${poi.name} (see the map).`);
   }
   private say(t: string) { this.toast(t, 'info'); return t; }
   private updateHorse(dt: number) {
@@ -390,7 +390,7 @@ export class Sim {
     this.updateHorse(dt);
     if (p.mounted) this.ride(dt, it); else this.onFoot(dt, it);
     p.position.y = this.world.ground(p.position.x, p.position.z);
-    if (!Number.isFinite(p.position.x + p.position.z)) { Object.assign(p.position, p.lastSafePosition); this.debug.push('NaN pozicija ispravljena'); }
+    if (!Number.isFinite(p.position.x + p.position.z)) { Object.assign(p.position, p.lastSafePosition); this.debug.push('NaN position corrected'); }
     this.act.update(dt);
     this.law.update(dt);
     this.enc.update(dt);
@@ -457,16 +457,16 @@ export class Sim {
   private places(dt: number) {
     const p = this.s.player;
     this.safeT -= dt; this.boundT -= dt;
-    if (Math.max(Math.abs(p.position.x), Math.abs(p.position.z)) > WORLD.playable - 25 && this.boundT <= 0) { this.boundT = 12; this.toast('Pred tobom su neprohodni obronci. Dolina završava ovdje, vrati se natrag.', 'warn'); }
+    if (Math.max(Math.abs(p.position.x), Math.abs(p.position.z)) > WORLD.playable - 25 && this.boundT <= 0) { this.boundT = 12; this.toast('Impassable slopes lie ahead. The valley ends here, so turn back.', 'warn'); }
     if (this.safeT > 0) return;
     this.safeT = 0.5;
     if (this.world.walkable(p.position.x, p.position.z, 0.4) && !this.inWater) Object.assign(p.lastSafePosition, p.position);
     for (const q of POIS) if (dist2(p.position.x, p.position.z, q.x, q.z) < q.r * 0.95) {
-      if (!p.discoveredPoIs.includes(q.id)) { p.discoveredPoIs.push(q.id); this.toast('Otkriveno: ' + q.name, 'quest'); this.moneyOnce('poi:' + q.id, 100, 'Istraživanje'); this.requestCheckpoint('poi:' + q.id); }
+      if (!p.discoveredPoIs.includes(q.id)) { p.discoveredPoIs.push(q.id); this.toast('Discovered: ' + q.name, 'quest'); this.moneyOnce('poi:' + q.id, 100, 'Exploration'); this.requestCheckpoint('poi:' + q.id); }
       this.emit('loc:' + q.id);
     }
     const w = this.s.waypoint;
-    if (w && dist2(w.x, w.z, p.position.x, p.position.z) < 10) { this.s.waypoint = null; this.toast('Stigao si na odredište.', 'info'); }
+    if (w && dist2(w.x, w.z, p.position.x, p.position.z) < 10) { this.s.waypoint = null; this.toast('You have arrived.', 'info'); }
   }
   /** Broj zgrada s interijerom – koristi ga UI karte. */
   static services = BUILDINGS.filter((b) => b.enter && b.name);

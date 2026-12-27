@@ -41,7 +41,7 @@ export class ActorSystem {
       const x = ridge ? r.range(-90, 260) : r.range(-700, 700), z = ridge ? r.range(-735, -490) : r.range(-700, 700);
       if (g.world.poiAt(x, z, ridge ? 8 : 60) || g.world.terrain.roadAt(x, z) < 25 || g.world.terrain.riverAt(x, z) < 24 || !g.world.walkable(x, z, 0.8) || dist2(x, z, g.s.player.position.x, g.s.player.position.z) < 60) continue;
       const deer = n % 3 !== 2;
-      g.addActor({ id: 'wild' + n++, kind: deer ? 'deer' : 'rabbit', name: deer ? 'Jelen' : 'Zec', faction: 'animal', x, z, yaw: r.next() * 6, hp: deer ? 45 : 15, hostile: false, range: 0, dmg: 0 }).st = 'graze';
+      g.addActor({ id: 'wild' + n++, kind: deer ? 'deer' : 'rabbit', name: deer ? 'Deer' : 'Rabbit', faction: 'animal', x, z, yaw: r.next() * 6, hp: deer ? 45 : 15, hostile: false, range: 0, dmg: 0 }).st = 'graze';
     }
   }
   goto(a: Actor, x: number, z: number, speed: number): boolean {
@@ -231,7 +231,7 @@ export class ActorSystem {
     if (l.wantedLevel === 1) {
       a.st = 'alert';
       if (d > 5 && a.think <= 0) { a.think = 1.2; this.goto(a, p.x, p.z, 4.2); }
-      if (d <= 5) { a.path = []; this.face(a, p.x, p.z, dt); if (a.think <= 0) { a.think = 8; g.toast('Zamjenik: „Spremi oružje i pođi sa mnom.” (G – predaja)', 'warn'); } }
+      if (d <= 5) { a.path = []; this.face(a, p.x, p.z, dt); if (a.think <= 0) { a.think = 8; g.toast('Deputy: "Holster that weapon and come with me." (G – surrender)', 'warn'); } }
       return;
     }
     a.st = see ? 'combat' : 'search';

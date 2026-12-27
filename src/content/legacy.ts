@@ -1,0 +1,38 @@
+/**
+ * Decision texts written into schema-1 saves by version 1.0 (which was not in English).
+ * Used only by the save migration; nothing here is ever shown to the player untranslated.
+ */
+export const LEGACY_TEXT: Record<string, string> = {
+  "Surađivao si s Clarom uz njezinu dozvolu.": "You worked with Clara, with her permission.",
+  "Potražio si javni teretni zapis umjesto Clarine knjige.": "You sought out the public freight record instead of Clara's ledger.",
+  "Zaštitio si Clarin identitet.": "You protected Clara's identity.",
+  "Nisi obećao zaštitu Clarina identiteta.": "You didn't promise to protect Clara's identity.",
+  "Ponudio si Lottie pomoć prije pitanja.": "You offered Lottie help before asking questions.",
+  "Tražio si više informacija prije pomoći.": "You asked for more information before helping.",
+  "Jonah je odvukao krijumčare.": "Jonah lured the smugglers away.",
+  "Jonah je pomogao bez naplate.": "Jonah helped free of charge.",
+  "Pokazao si Nori nalog odmah.": "You showed Nora the warrant right away.",
+  "Zadržao si nalog do sigurnijeg trenutka.": "You held the warrant back until a safer moment.",
+  "Odabrao si podršku zakona.": "You chose the backing of the law.",
+  "Odabrao si diskretan dogovor sa zajednicom.": "You chose a quiet arrangement with the community.",
+  "Odabrao si osobni obračun.": "You chose a personal reckoning.",
+  "Uputio si Isaaca u Mercy Station.": "You pointed Isaac to Mercy Station.",
+  "Čuvao si Isaacovo skrovište.": "You kept Isaac's hiding place secret.",
+  "Nagovorio si Cranea na predaju.": "You talked Crane into surrendering.",
+  "Platio si Craneu da se preda.": "You paid Crane to surrender.",
+  "Mabel se predala nakon razgovora.": "Mabel gave herself up after a talk.",
+  "Kraj: ": "Ending: ",
+  "Kraj: Zora nad dolinom": "Ending: Dawn over the Valley",
+  "Kraj: Zakon i pepeo": "Ending: Law and Ashes",
+  "Kraj: Pobjeda bez mira": "Ending: Victory without Peace",
+  "Kraj: Dolina bira vlastiti put": "Ending: The Valley Chooses Its Own Road",
+  "Kopije idu zajednici u Mercyju.": "The copies go to the community at Mercy.",
+  "Kopije idu sudu.": "The copies go to the court.",
+  "Kopije idu neovisnoj javnoj istrazi.": "The copies go to an independent public inquiry.",
+  "Izvornike si predao zajednici.": "You gave the originals to the community.",
+  "Izvornike si predao Eleanor za javnu istragu.": "You gave the originals to Eleanor for a public inquiry.",
+  "Izvornike si predao šerifici Flint.": "You gave the originals to Sheriff Flint.",
+  "Sukob s Vaneom završio je obračunom.": "The conflict with Vane ended in a reckoning.",
+  "Vane je javno razotkriven pred ljudima iz baraka.": "Vane was exposed before the people from the barracks.",
+  "Vane i Rusk su uhićeni.": "Vane and Rusk were arrested.",
+};

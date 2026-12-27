@@ -6,9 +6,9 @@ export class MiniGame {
   constructor(private g: Sim) {}
   start(stakeCents: number): { ok: boolean; why?: string } {
     const s = this.g.s;
-    if (s.mini?.phase === 'choose') return { ok: false, why: 'Runda je već u tijeku.' };
-    if (![0, 50, 100, 200].includes(stakeCents)) return { ok: false, why: 'Najveći ulog je $2.' };
-    if (s.player.moneyCents < stakeCents) return { ok: false, why: 'Nemaš dovoljno novca za ulog.' };
+    if (s.mini?.phase === 'choose') return { ok: false, why: 'A round is already under way.' };
+    if (![0, 50, 100, 200].includes(stakeCents)) return { ok: false, why: 'The highest stake is $2.' };
+    if (s.player.moneyCents < stakeCents) return { ok: false, why: "You don't have enough money for that stake." };
     s.player.moneyCents -= stakeCents;
     const seed = (s.world.rng = (s.world.rng + 0x9e3779b9) >>> 0), r = new Rng(seed);
     const d = () => r.int(1, 9);

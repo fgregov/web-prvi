@@ -24,9 +24,9 @@ export class Bot {
   check() {
     const g = this.g, pl = g.s.player;
     if (!Number.isFinite(pl.position.x + pl.position.y + pl.position.z)) throw new Error('NaN');
-    if (pl.hp < 0 || pl.hp > 100 || pl.stamina < 0 || pl.stamina > 100 || !Number.isInteger(pl.moneyCents) || pl.moneyCents < 0 || pl.reserveAmmo < 0) throw new Error('Invarijanta igrača');
-    const a = g.combat.ammo().currentAmmo; if (a < 0 || a > g.combat.weapon().cap) throw new Error('Invarijanta municije');
-    if (g.downed) { this.downs++; if (this.downs > 6) throw new Error('Bot previše puta onesposobljen'); g.rescue(); }
+    if (pl.hp < 0 || pl.hp > 100 || pl.stamina < 0 || pl.stamina > 100 || !Number.isInteger(pl.moneyCents) || pl.moneyCents < 0 || pl.reserveAmmo < 0) throw new Error('Player invariant');
+    const a = g.combat.ammo().currentAmmo; if (a < 0 || a > g.combat.weapon().cap) throw new Error('Ammo invariant');
+    if (g.downed) { this.downs++; if (this.downs > 6) throw new Error('Bot was downed too often'); g.rescue(); }
   }
   /** Ako netko napada, okreni se i pucaj; koristi zavoje. */
   fightStep(): boolean {
@@ -96,7 +96,7 @@ export class Bot {
     for (let t = 0; t < 12; t++) {
       let a = g.actor(id);
       for (let i = 0; !a && i < 60; i++) { this.tick(); a = g.actor(id); }
-      if (!a) throw new Error('Nema NPC-ja ' + id);
+      if (!a) throw new Error('No NPC ' + id);
       this.settle();
       if (this.dist(a.x, a.z) > 2.4) this.walk(a.x, a.z, 2.3);
       for (let i = 0; i < 8; i++) { const d = this.dist(a.x, a.z) || 1; if (g.target()?.kind === 'talk') break; this.tick(((a.x - this.p.x) / d) * 0.4, ((a.z - this.p.z) / d) * 0.4); }
@@ -118,7 +118,7 @@ export class Bot {
   /** Kupnja kod Ade, uključujući čekanje otvaranja ako je zatvoreno. */
   shop() {
     const g = this.g;
-    this.talk('ada', g.shopRefusal('miller') ? ['Trguješ', 'Pričekaj'] : ['robu']);
+    this.talk('ada', g.shopRefusal('miller') ? ['Are you trading', 'Wait until'] : ['your goods']);
     for (let i = 0; i < 5; i++) if (g.s.player.reserveAmmo < 60) g.eco.buy('miller', 'ammo');
     for (let i = 0; i < 3; i++) if (g.count('bandage') < 4) g.eco.buy('miller', 'bandage');
   }
@@ -139,39 +139,39 @@ export function playCampaign(b: Bot, r: Route) {
   b.travel('last_ember'); b.wait(1);
   b.talk('miriam', ['Eleanor']); b.use('envelope'); need('m01');
   b.travel('copper_bend');
-  if (r.m02 === 'a') { b.talk('clara', ['spomenula', 'Samo ako', 'dozvolu']); b.use('ledger'); }
-  else { b.talk('clara', ['spomenula', 'Samo ako', 'drugi zapis']); b.walk(359, -440, 3); b.fightAll('m02_guard'); b.use('freight'); }
-  b.talk('clara', ['prijepis', r.protect ? 'Nitko neće' : 'reći istinu']); need('m02');
+  if (r.m02 === 'a') { b.talk('clara', ['mentioned', 'Only if', 'permission']); b.use('ledger'); }
+  else { b.talk('clara', ['mentioned', 'Only if', 'another record']); b.walk(359, -440, 3); b.fightAll('m02_guard'); b.use('freight'); }
+  b.talk('clara', ['the copy', r.protect ? 'Nobody will' : 'tell the truth']); need('m02');
   b.travel('mercy_station');
-  b.talk('amos', ['Clara']); b.talk('lottie', ['Amos', r.protect ? 'što treba' : 'znati više']);
+  b.talk('amos', ['Clara']); b.talk('lottie', ['Amos', r.protect ? 'what you need' : 'know more']);
   for (const o of ['sup_blanket', 'sup_oil', 'sup_med']) b.use(o);
-  b.talk('lottie', ['Donio']); need('m03');
+  b.talk('lottie', ['I brought']); need('m03');
   b.travel('last_ember'); b.talk('ben', ['Amos']); b.shop();
   b.travel('willow_crossing'); b.use('track1'); b.use('track2');
-  b.talk('juniper', ['Idemo']); b.walk(-462, -340, 2, false); for (let i = 0; i < 60 && !g.stage('m04', 's4'); i++) b.wait(1); if (!g.stage('m04', 's4')) { const j = g.actor('juniper')!; throw new Error('Juniper: ' + [j.x, j.z, j.st, g.s.escort['juniper'], j.path.length, b.p.x, b.p.z, g.s.quests['m04']!.stageId, JSON.stringify(g.s.quests['m04']!.objectiveProgress), g.debug.join(';')].join(' ')); }
+  b.talk('juniper', ["Let's go"]); b.walk(-462, -340, 2, false); for (let i = 0; i < 60 && !g.stage('m04', 's4'); i++) b.wait(1); if (!g.stage('m04', 's4')) { const j = g.actor('juniper')!; throw new Error('Juniper: ' + [j.x, j.z, j.st, g.s.escort['juniper'], j.path.length, b.p.x, b.p.z, g.s.quests['m04']!.stageId, JSON.stringify(g.s.quests['m04']!.objectiveProgress), g.debug.join(';')].join(' ')); }
   b.talk('ruth', ['Juniper']); need('m04');
   b.travel('ashfall');
-  if (r.jonah) b.talk('jonah', ['Ashfallu', 'Učini']);
+  if (r.jonah) b.talk('jonah', ['in Ashfall', 'Do it for']);
   else { b.g.s.player.weaponDrawn = true; b.walk(526, 311, 4); b.fightAll('m05_smugglers'); }
   b.use('order');
-  b.travel('last_ember'); b.talk('nora', ['pečat', r.law ? 'Dajem ti' : 'zadržavam']); need('m05');
+  b.travel('last_ember'); b.talk('nora', ['this seal', r.law ? 'giving it to you' : 'holding on']); need('m05');
   b.travel('pineglass'); b.use('msg_ridge');
   b.travel('crows_rest'); b.use('msg_grave'); b.use('station_box');
-  b.travel('last_ember'); b.talk('miriam', ['Eleanor je u']); need('m06'); b.shop();
-  b.travel('mercy_station'); b.talk('amos', ['Spreman', r.law ? 'šerificom' : 'Tiho']);
+  b.travel('last_ember'); b.talk('miriam', ['Eleanor is at']); need('m06'); b.shop();
+  b.travel('mercy_station'); b.talk('amos', ['ready', r.law ? 'With the sheriff' : 'Quietly']);
   b.travel('gray_lantern');
-  if (r.law) b.talk('nora', ['Vrijeme je']); else b.use('side_gate');
+  if (r.law) b.talk('nora', ["It's time"]); else b.use('side_gate');
   b.wait(1); b.settle();
   if (g.s.encounters['x'] === undefined) { b.walk(604, -100, 3); b.fightAll(r.law ? 'm07_law' : 'm07_night'); }
   b.talk('eleanor', ['Eleanor']);
   for (let i = 0; i < 120 && !g.stage('m07', 's5'); i++) { b.wait(1); }
   if (!g.stage('m07', 's5')) throw new Error('Pratnja zapela: ' + JSON.stringify(g.s.escort) + ['daniel','pearl'].map((q) => { const a = g.actor(q)!; return [q, a.st, a.x, a.z, a.t, a.tries, a.path.length, a.pi, a.stuckT, JSON.stringify(a.path)].join(',') }).join(' | '));
-  b.talk('amos', ['Jesu li']); need('m07');
+  b.talk('amos', ['Is that everyone']); need('m07');
   b.use('ledger6');
-  b.talk('silas', ['Gotovo', { arrest: 'Uhićen', exposed: 'Moje ime', revenge: 'Eleanor' }[r.confront]]);
+  b.talk('silas', ["It's over", { arrest: 'under arrest', exposed: 'My name', revenge: 'Eleanor' }[r.confront]]);
   if (r.confront === 'revenge') for (let i = 0; i < 6 && g.s.campaign.confrontationOutcome === 'none'; i++) { b.travel('gray_lantern'); b.walk(612, -80, 4); b.wait(1); b.fightAll('m08_fight'); }
-  b.talk({ public: 'eleanor', law: 'nora', community: 'amos' }[r.final], ['zvornici']); need('m08');
+  b.talk({ public: 'eleanor', law: 'nora', community: 'amos' }[r.final], ['originals']); need('m08');
   b.travel('last_ember'); b.wait(2);
-  b.talk('eleanor', ['Počnimo', 'Slušamo', 'Nastavi', 'Ostaje', { public: 'Neovisna', law: 'Sud', community: 'Mercy' }[r.final], 'Tako']);
-  b.talk('amos', ['razgovarati', 'sada', 'sutra']); need('m09');
+  b.talk('eleanor', ["Let's begin", 'listening', 'Go on', 'copies to decide', { public: 'independent', law: 'The court', community: 'Mercy' }[r.final], 'So be it']);
+  b.talk('amos', ['wanted a word', 'now', 'tomorrow']); need('m09');
 }

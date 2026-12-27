@@ -15,15 +15,15 @@ const b = (poi: string, id: string, kind: BKind, x: number, z: number, w: number
 
 export const BUILDINGS: Building[] = [
   // Last Ember – glavna ulica istok-zapad uz z=40
-  b('last_ember', 'sheriff', 'sheriff', -54, 27, 10, 8, 's', { name: 'Ured zakona', sign: 'ZAKON', color: 0x7d6a55, trim: 0x3f342a }),
-  b('last_ember', 'post', 'post', -37, 27, 9, 8, 's', { name: 'Pošta', sign: 'POŠTA', color: 0x8a5f43, trim: 0xd9c79f }),
+  b('last_ember', 'sheriff', 'sheriff', -54, 27, 10, 8, 's', { name: "Sheriff's Office", sign: 'SHERIFF', color: 0x7d6a55, trim: 0x3f342a }),
+  b('last_ember', 'post', 'post', -37, 27, 9, 8, 's', { name: 'Post Office', sign: 'POST OFFICE', color: 0x8a5f43, trim: 0xd9c79f }),
   b('last_ember', 'saloon', 'salon', -13, 24, 18, 14, 's', { name: 'The Hollow Bell', sign: 'THE HOLLOW BELL', color: 0xa3563a, trim: 0xe6d6b2, h: 4.2 }),
   b('last_ember', 'store', 'store', 12, 26, 12, 10, 's', { name: "Miller's General Store", sign: "MILLER'S STORE", color: 0x5c8d92, trim: 0xe6d6b2 }),
   b('last_ember', 'd_hotel', 'deco', 31, 25.5, 11, 11, 's', { floors: 2, color: 0xb99a63, trim: 0x5b4330 }),
   b('last_ember', 'd_h1', 'deco', 48, 26, 9, 9, 's', { roof: 'gable', color: 0x9b8059 }),
   b('last_ember', 'd_h2', 'deco', 64, 24, 9, 8, 's', { roof: 'gable', color: 0x8d6a4d }),
-  b('last_ember', 'stable', 'stable', -50, 55, 17, 13, 'n', { name: 'Staja Flint & Hoof', sign: 'FLINT & HOOF', doorW: 5, horse: true, roof: 'gable', color: 0x8c4a32, trim: 0xe6d6b2, h: 4.4 }),
-  b('last_ember', 'doctor', 'doctor', -27, 53, 10, 9, 'n', { name: 'Ambulanta dr. Vale', sign: 'DR. VALE', color: 0xcdbf9d, trim: 0x4a5a5c }),
+  b('last_ember', 'stable', 'stable', -50, 55, 17, 13, 'n', { name: 'Flint & Hoof Stable', sign: 'FLINT & HOOF', doorW: 5, horse: true, roof: 'gable', color: 0x8c4a32, trim: 0xe6d6b2, h: 4.4 }),
+  b('last_ember', 'doctor', 'doctor', -27, 53, 10, 9, 'n', { name: "Dr. Vale's Clinic", sign: 'DR. VALE', color: 0xcdbf9d, trim: 0x4a5a5c }),
   b('last_ember', 'd_barber', 'deco', -13, 52.5, 8, 8, 'n', { color: 0x7f8a72 }),
   b('last_ember', 'd_bank', 'deco', 3, 54, 12, 11, 'n', { floors: 2, color: 0x9a5b45, trim: 0xd9c79f }),
   b('last_ember', 'church', 'church', 28, 55, 9, 14, 'n', { enter: false, roof: 'gable', color: 0xe0d5ba, trim: 0x6b5a45, h: 5 }),
@@ -31,43 +31,43 @@ export const BUILDINGS: Building[] = [
   b('last_ember', 'd_h4', 'deco', -30, 80, 9, 8, 'n', { roof: 'gable', color: 0x8a7355 }),
   b('last_ember', 'd_h5', 'deco', 10, 84, 10, 8, 'n', { roof: 'gable', color: 0x9d6b48 }),
   // Copper Bend – ulica sjever-jug uz x=390
-  b('copper_bend', 'cb_store', 'store', 374, -372, 11, 9, 'e', { name: "Hollisova roba", sign: 'HOLLIS ROBA', color: 0x8f6b3d, trim: 0xd9c79f }),
-  b('copper_bend', 'cb_office', 'office', 374, -392, 11, 9, 'e', { name: 'Ured kompanije', sign: 'GRAY LANTERN CO.', color: 0x4d5558, trim: 0xb9b19b }),
-  b('copper_bend', 'cb_ware', 'warehouse', 372, -416, 15, 13, 'e', { name: 'Skladište', sign: 'SKLADIŠTE', doorW: 3, color: 0x6f5a44, h: 4.4 }),
-  b('copper_bend', 'cb_shed', 'shed', 350, -444, 9, 8, 'e', { name: 'Pomoćno skladište', color: 0x5e4c3a, roof: 'gable' }),
+  b('copper_bend', 'cb_store', 'store', 374, -372, 11, 9, 'e', { name: 'Hollis Dry Goods', sign: 'HOLLIS DRY GOODS', color: 0x8f6b3d, trim: 0xd9c79f }),
+  b('copper_bend', 'cb_office', 'office', 374, -392, 11, 9, 'e', { name: 'Company Office', sign: 'GRAY LANTERN CO.', color: 0x4d5558, trim: 0xb9b19b }),
+  b('copper_bend', 'cb_ware', 'warehouse', 372, -416, 15, 13, 'e', { name: 'Warehouse', sign: 'WAREHOUSE', doorW: 3, color: 0x6f5a44, h: 4.4 }),
+  b('copper_bend', 'cb_shed', 'shed', 350, -444, 9, 8, 'e', { name: 'Side Shed', color: 0x5e4c3a, roof: 'gable' }),
   b('copper_bend', 'cb_d1', 'deco', 407, -370, 10, 9, 'w', { color: 0x9b6a48 }),
   b('copper_bend', 'cb_d2', 'deco', 408, -386, 11, 10, 'w', { floors: 2, color: 0x7d6247 }),
   b('copper_bend', 'cb_d3', 'deco', 407, -404, 9, 9, 'w', { roof: 'gable', color: 0x8a7a5c }),
   b('copper_bend', 'cb_d4', 'deco', 407, -420, 9, 8, 'w', { roof: 'gable', color: 0x77573d }),
   // Willow Crossing
   b('willow_crossing', 'wc_house', 'deco', -492, -354, 12, 9, 's', { roof: 'gable', color: 0xb9a176, trim: 0xe6d6b2 }),
-  b('willow_crossing', 'wc_barn', 'stable', -462, -354, 16, 13, 's', { name: 'Rančerska staja', sign: 'WILLOW', doorW: 5, horse: true, roof: 'gable', color: 0x8c4a32, trim: 0xe6d6b2, h: 4.6 }),
+  b('willow_crossing', 'wc_barn', 'stable', -462, -354, 16, 13, 's', { name: 'Ranch Stable', sign: 'WILLOW', doorW: 5, horse: true, roof: 'gable', color: 0x8c4a32, trim: 0xe6d6b2, h: 4.6 }),
   b('willow_crossing', 'wc_d1', 'deco', -510, -314, 9, 8, 'n', { roof: 'gable', color: 0x8f7450 }),
   // Mercy Station
-  b('mercy_station', 'ms_clinic', 'doctor', -486, 352, 11, 9, 's', { name: 'Ambulanta Mercy', sign: 'AMBULANTA', color: 0xd8cba8, trim: 0x5c8d92, roof: 'gable' }),
-  b('mercy_station', 'ms_hall', 'hall', -462, 350, 13, 10, 's', { name: 'Zajednička dvorana', sign: 'MERCY', color: 0xa88659, trim: 0x5c8d92, roof: 'gable', h: 4 }),
+  b('mercy_station', 'ms_clinic', 'doctor', -486, 352, 11, 9, 's', { name: 'Mercy Clinic', sign: 'CLINIC', color: 0xd8cba8, trim: 0x5c8d92, roof: 'gable' }),
+  b('mercy_station', 'ms_hall', 'hall', -462, 350, 13, 10, 's', { name: 'Common Hall', sign: 'MERCY', color: 0xa88659, trim: 0x5c8d92, roof: 'gable', h: 4 }),
   b('mercy_station', 'ms_d1', 'deco', -500, 388, 9, 8, 'n', { roof: 'gable', color: 0x93775a }),
   b('mercy_station', 'ms_d2', 'deco', -482, 391, 8, 8, 'n', { roof: 'gable', color: 0xa38d63 }),
   b('mercy_station', 'ms_d3', 'deco', -448, 394, 9, 8, 'n', { roof: 'gable', color: 0x86694b }),
   // Ashfall – napušteni rudnik ima dva ulaza
-  b('ashfall', 'mine', 'mine', 526, 292, 7, 26, 's', { name: 'Napušteni rudnik', back: true, doorW: 3, color: 0x4a3b2e, trim: 0x2f2620, roof: 'gable', h: 3.6 }),
+  b('ashfall', 'mine', 'mine', 526, 292, 7, 26, 's', { name: 'Abandoned Mine', back: true, doorW: 3, color: 0x4a3b2e, trim: 0x2f2620, roof: 'gable', h: 3.6 }),
   b('ashfall', 'af_station', 'deco', 482, 322, 10, 7, 'n', { roof: 'gable', color: 0x5d5346 }),
   // Pineglass
   b('pineglass', 'pg_cabin', 'deco', 96, -654, 9, 7, 's', { roof: 'gable', color: 0x6f5237, trim: 0x3f3022 }),
   // Gray Lantern Yards
-  b('gray_lantern', 'gl_barracks', 'barracks', 600, -114, 18, 9, 's', { name: 'Radničke barake', color: 0x5b5c58, trim: 0x33302c, roof: 'gable' }),
-  b('gray_lantern', 'gl_office', 'office', 645, -47, 11, 9, 'n', { name: 'Ured nadzornika', sign: 'NADZORNIK', color: 0x454d50, trim: 0xb9b19b }),
+  b('gray_lantern', 'gl_barracks', 'barracks', 600, -114, 18, 9, 's', { name: "Workers' Barracks", color: 0x5b5c58, trim: 0x33302c, roof: 'gable' }),
+  b('gray_lantern', 'gl_office', 'office', 645, -47, 11, 9, 'n', { name: "Overseer's Office", sign: 'OVERSEER', color: 0x454d50, trim: 0xb9b19b }),
   b('gray_lantern', 'gl_ware', 'deco', 645, -108, 18, 14, 's', { color: 0x54524c, h: 5.5 }),
   b('gray_lantern', 'gl_mill', 'deco', 590, -46, 14, 12, 'n', { floors: 2, color: 0x4f4a44 }),
   // Widow's Ford, Crow's Rest
   b('widows_ford', 'wf_hut', 'deco', -190, 594, 9, 7, 's', { roof: 'gable', color: 0x7a654a }),
-  b('crows_rest', 'cr_station', 'office', -612, 26, 10, 8, 'e', { name: 'Napuštena postaja', sign: 'CROW’S REST', color: 0x5f5648, trim: 0x3f342a }),
+  b('crows_rest', 'cr_station', 'office', -612, 26, 10, 8, 'e', { name: 'Abandoned Station', sign: 'CROW’S REST', color: 0x5f5648, trim: 0x3f342a }),
   b('crows_rest', 'cr_chapel', 'church', -612, 58, 8, 12, 'e', { enter: false, roof: 'gable', color: 0x9b927c, trim: 0x4c4439, h: 4.4 }),
   b('crows_rest', 'cr_hut', 'deco', -572, 62, 8, 7, 'w', { roof: 'gable', color: 0x6d5a43 }),
 ];
 export const buildingById = (id: string): Building => {
   const f = BUILDINGS.find((q) => q.id === id);
-  if (!f) throw new Error('Nepoznata zgrada ' + id);
+  if (!f) throw new Error('Unknown building ' + id);
   return f;
 };
 /** Lokalno (+z = ulaz) → svijet. */

@@ -48,36 +48,36 @@ export class EconomySystem {
   sellPrice(id: string): number { return id === 'ammo' ? AMMO.sell : (ITEMS[id]?.sell ?? 0); }
   buy(shop: string, id: string, qty = 1): Tx {
     const p = this.g.s.player, d = SHOPS[shop];
-    if (!d || !Number.isInteger(qty) || qty < 1) return no('Neispravna količina.');
+    if (!d || !Number.isInteger(qty) || qty < 1) return no('Invalid quantity.');
     const why = this.g.shopRefusal(shop);
     if (why) return no(why);
     if (WEAPONS[id]) {
-      if (!d.weapons?.includes(id)) return no('Trgovina to ne prodaje.');
-      if (p.weapons.includes(id)) return no('Već posjeduješ to oružje.');
+      if (!d.weapons?.includes(id)) return no("This shop doesn't sell that.");
+      if (p.weapons.includes(id)) return no('You already own that weapon.');
       const cost = this.buyPrice(id);
-      if (p.moneyCents < cost) return no('Nemaš dovoljno novca.');
+      if (p.moneyCents < cost) return no('Insufficient funds.');
       p.moneyCents -= cost; p.weapons.push(id); p.weaponStates[id] = { currentAmmo: 0 };
       return this.after();
     }
     const st = this.stock(shop);
-    if ((st[id] ?? 0) < qty) return no('Trgovina nema toliko na zalihi.');
+    if ((st[id] ?? 0) < qty) return no("The shop doesn't have that many in stock.");
     const cost = this.buyPrice(id) * qty;
-    if (p.moneyCents < cost) return no('Nemaš dovoljno novca.');
-    if (id === 'ammo') { if (p.reserveAmmo + AMMO.pack * qty > AMMO.max) return no('Ne možeš nositi više municije (najviše 120).'); p.reserveAmmo += AMMO.pack * qty; }
-    else if (!this.give(id, qty)) return no('Nemaš mjesta u inventaru.');
+    if (p.moneyCents < cost) return no('Insufficient funds.');
+    if (id === 'ammo') { if (p.reserveAmmo + AMMO.pack * qty > AMMO.max) return no("You can't carry more ammunition (120 at most)."); p.reserveAmmo += AMMO.pack * qty; }
+    else if (!this.give(id, qty)) return no('Your inventory is full.');
     p.moneyCents -= cost; st[id] = st[id]! - qty;
     return this.after();
   }
   sell(shop: string, id: string, qty = 1): Tx {
     const p = this.g.s.player, d = SHOPS[shop];
-    if (!d || !Number.isInteger(qty) || qty < 1) return no('Neispravna količina.');
+    if (!d || !Number.isInteger(qty) || qty < 1) return no('Invalid quantity.');
     const why = this.g.shopRefusal(shop);
     if (why) return no(why);
-    if (!d.buysGoods) return no('Ovdje ne otkupljuju robu.');
+    if (!d.buysGoods) return no("They don't buy goods here.");
     const price = this.sellPrice(id);
-    if (price <= 0) return no('To se ne može prodati.');
-    if (id === 'ammo') { if (p.reserveAmmo < AMMO.pack * qty) return no('Nemaš dovoljno municije.'); p.reserveAmmo -= AMMO.pack * qty; }
-    else if (!this.take(id, qty)) return no('Nemaš taj predmet.');
+    if (price <= 0) return no("That can't be sold.");
+    if (id === 'ammo') { if (p.reserveAmmo < AMMO.pack * qty) return no("You don't have enough ammunition."); p.reserveAmmo -= AMMO.pack * qty; }
+    else if (!this.take(id, qty)) return no("You don't have that item.");
     p.moneyCents += price * qty;
     return this.after();
   }
@@ -85,13 +85,13 @@ export class EconomySystem {
 
   use(id: string): Tx {
     const g = this.g, p = g.s.player, d = ITEMS[id];
-    if (!d?.use) return no('Ovo se ne može upotrijebiti.');
-    if (this.count(id) < 1) return no('Nemaš ' + d.name.toLowerCase() + '.');
+    if (!d?.use) return no("This can't be used.");
+    if (this.count(id) < 1) return no("You're out of this: " + d.name.toLowerCase() + '.');
     switch (d.use) {
-      case 'bandage': if (p.hp >= 100) return no('Zdravlje je već puno.'); this.take(id, 1); p.hp = Math.min(100, p.hp + 25); break;
-      case 'meal': if (g.inCombat()) return no('Ne možeš jesti usred borbe.'); if (p.hp >= 100 && p.stamina >= 100) return no('Nisi gladan.'); this.take(id, 1); p.hp = Math.min(100, p.hp + 15); p.stamina = Math.min(100, p.stamina + 30); break;
-      case 'tonic': if (p.tonicCd > 0) return no(`Pričekaj još ${Math.ceil(p.tonicCd)} s.`); if (p.stamina >= 100) return no('Izdržljivost je puna.'); this.take(id, 1); p.stamina = Math.min(100, p.stamina + 35); p.tonicCd = 20; break;
-      case 'feed': { const h = g.horse(); if (!p.mounted && Math.hypot(h.x - p.position.x, h.z - p.position.z) > 4) return no('Konj nije u blizini.'); this.take(id, 1); h.stamina = Math.min(HORSES[h.type].stamina, h.stamina + 25); h.bond = Math.min(100, h.bond + 3); break; }
+      case 'bandage': if (p.hp >= 100) return no('Your health is already full.'); this.take(id, 1); p.hp = Math.min(100, p.hp + 25); break;
+      case 'meal': if (g.inCombat()) return no("You can't eat in the middle of a fight."); if (p.hp >= 100 && p.stamina >= 100) return no("You aren't hungry."); this.take(id, 1); p.hp = Math.min(100, p.hp + 15); p.stamina = Math.min(100, p.stamina + 30); break;
+      case 'tonic': if (p.tonicCd > 0) return no(`Wait another ${Math.ceil(p.tonicCd)} s.`); if (p.stamina >= 100) return no('Your stamina is full.'); this.take(id, 1); p.stamina = Math.min(100, p.stamina + 35); p.tonicCd = 20; break;
+      case 'feed': { const h = g.horse(); if (!p.mounted && Math.hypot(h.x - p.position.x, h.z - p.position.z) > 4) return no("Your horse isn't nearby."); this.take(id, 1); h.stamina = Math.min(HORSES[h.type].stamina, h.stamina + 25); h.bond = Math.min(100, h.bond + 3); break; }
       case 'coat': p.coat = p.coat === d.look ? 'default' : d.look!; break;
       case 'hat': p.hat = p.hat === d.look ? 'default' : d.look!; break;
     }
@@ -100,9 +100,9 @@ export class EconomySystem {
   }
   buyHorse(t: HorseType): Tx {
     const g = this.g, p = g.s.player, h = g.s.horses, d = HORSES[t];
-    if (h.owned.some((o) => o.type === t)) return no('Već posjeduješ tog konja.');
-    if (p.moneyCents < d.price) return no('Nemaš dovoljno novca.');
-    if (p.mounted) return no('Najprije sjaši.');
+    if (h.owned.some((o) => o.type === t)) return no('You already own that horse.');
+    if (p.moneyCents < d.price) return no('Insufficient funds.');
+    if (p.mounted) return no('Dismount first.');
     p.moneyCents -= d.price;
     h.owned.push({ type: t, hp: 100, stamina: d.stamina, bond: 5, x: 0, z: 0, yaw: 0, mode: 'stabled' });
     this.setHorse(t);
@@ -110,8 +110,8 @@ export class EconomySystem {
   }
   setHorse(t: HorseType): Tx {
     const g = this.g, h = g.s.horses, nw = h.owned.find((o) => o.type === t);
-    if (!nw) return no('Ne posjeduješ tog konja.');
-    if (g.s.player.mounted) return no('Najprije sjaši.');
+    if (!nw) return no("You don't own that horse.");
+    if (g.s.player.mounted) return no('Dismount first.');
     g.horse().mode = 'stabled';
     h.active = t;
     const pt = g.nearHitch();

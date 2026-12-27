@@ -135,7 +135,7 @@ describe('misije', () => {
   it('rano pronađen E1 priznaje se kad etapa počne', () => {
     const b = mk(), g = b.g; g.evidence('E1'); g.evidence('E1'); expect(g.s.campaign.evidenceIds).toEqual(['E1']);
     b.travel('last_ember'); b.wait(1); b.talk('miriam', ['Eleanor']); b.use('envelope'); expect(g.done('m01')).toBe(true);
-    b.travel('copper_bend'); b.talk('clara', ['spomenula', 'Samo ako', 'dozvolu']); expect(g.stage('m02', 's3')).toBe(true);
+    b.travel('copper_bend'); b.talk('clara', ['mentioned', 'Only if', 'permission']); expect(g.stage('m02', 's3')).toBe(true);
   });
   it('nagrada se isplaćuje jednom i ponovljeni događaj ne preskače etape', () => {
     const b = mk(), g = b.g; for (let i = 0; i < 5; i++) g.emit('obj:envelope'); expect(g.s.quests['m01']!.stageId).toBe('s1');

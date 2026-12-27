@@ -38,7 +38,7 @@ export class QuestSystem {
       Object.assign(p, { instanceId: `${id}#${n}`, rewardClaimed: false, objectiveProgress: {}, choiceIds: [] });
     }
     p.status = 'active';
-    this.g.toast((d.main ? 'Nova glavna misija: ' : 'Prihvaćen posao: ') + d.title, 'quest');
+    this.g.toast((d.main ? 'New main quest: ' : 'Job accepted: ') + d.title, 'quest');
     this.g.bus.emit('sfx', { id: 'quest' });
     const cur = this.q[this.g.s.trackedQuest];
     if (d.main || !cur || cur.status !== 'active') this.g.s.trackedQuest = id;
@@ -85,7 +85,7 @@ export class QuestSystem {
     this.g.s.cooldowns['q_' + p.id] = this.g.minutes();
     if (this.g.claim('quest:' + p.instanceId)) {
       p.rewardClaimed = true;
-      this.g.toast('Dovršeno: ' + d.title, 'quest');
+      this.g.toast('Completed: ' + d.title, 'quest');
       this.g.money(d.reward.money, d.title);
       d.reward.fx?.(this.g);
     }

@@ -12,8 +12,8 @@ const bar = (cls: string, label: string) => { const f = h('i'), el = h('div', { 
 export class Hud {
   readonly root: HTMLElement;
   private region = h('b'); private clock = h('span'); private quest = h('div', { class: 'quest' }); private wanted = h('div', { class: 'wanted', role: 'status' });
-  private hp = bar('hp', 'Zdravlje'); private st = bar('st', 'Izdržljivost'); private hpN = h('span'); private map = h('canvas', { width: 336, height: 336, 'aria-label': 'Mini-karta' });
-  private wName = h('span'); private ammo = h('b'); private spare = h('span'); private reload = bar('rl', 'Punjenje'); private hName = h('span'); private hs = bar('st', 'Izdržljivost konja'); private gun = h('div', { class: 'gun' });
+  private hp = bar('hp', 'Health'); private st = bar('st', 'Stamina'); private hpN = h('span'); private map = h('canvas', { width: 336, height: 336, 'aria-label': 'Minimap' });
+  private wName = h('span'); private ammo = h('b'); private spare = h('span'); private reload = bar('rl', 'Reloading'); private hName = h('span'); private hs = bar('st', 'Horse stamina'); private gun = h('div', { class: 'gun' });
   private cross = h('div', { class: 'cross' }, h('i'), h('i'), h('i'), h('i'), h('em')); private prompts = h('div', { class: 'prompts' });
   readonly toasts = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }); private caps = h('div', { class: 'caps', 'aria-live': 'polite' });
   private vig = h('div', { class: 'vig' }); private hint = h('div', { class: 'hint' }); private money = h('span', { class: 'money' });
@@ -53,31 +53,31 @@ export class Hud {
     if (!g.dialogue) {
       if (t) q.push([keyName(k.interact), `${t.prompt} · ${t.label}`]);
       const hr = g.horse(), hd = dist2(hr.x, hr.z, p.position.x, p.position.z);
-      if (!p.mounted && hd < 2.8 && !t) q.push([keyName(k.mount), 'Uzjaši · ' + HORSES[hr.type].name]);
-      if (g.law.canSurrender()) q.push([keyName(k.surrender), 'Predaj se']);
-      if (p.hp < 45 && g.count('bandage') > 0) q.push([keyName(k.bandage), `Zavoj (${g.count('bandage')})`]);
-      if (p.weaponDrawn && g.combat.ammo().currentAmmo === 0 && g.combat.reloadLeft <= 0) q.push([keyName(k.reload), p.reserveAmmo ? 'Napuni' : 'Nema municije']);
+      if (!p.mounted && hd < 2.8 && !t) q.push([keyName(k.mount), 'Mount · ' + HORSES[hr.type].name]);
+      if (g.law.canSurrender()) q.push([keyName(k.surrender), 'Surrender']);
+      if (p.hp < 45 && g.count('bandage') > 0) q.push([keyName(k.bandage), `Bandage (${g.count('bandage')})`]);
+      if (p.weaponDrawn && g.combat.ammo().currentAmmo === 0 && g.combat.reloadLeft <= 0) q.push([keyName(k.reload), p.reserveAmmo ? 'Reload' : 'Out of ammunition']);
     }
     const pk = JSON.stringify(q);
     if (pk !== this.lastPrompt) { this.lastPrompt = pk; clear(this.prompts); for (const [a, b] of q) this.prompts.append(h('div', { class: 'prompt' }, kbd(a), b)); }
     const hk = JSON.stringify(tut ?? null);
-    if (hk !== this.lastHint) { this.lastHint = hk; clear(this.hint); if (tut) this.hint.append(h('div', { class: 'hk' }, tut.keys.map((x) => kbd(x))), h('p', {}, tut.text), h('button', { class: 'link', click: this.skipTutorial }, 'Preskoči vodič')); this.hint.classList.toggle('on', !!tut); }
+    if (hk !== this.lastHint) { this.lastHint = hk; clear(this.hint); if (tut) this.hint.append(h('div', { class: 'hk' }, tut.keys.map((x) => kbd(x))), h('p', {}, tut.text), h('button', { class: 'link', click: this.skipTutorial }, 'Skip tutorial')); this.hint.classList.toggle('on', !!tut); }
     this.acc += dt;
     if (this.acc < 0.1) return;
     this.acc = 0;
-    set(this.region, g.world.region(p.position.x, p.position.z)); set(this.clock, `Dan ${g.s.world.dayIndex} · ${g.clock()} · ${g.weatherName()}`); set(this.money, g.fmt(p.moneyCents)); set(this.hpN, String(Math.ceil(p.hp)));
+    set(this.region, g.world.region(p.position.x, p.position.z)); set(this.clock, `Day ${g.s.world.dayIndex} · ${g.clock()} · ${g.weatherName()}`); set(this.money, g.fmt(p.moneyCents)); set(this.hpN, String(Math.ceil(p.hp)));
     this.gun.classList.toggle('drawn', p.weaponDrawn); set(this.wName, w.name); set(this.ammo, String(g.combat.ammo().currentAmmo)); set(this.spare, '/ ' + p.reserveAmmo);
     const hr = g.horse(), hd = Math.round(dist2(hr.x, hr.z, p.position.x, p.position.z)); set(this.hName, HORSES[hr.type].name + (p.mounted ? '' : ` · ${hd} m`)); this.hs.f.style.transform = `scaleX(${hr.stamina / HORSES[hr.type].stamina})`;
     // Potjera
-    const l = g.s.law, wt = l.wantedLevel ? `Potjera ${'★'.repeat(l.wantedLevel)}${'☆'.repeat(3 - l.wantedLevel)} · ${{ none: 'traže te', seen: 'viđen si', search: 'traže te' }[l.detection]}` : l.bountyCents > 0 ? `Ucjena ${g.fmt(l.bountyCents)}` : '';
+    const l = g.s.law, wt = l.wantedLevel ? `Wanted ${'★'.repeat(l.wantedLevel)}${'☆'.repeat(3 - l.wantedLevel)} · ${{ none: 'searching', seen: 'you were spotted', search: 'searching' }[l.detection]}` : l.bountyCents > 0 ? `Bounty ${g.fmt(l.bountyCents)}` : '';
     set(this.wanted, wt); this.wanted.className = 'wanted' + (l.wantedLevel ? ' hot' : wt ? ' on' : '');
     // Praćena misija
     const tr = g.quests.tracked(), wp = g.s.waypoint, rows = tr ? tr.objectives.filter((o) => !o.done).slice(0, 3).map((o) => ({ t: o.o.desc + ((o.o.n ?? 1) > 1 ? ` ${o.n}/${o.o.n}` : ''), opt: !!o.o.optional, d: o.pos ? Math.round(dist2(o.pos[0], o.pos[1], p.position.x, p.position.z)) : undefined })) : [];
     const qk = JSON.stringify([tr?.def.id, rows, wp && Math.round(dist2(wp.x, wp.z, p.position.x, p.position.z))]);
     if (qk !== this.lastQuest) {
       this.lastQuest = qk; clear(this.quest);
-      if (tr) this.quest.append(h('h2', { class: tr.def.main ? 'main' : '' }, tr.def.title), h('ul', {}, rows.map((r) => h('li', { class: r.opt ? 'opt' : '' }, (r.opt ? 'Po želji: ' : '') + r.t, r.d !== undefined && r.d > 8 && h('span', {}, `${r.d} m`)))));
-      if (wp) this.quest.append(h('p', { class: 'wp' }, 'Odredište ', h('span', {}, `${Math.round(dist2(wp.x, wp.z, p.position.x, p.position.z))} m`)));
+      if (tr) this.quest.append(h('h2', { class: tr.def.main ? 'main' : '' }, tr.def.title), h('ul', {}, rows.map((r) => h('li', { class: r.opt ? 'opt' : '' }, (r.opt ? 'Optional: ' : '') + r.t, r.d !== undefined && r.d > 8 && h('span', {}, `${r.d} m`)))));
+      if (wp) this.quest.append(h('p', { class: 'wp' }, 'Waypoint ', h('span', {}, `${Math.round(dist2(wp.x, wp.z, p.position.x, p.position.z))} m`)));
     }
     this.minimap(g, yaw);
   }

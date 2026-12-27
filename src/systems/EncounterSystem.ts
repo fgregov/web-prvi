@@ -36,7 +36,7 @@ export class EncounterSystem {
     if (!st.out.includes(a.id)) st.out.push(a.id);
     const e = ENCOUNTERS[a.enc];
     if (e && st.status === 'active' && e.foes.every((f) => st.out.includes(f.id))) this.finish(a.enc);
-    if (!e && this.g.actors.every((q) => q.enc !== a.enc || q.st === 'defeated' || q.st === 'surrender')) { this.g.toast('Zasjeda je odbijena.', 'info'); this.g.rep('community', 2, 'Sigurnija cesta'); }
+    if (!e && this.g.actors.every((q) => q.enc !== a.enc || q.st === 'defeated' || q.st === 'surrender')) { this.g.toast('The ambush was driven off.', 'info'); this.g.rep('community', 2, 'Safer road'); }
   }
   /** Mirno rješenje: skupina više nije prijetnja. */
   clear(id: string, leave = false) {
@@ -62,8 +62,8 @@ export class EncounterSystem {
     if (a.kind === 'deer' || a.kind === 'rabbit') { g.give(a.kind === 'deer' ? 'hide_deer' : 'hide_rabbit', 1); g.remove(a.id); return; }
     const am = Math.min(4, 120 - g.s.player.reserveAmmo);
     g.s.player.reserveAmmo += am;
-    g.toast(`+${am} municije`, 'info');
-    g.money(150, 'Zalihe');
+    g.toast(`+${am} ammunition`, 'info');
+    g.money(150, 'Supplies');
   }
   endDyn() { const a = this.g.lastTalk; if (a?.dyn) { a.node = undefined as never; delete a.node; a.st = 'travel'; a.t = 60; } }
 
@@ -84,10 +84,10 @@ export class EncounterSystem {
     this.dynCd = 95;
     const look = { skin: g.rng.pick([0xe0b08c, 0x8a5a3c, 0x5f3d2a, 0xc98f68]), coat: g.rng.pick([0x7a6a50, 0x6a7a8a, 0x8a5a4a, 0x5a6a4a]), pants: 0x3a342c, hat: 0x5a4630, hair: 0x2a1c12 };
     if (kind === 'ambush') {
-      for (let i = 0; i < 2; i++) { const q = g.world.freeNear(pt[0] + i * 4, pt[1] + 3, 0.5) ?? pt; g.addActor({ id: id + '_b' + i * 2, kind: 'human', name: 'Drumski razbojnik', faction: 'outlaw', x: q[0], z: q[1], hp: 50, hostile: true, look: { ...look, beard: true }, enc: id, dyn: id, range: 24, dmg: 6, foe: { id: id + i, name: 'Drumski razbojnik', x: q[0], z: q[1], hp: 50, dmg: 6, range: 24, look } }); }
+      for (let i = 0; i < 2; i++) { const q = g.world.freeNear(pt[0] + i * 4, pt[1] + 3, 0.5) ?? pt; g.addActor({ id: id + '_b' + i * 2, kind: 'human', name: 'Highway Robber', faction: 'outlaw', x: q[0], z: q[1], hp: 50, hostile: true, look: { ...look, beard: true }, enc: id, dyn: id, range: 24, dmg: 6, foe: { id: id + i, name: 'Highway Robber', x: q[0], z: q[1], hp: 50, dmg: 6, range: 24, look } }); }
       return;
     }
-    g.addActor({ id, kind: 'human', name: { lost: 'Izgubljen putnik', cart: 'Vozač kola', debt: 'Žena s papirom', peddler: 'Putujući trgovac' }[kind], faction: 'civil', x: pt[0], z: pt[1], hp: 50, hostile: false, look: { ...look, ...(kind === 'debt' ? { skirt: true } : {}) }, dyn: id, node: 'dyn_' + kind, range: 0, dmg: 0 });
+    g.addActor({ id, kind: 'human', name: { lost: 'Lost Traveler', cart: 'Wagon Driver', debt: 'Woman with a Paper', peddler: 'Traveling Peddler' }[kind], faction: 'civil', x: pt[0], z: pt[1], hp: 50, hostile: false, look: { ...look, ...(kind === 'debt' ? { skirt: true } : {}) }, dyn: id, node: 'dyn_' + kind, range: 0, dmg: 0 });
     if (kind === 'cart' || kind === 'peddler') this.dynProps.push({ id, x: pt[0] + 2.4, z: pt[1] + 0.5 });
   }
 }

@@ -28,6 +28,12 @@ export interface PlayerState {
   weapons: string[];
   weaponStates: Record<string, { currentAmmo: number }>;
   reserveAmmo: number; discoveredPoIs: string[]; coat: string; hat: string; tonicCd: number;
+  /** Wellbeing, 0–100, 100 is good (schema 2). */
+  nourishment: number; rest: number;
+  /** Absolute virtual minute until which the last good meal keeps helping stamina regeneration. */
+  mealBonusUntil: number;
+  /** Owned weapons on the three quick keys. */
+  loadout: string[];
 }
 export interface QuestProgress {
   id: QuestId; instanceId: string; status: 'locked' | 'available' | 'active' | 'completed';
@@ -46,6 +52,8 @@ export interface LawState {
 export interface EncounterState { status: 'active' | 'cleared'; out: string[]; looted: string[] }
 export interface ShopStock { day: number; stock: Record<ItemId, number> }
 export interface MiniState { stakeCents: number; seed: number; hand: number[]; foe: number[]; swapped: boolean; phase: 'choose' | 'done'; result: '' | 'win' | 'lose' | 'draw' }
+/** A paid room. `until` is an absolute virtual minute (day * 1440 + minutes). */
+export interface Stay { room: string; until: number; paidCents: number }
 export interface DecisionLog { t: string; text: string }
 
 export interface GameState {
@@ -54,12 +62,16 @@ export interface GameState {
   encounters: Record<string, EncounterState>; shops: Record<string, ShopStock>; mini: MiniState | null;
   completedRewardKeys: string[]; decisions: DecisionLog[]; escort: Record<string, 'wait' | 'follow' | 'safe'>;
   waypoint: { x: number; z: number } | null; cooldowns: Record<string, number>; discoveries: string[];
+  /** Current paid rooms by inn ID (schema 2). */
+  stays: Record<string, Stay>;
 }
 export interface GameSave extends GameState {
   schemaVersion: number; appVersion: string; slotId: string; createdAt: string; updatedAt: string; checksum: string;
 }
-export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0';
+export const SCHEMA_VERSION = 2;
+export const APP_VERSION = '1.1.0';
+
+export const WELLBEING_START = { nourishment: 85, rest: 85, mealBonusUntil: 0 };
 
 export function newGameState(seed: number): GameState {
   const start = { x: -150, y: 0, z: 158 };
@@ -69,6 +81,7 @@ export function newGameState(seed: number): GameState {
       mounted: false, activeWeaponId: 'ember_six', weaponDrawn: false,
       inventory: [{ itemId: 'bandage', quantity: 2 }, { itemId: 'meal', quantity: 1 }],
       weapons: ['ember_six'], weaponStates: { ember_six: { currentAmmo: 6 } }, reserveAmmo: 12, discoveredPoIs: [], coat: 'default', hat: 'default', tonicCd: 0,
+      ...WELLBEING_START, loadout: ['ember_six'],
     },
     world: { seed, timeMinutes: 480, dayIndex: 1, weather: 'clear', weatherLeft: 240, flags: {}, rng: seed >>> 0, playSeconds: 0 },
     quests: {}, trackedQuest: 'm01',
@@ -76,6 +89,6 @@ export function newGameState(seed: number): GameState {
     horses: { active: 'cinder', owned: [{ type: 'cinder', hp: 100, stamina: 100, bond: 20, x: -146, z: 160, yaw: 2.4, mode: 'idle' }] },
     reputation: { community: 0, law: 0, company: 0 },
     law: { wantedLevel: 0, bountyCents: 0, detection: 'none', pursuitTimer: 0, lastCrime: { x: 0, z: 0 }, spawnCd: 0 },
-    encounters: {}, shops: {}, mini: null, completedRewardKeys: [], decisions: [], escort: {}, waypoint: null, cooldowns: {}, discoveries: [],
+    encounters: {}, shops: {}, mini: null, completedRewardKeys: [], decisions: [], escort: {}, waypoint: null, cooldowns: {}, discoveries: [], stays: {},
   };
 }

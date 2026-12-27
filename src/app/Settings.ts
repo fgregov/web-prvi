@@ -1,11 +1,11 @@
 export type Action = 'forward' | 'back' | 'left' | 'right' | 'sprint' | 'dodge' | 'interact' | 'mount' | 'call' | 'aim' | 'reload' | 'slot1' | 'slot2' | 'slot3' | 'inventory' | 'map' | 'journal' | 'holster' | 'bandage' | 'meal' | 'tonic' | 'surrender';
 export const ACTIONS: { id: Action; label: string; key: string }[] = [
-  { id: 'forward', label: 'Naprijed', key: 'KeyW' }, { id: 'back', label: 'Natrag', key: 'KeyS' }, { id: 'left', label: 'Lijevo', key: 'KeyA' }, { id: 'right', label: 'Desno', key: 'KeyD' },
-  { id: 'sprint', label: 'Trk / galop', key: 'ShiftLeft' }, { id: 'dodge', label: 'Izbjegavanje', key: 'Space' }, { id: 'interact', label: 'Interakcija', key: 'KeyE' },
-  { id: 'mount', label: 'Uzjaši / sjaši', key: 'KeyF' }, { id: 'call', label: 'Pozovi konja', key: 'KeyH' }, { id: 'aim', label: 'Nišanjenje', key: 'KeyQ' }, { id: 'reload', label: 'Punjenje', key: 'KeyR' },
-  { id: 'holster', label: 'Izvuci / spremi oružje', key: 'KeyK' }, { id: 'slot1', label: 'Oružje 1', key: 'Digit1' }, { id: 'slot2', label: 'Oružje 2', key: 'Digit2' }, { id: 'slot3', label: 'Oružje 3', key: 'Digit3' },
-  { id: 'bandage', label: 'Upotrijebi zavoj', key: 'KeyZ' }, { id: 'meal', label: 'Pojedi obrok', key: 'Digit4' }, { id: 'tonic', label: 'Popij tonik', key: 'Digit5' }, { id: 'surrender', label: 'Predaj se', key: 'KeyG' },
-  { id: 'inventory', label: 'Inventar (i Tab)', key: 'KeyI' }, { id: 'map', label: 'Karta', key: 'KeyM' }, { id: 'journal', label: 'Dnevnik', key: 'KeyJ' },
+  { id: 'forward', label: 'Forward', key: 'KeyW' }, { id: 'back', label: 'Back', key: 'KeyS' }, { id: 'left', label: 'Left', key: 'KeyA' }, { id: 'right', label: 'Right', key: 'KeyD' },
+  { id: 'sprint', label: 'Run / gallop', key: 'ShiftLeft' }, { id: 'dodge', label: 'Dodge', key: 'Space' }, { id: 'interact', label: 'Interact', key: 'KeyE' },
+  { id: 'mount', label: 'Mount / Dismount', key: 'KeyF' }, { id: 'call', label: 'Call Horse', key: 'KeyH' }, { id: 'aim', label: 'Aim', key: 'KeyQ' }, { id: 'reload', label: 'Reload', key: 'KeyR' },
+  { id: 'holster', label: 'Draw / holster weapon', key: 'KeyK' }, { id: 'slot1', label: 'Weapon 1', key: 'Digit1' }, { id: 'slot2', label: 'Weapon 2', key: 'Digit2' }, { id: 'slot3', label: 'Weapon 3', key: 'Digit3' },
+  { id: 'bandage', label: 'Use bandage', key: 'KeyZ' }, { id: 'meal', label: 'Eat trail ration', key: 'Digit4' }, { id: 'tonic', label: 'Drink tonic', key: 'Digit5' }, { id: 'surrender', label: 'Surrender', key: 'KeyG' },
+  { id: 'inventory', label: 'Inventory (also Tab)', key: 'KeyI' }, { id: 'map', label: 'World Map', key: 'KeyM' }, { id: 'journal', label: 'Journal', key: 'KeyJ' },
 ];
 export interface Settings {
   quality: 'low' | 'medium' | 'high'; master: number; effects: number; ambient: number; mute: boolean;
@@ -35,5 +35,5 @@ export function loadSettings(): Settings { try { return sanitize(JSON.parse(loca
 export function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* privatni način rada: postavke vrijede do zatvaranja */ } }
 /** Dodjela tipke; ako je zauzeta, dvije radnje zamijene tipke. */
 export function rebind(s: Settings, a: Action, code: string) { const o = ACTIONS.find((x) => x.id !== a && s.keys[x.id] === code); if (o) s.keys[o.id] = s.keys[a]; s.keys[a] = code; }
-const NAMES: Record<string, string> = { ShiftLeft: 'Shift', ShiftRight: 'D. Shift', ControlLeft: 'Ctrl', AltLeft: 'Alt', Space: 'Razmaknica', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', Backquote: '`', Minus: '-', Equal: '=', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\' };
+const NAMES: Record<string, string> = { ShiftLeft: 'Shift', ShiftRight: 'R. Shift', ControlLeft: 'Ctrl', AltLeft: 'Alt', Space: 'Space', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', Backquote: '`', Minus: '-', Equal: '=', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\' };
 export const keyName = (c: string) => NAMES[c] ?? c.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');

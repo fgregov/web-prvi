@@ -36,7 +36,7 @@ export function drawMarkers(c: CanvasRenderingContext2D, g: Sim, o: MapOpts) {
   const near = o.ppm > 0.9;
   if (o.filters.shops) for (const s of SHOP_POS) if (o.clampEdge || near) glyph(s.x, s.z, 'square', '#5c8d92', 7, near && o.labels ? s.name : '', true);
   if (o.filters.stables) for (const s of STABLES) glyph(s.x, s.z, 'house', '#9b8059', 8, near ? s.name : '', true);
-  const hr = g.horse(); if (!g.s.player.mounted) glyph(hr.x, hr.z, 'dot', '#8a5a38', 8, o.labels ? 'Konj' : '');
+  const hr = g.horse(); if (!g.s.player.mounted) glyph(hr.x, hr.z, 'dot', '#8a5a38', 8, o.labels ? 'Horse' : '');
   if (o.clampEdge) for (const a of g.actors) if (!a.hidden && a.st !== 'defeated' && (a.hostile || (a.faction === 'law' && g.s.law.wantedLevel > 0)) && (a.st === 'combat' || a.st === 'cover' || a.st === 'search')) glyph(a.x, a.z, 'dot', '#c8452e', 6);
   for (const q of Object.values(g.s.quests)) {
     if (q.status !== 'active') continue; const d = QUESTS[q.id]!; if (!(d.main ? o.filters.main : o.filters.side)) continue;

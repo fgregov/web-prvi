@@ -14,10 +14,10 @@ describe('spremanje', () => {
   });
   it('oštećen, izmijenjen, prevelik ili noviji zapis odbija se s razlogom', () => {
     const s = serialize(newGameState(1), 'slot1'), bad = (f: (o: Record<string, never>) => void, fix = true) => { const o = JSON.parse(JSON.stringify(s)); f(o); if (fix) o.checksum = checksum(o); return () => validateSave(o); };
-    expect(() => parseSave('{')).toThrow(/JSON/); expect(() => parseSave('null')).toThrow(); expect(() => parseSave('x'.repeat(1_000_001))).toThrow(/prevelika/);
-    expect(bad((o: any) => { o.player.moneyCents = 9e9; })).toThrow(); expect(bad((o: any) => { o.player.moneyCents = 5000; }, false)).toThrow(/cjelovitosti/);
-    expect(bad((o: any) => { o.player.position.x = 'a'; })).toThrow(); expect(bad((o: any) => { o.player.position.x = null; })).toThrow(); expect(bad((o: any) => { o.player.inventory[0].itemId = 'topovi'; })).toThrow(/predmet/);
-    expect(bad((o: any) => { o.quests = { x9: {} }; })).toThrow(/misija/); expect(bad((o: any) => { o.schemaVersion = 99; })).toThrow(/novije/); expect(bad((o: any) => { delete o.world; })).toThrow();
+    expect(() => parseSave('{')).toThrow(/JSON/); expect(() => parseSave('null')).toThrow(); expect(() => parseSave('x'.repeat(1_000_001))).toThrow(/too large/);
+    expect(bad((o: any) => { o.player.moneyCents = 9e9; })).toThrow(); expect(bad((o: any) => { o.player.moneyCents = 5000; }, false)).toThrow(/integrity/);
+    expect(bad((o: any) => { o.player.position.x = 'a'; })).toThrow(); expect(bad((o: any) => { o.player.position.x = null; })).toThrow(); expect(bad((o: any) => { o.player.inventory[0].itemId = 'topovi'; })).toThrow(/Unknown item/);
+    expect(bad((o: any) => { o.quests = { x9: {} }; })).toThrow(/Unknown quest/); expect(bad((o: any) => { o.schemaVersion = 99; })).toThrow(/newer/); expect(bad((o: any) => { delete o.world; })).toThrow();
     expect(bad(() => undefined)).not.toThrow();
   });
   it('neispravan uvoz ne dira postojeće mjesto', async () => {
