@@ -1,41 +1,25 @@
-# Objava
-
-## Build
+# Hosting
 
 ```bash
 npm ci
 npm run build
 ```
 
-Rezultat je `dist/`: `index.html`, jedna skripta, jedan stil, fontovi i `licence.txt`. Ukupno oko 1,1 MB nekomprimirano, od toga skripta oko 250 kB nakon gzipa.
+The result is `dist/`: `index.html`, one script, one stylesheet, fonts and `licence.txt`. The script is about 1009 kB, 302 kB after gzip.
 
-## Hosting
+Any static file server is enough.
 
-Dovoljan je bilo koji poslužitelj statičkih datoteka.
+- **Paths are relative** (`base: './'`), so the game runs at a domain root or on a sub-path. `npm run e2e` serves it at `/igra/`.
+- There is no client routing, so no rewrite rules are needed.
+- `.js`, `.css` and `.woff2` need their usual MIME types.
+- Opening `dist/index.html` straight from disk (`file://`) is not supported, because browsers block modules there. `npm run build:single` writes `dist-single/index.html` with everything inlined.
 
-- **Putanje su relativne** (`base: './'`), pa igra radi u korijenu domene i na podputanji. Provjera `npm run e2e` poslužuje je na `/igra/`.
-- Nema usmjeravanja na klijentu, pa pravila za preusmjeravanje na `index.html` nisu potrebna.
-- Datoteke s ekstenzijama `.js`, `.css` i `.woff2` trebaju uobičajene MIME tipove.
-- Otvaranje `index.html` izravno s diska (`file://`) nije podržano jer preglednik blokira module.
+**From Git:** build command `npm ci && npm run build`, publish folder `dist`, Node.js 22 or newer, no environment variables. **By hand:** upload the contents of `dist/`, not the folder itself.
 
-### Objava iz Gita
+**HTTPS and cache:** copying an export to the clipboard needs a secure context. Files in `assets/` carry a hash and can be cached for good; `index.html` should be revalidated (`no-cache`).
 
-Većina usluga traži tri podatka: granu, naredbu za build (`npm ci && npm run build`) i mapu za objavu (`dist`). Node.js mora biti verzije 22 ili novije. Varijable okruženja nisu potrebne.
+**Inside an iframe with `sandbox`:** `allow-scripts` is required. Without `allow-pointer-lock` the camera works by dragging; without `allow-same-origin` saves last only while the page is open.
 
-### Ručni prijenos
+**Saves** belong to the domain and browser. Moving to another domain leaves them behind, so players should export first.
 
-Pokreni build i prenesi sadržaj mape `dist/`, ne samu mapu, u korijen stranice.
-
-### Jedna datoteka
-
-`npm run build:single` stvara `dist-single/index.html` s ugrađenom skriptom, stilom i fontovima.
-
-## HTTPS i cache
-
-- Koristi HTTPS. Kopiranje izvoza u međuspremnik traži siguran kontekst; bez njega ostaje ručno označavanje teksta.
-- Datoteke u `assets/` imaju sažetak u nazivu i mogu se trajno keširati. `index.html` neka se uvijek provjerava (`no-cache`).
-- Ako stranica igru ugrađuje u `iframe` sa `sandbox`, potreban je barem `allow-scripts`. Bez `allow-pointer-lock` kamera radi povlačenjem miša, a bez `allow-same-origin` spremanja traju samo dok je stranica otvorena.
-
-## Spremanja
-
-Spremanja su vezana uz domenu i preglednik. Promjena domene ostavlja stara spremanja na staroj adresi, pa ih igrači prije selidbe trebaju izvesti. Sinkronizacije u oblaku nema; sučelje `SaveRepository` u `src/systems/SaveSystem.ts` predviđeno je mjesto za nju.
+Version 1.1 has not been deployed to a public address as part of this work.

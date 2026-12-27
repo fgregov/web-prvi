@@ -1,79 +1,72 @@
-# Prah i prisega: Dolina vranaca
+# Dust & Oath: Ravenwash County
 
-Izvorna 3D pustolovina otvorenog svijeta za jednog igrača, u pregledniku. Elias Reed, nekadašnji kurir, traži nestalu sestru i otkriva kompaniju koja ljude drži u izmišljenom dugu. Radnja, mjesta i likovi su izmišljeni. Sučelje i tekst su na hrvatskom.
+An original single-player open-world western that runs in the browser. Elias Reed, a former courier, looks for his missing sister and finds a company that holds people in invented debt. The plot, places and characters are fictional. All text is in English.
 
-## Pokretanje
+Version 1.1, "The Living Frontier". It is an upgrade of version 1.0 (*Prah i prisega: Dolina vranaca*): same world, same campaign, same saves.
 
-Potreban je Node.js 22 ili noviji.
+## Run it
+
+Node.js 22 or newer is required.
 
 ```bash
 npm ci
-npm run dev       # razvojni poslužitelj
-npm run build     # provjera tipova i produkcijski build u dist/
-npm run preview   # lokalni pregled builda
-npm run test      # testovi domene (Vitest)
-npm run e2e       # provjera builda u Chromiumu (treba Playwright)
+npm run dev       # development server (F3 shows live numbers)
+npm run build     # type check and production build in dist/
+npm run preview   # serve the build locally
+npm run test      # rules, saves, map and sound (Vitest)
+npm run e2e       # the build in Chromium with real input (needs Playwright)
 ```
 
-`npm run build:single` dodatno stvara `dist-single/index.html`, cijelu igru u jednoj datoteci.
+`npm run build:single` also writes `dist-single/index.html`, the whole game in one file.
 
-## Što radi
+## What is in the game
 
-- Jedinstven svijet 1600 × 1600 m, bez učitavanja između zona: četiri naselja i pet drugih lokacija, ceste, rijeka, mostovi i zgrade s interijerom.
-- Glavna priča od devet misija (M01–M09), šest dokaza i četiri završetka. Nakon kraja svijet ostaje otvoren.
-- Sedam sporednih poslova i potjernica te ponovljiva poštanska ruta.
-- Tri konja s različitim svojstvima, tri oružja, zakloni, izbjegavanje, predaja protivnika.
-- Trgovine sa zalihom i radnim vremenom, ucjena i potjera, reputacija kod zajednice, zakona i kompanije.
-- Lov, branje kadulje, susreti na cesti, kartaška igra Tri zvona, vrijeme i izmjena dana i noći.
-- Automatsko spremanje, tri ručna mjesta, izvoz i uvoz.
+- One continuous 1600 × 1600 m world without loading screens: four settlements, a roadside inn, three farms and ranches besides Willow Crossing, and five wild places.
+- A nine-chapter main story, six pieces of evidence, four endings, side stories, bounties and a repeatable mail route. The world stays open afterwards.
+- Townsfolk, farmhands and travelers with daily routines, plus livestock.
+- Three horses with walk, trot, canter and gallop, and timed mounting from either side.
+- Hotel, inn and saloon rooms with real beds, hot meals, food to carry, and light hunger and rest.
+- Seven weapons, a gunsmith with side-by-side comparison, cover, dodging and surrender.
+- An interactive county map with services, opening hours, waypoints and road distances.
+- Autosave, three manual slots, export and import. Version 1.0 saves are converted on loading.
 
-## Što je odgođeno
+How to play: [docs/PLAYER_GUIDE.md](docs/PLAYER_GUIDE.md).
 
-- Pratnja karavane kao zaseban posao, podrška za gamepad i instalacija kao PWA.
-- Glazbe nema; svi zvukovi se sintetiziraju u pregledniku.
+## Controls
 
-## Kontrole
-
-| Radnja | Tipka |
+| Action | Key |
 |---|---|
-| Kretanje | WASD ili strelice |
-| Kamera | miš (zaključan pokazivač ili povlačenje) |
-| Trk, galop | Shift |
-| Izbjegavanje | razmaknica |
-| Interakcija | E |
-| Uzjaši, sjaši / pozovi konja | F / H |
-| Nišanjenje / pucanj | desni gumb ili Q / lijevi gumb |
-| Punjenje, izvuci oružje | R, K |
-| Oružja 1–3, obrok, tonik, zavoj | 1–3, 4, 5, Z |
-| Inventar, karta, dnevnik | I ili Tab, M, J |
-| Predaja zakonu | G, kad je ponuđena |
-| Pauza | Esc |
+| Move | WASD or arrow keys |
+| Camera | mouse (locked pointer or drag) |
+| Run, gallop | Shift |
+| Dodge | Space |
+| Interact | E |
+| Mount or dismount, call horse | F, H |
+| Aim, fire | right button or Q, left button |
+| Reload, draw or holster | R, K |
+| Weapons 1–3, trail ration, tonic, bandage | 1–3, 4, 5, Z |
+| Inventory, map, journal | I or Tab, M or the minimap, J |
+| Surrender to the law | G, when offered |
+| Pause | Esc |
 
-Sve tipke osim Esc i Tab mogu se promijeniti u izborniku Kontrole.
+Every key except Esc and Tab can be changed under Controls.
 
-**Mobiteli:** osnovne dodirne kontrole (palica, povlačenje kamere, gumbi) postoje, ali su provjerene samo emulacijom dodira. Na stvarnom uređaju nisu isprobane. Računalo je glavna platforma.
+**Phones:** touch controls exist and were checked only by emulating touch in Chromium, never on a real device. A computer is the main platform.
 
-## Spremanje
+## Saves
 
-Igra se sprema samo u ovom pregledniku (IndexedDB, uz LocalStorage kao zamjenu). Brisanje podataka preglednika briše i spremanja. Za kopiju otvori **Pauza → Učitaj igru → Izvoz** i preuzmi datoteku ili kopiraj tekst. **Uvezi spremanje** provjerava sadržaj prije zapisivanja i pita prije prepisivanja.
+Saves live only in this browser (IndexedDB, with LocalStorage as a fallback). Clearing browser data deletes them. For a copy, open **Pause → Load Game → Export**. **Import Save** checks the content before writing and asks before overwriting. Conversion from 1.0 is described in [docs/MIGRATION.md](docs/MIGRATION.md).
 
-## Objava
+## Hosting
 
-Rezultat je statička mapa `dist/`. Nema poslužiteljskog dijela, računa ni ključeva, a sve su putanje relativne, pa radi i na podputanji.
+The result is the static folder `dist/`. There is no server part, account or key, and all paths are relative. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The existing `.github/workflows/main.yml` belongs to another (.NET) project and does not publish this game.
 
-- **Git hosting statičnih stranica:** naredba za build `npm ci && npm run build`, mapa za objavu `dist`.
-- **Ručno:** pokreni build i prenesi sadržaj mape `dist/`.
+## Known limits
 
-Pojedinosti su u [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Postojeći `.github/workflows/main.yml` pripada drugom (.NET) projektu i ne objavljuje ovu igru.
+- A browser with WebGL 2 is required. Only Chromium was checked automatically; Firefox and Safari were not.
+- Frame rate was not measured on a real graphics card. Use Low quality on slower computers.
+- The look is stylized low-poly with procedural textures, not photorealistic. A building's roof is hidden while you are inside.
+- There is no recorded speech and no music score. All sound is synthesised in the browser and has not been judged by ear.
+- Not included: gamepad support, PWA installation, a caravan escort job.
 
-## Verzije i licence
-
-Three.js 0.188 (MIT), Vite 8.4, TypeScript 7.1, Vitest 5.1; točne verzije su u `package-lock.json`. Fontovi Zilla Slab i Alegreya Sans (SIL OFL 1.1) isporučuju se lokalno. Modeli, teksture, zvukovi i tekst nastaju u kodu ovog projekta. Tekstovi licenci su u `public/licence.txt`.
-
-## Poznata ograničenja
-
-- Potreban je preglednik s WebGL 2. Automatski je provjeren samo Chromium; Firefox i Safari nisu.
-- Performanse nisu mjerene na stvarnoj grafičkoj kartici. Za sporija računala služi niska kvaliteta.
-- Prikaz je low-poly, a krov zgrade skriva se kad je lik unutra.
-
-Rezultati provjera: [docs/QA.md](docs/QA.md). Dizajn: [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
+More: [CHANGELOG.md](CHANGELOG.md) · [docs/QA.md](docs/QA.md) · [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) · [docs/ASSETS.md](docs/ASSETS.md)

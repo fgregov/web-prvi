@@ -80,7 +80,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     const ag = new Geo(); ag.box(0, 0.2, 0, 0.08, 0.3, 0.08, 0xe0562f).box(0, -0.05, 0, 0.08, 0.08, 0.08, 0xe0562f); this.alertGeo = ag.build();
   }
   setQuality(k: 'low' | 'medium' | 'high') {
-    this.q = QUALITY[k];
+    this.q = QUALITY[k]; this.world.cropNear = { low: 13, medium: 20, high: 30 }[k];
     this.three.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.ratio));
     const on = this.q.shadows > 0;
     if (this.three.shadowMap.enabled !== on) { this.three.shadowMap.enabled = on; this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true; }); }
@@ -255,7 +255,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
           poseHuman(v.h, this.pose({ t: this.t + v.root.id, phase: v.stride * Math.PI * 2, ride: !cart, gait: 0, act: cart ? 'sit' : undefined, seat: cart, talk: !!g.dialogueWith(a.id) }), dt);
         } else {
           if (playing) this.feet(v, x, z, mv, dt, false, y);
-          const act = a.act ?? '', key = act + a.station; if (key !== v.act) { v.act = key; v.seat = ['sit', 'drink', 'rest', 'write', 'chat'].includes(act) && SEATS.some(([sx, sz]) => dist2(sx, sz, a.x, a.z) < 0.55); }
+          const act = a.act ?? '', key = act + a.station; if (key !== v.act) { v.act = key; v.seat = ['sit', 'drink', 'rest', 'write', 'chat', 'stand'].includes(act) && SEATS.some(([sx, sz]) => dist2(sx, sz, a.x, a.z) < 0.55); }
           const aim = a.st === 'combat' ? 1 : 0, talk = g.dialogueWith(a.id) && Math.sin(this.t * 1.1) > -0.4, busy = !mv && !talk && (a.st === 'idle' || a.st === 'wander' || a.st === 'travel') ? a.act : undefined;
           const armed = a.hostile || (a.faction === 'law' && s.law.wantedLevel >= 2 && a.id.startsWith('law'));
           if (near) { hold(v.h, armed ? 'w_ember_six' : toolFor(busy)); load(v.h, !!a.carry && !busy); }

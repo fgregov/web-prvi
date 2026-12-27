@@ -357,6 +357,7 @@ export class WorldView {
   }
 
   /** Rows of crops on turned soil; the same rectangles are used by farm hands and by the map. */
+  cropNear = 20; private crops: { im: THREE.InstancedMesh; hi: THREE.BufferGeometry; lo: THREE.BufferGeometry; x: number; z: number; tall: boolean }[] = [];
   private fields() {
     const soil = new Geo(); soil.mat = MAT.plain;
     const crop: Record<string, Geo> = { corn: new Geo(), wheat: new Geo(), cabbage: new Geo() };
@@ -364,13 +365,20 @@ export class WorldView {
     c.cyl(0, 0.85, 0, 0.014, 0.024, 1.7, 0x7f9a48, {}, 5); for (let i = 0; i < 7; i++) { const a = i * 2.3; c.box(Math.sin(a) * 0.1, 0.5 + i * 0.16, Math.cos(a) * 0.1, 0.045, 0.01, 0.24, i % 2 ? 0x86a34c : 0x748f40, { ry: a, rx: -0.7 }).box(Math.sin(a) * 0.27, 0.52 + i * 0.16, Math.cos(a) * 0.27, 0.035, 0.01, 0.24, i % 2 ? 0x86a34c : 0x748f40, { ry: a, rx: 0.55 }); } c.ell(0.05, 1.05, 0.03, 0.04, 0.12, 0.04, 0xd9b04c, { rz: -0.3 }, 6).cyl(0, 1.75, 0, 0.005, 0.03, 0.2, 0xcdb46a, {}, 5);
     for (let i = 0; i < 9; i++) { const a = i * 2.4, q = 0.06 + (i % 3) * 0.07; wh.box(Math.sin(a) * q, 0.4, Math.cos(a) * q, 0.014, 0.8, 0.014, 0xcda850, { rx: Math.cos(a) * 0.16, rz: -Math.sin(a) * 0.16 }).ell(Math.sin(a) * q * 2, 0.84, Math.cos(a) * q * 2, 0.022, 0.08, 0.022, 0xdcbc62, {}, 5); }
     cb.ico(0, 0.16, 0, 0.17, 0.15, 0.17, 0x9ab86a); for (let i = 0; i < 6; i++) cb.ell(Math.sin(i * 1.05) * 0.2, 0.1, Math.cos(i * 1.05) * 0.2, 0.13, 0.03, 0.15, i % 2 ? 0x6f9250 : 0x7da05a, { rx: Math.cos(i * 1.05) * 0.5, rz: -Math.sin(i * 1.05) * 0.5 }, 6);
-    const geo = { corn: c.build(), wheat: wh.build(), cabbage: cb.build() }, m = new THREE.Matrix4(), col2 = new THREE.Color();
+    // Across the county a stalk is a few crossed blades: a tenth of the triangles, the same rows
+    const far: Record<string, Geo> = { corn: new Geo(), wheat: new Geo(), cabbage: new Geo() }; for (const q of Object.values(far)) q.mat = MAT.plain;
+    far['corn']!.box(0, 0.85, 0, 0.05, 1.7, 0.03, 0x7f9a48).box(0, 1, 0, 0.62, 0.2, 0.03, 0x7a9644, { rz: 0.5 }).box(0, 0.9, 0, 0.03, 0.2, 0.62, 0x86a34c, { rx: 0.5 }); far['wheat']!.box(0, 0.42, 0, 0.26, 0.84, 0.03, 0xcda850, { ry: 0.6 }).box(0, 0.44, 0, 0.03, 0.84, 0.26, 0xd2b058); far['cabbage']!.ico(0, 0.13, 0, 0.27, 0.15, 0.27, 0x86a861);
+    const geo = { corn: c.build(), wheat: wh.build(), cabbage: cb.build() }, low = { corn: far['corn']!.build(), wheat: far['wheat']!.build(), cabbage: far['cabbage']!.build() }, m = new THREE.Matrix4(), col2 = new THREE.Color();
     for (const f of FIELDS) {
       const gap = f.crop === 'cabbage' ? 1.4 : f.crop === 'corn' ? 1.25 : 0.62, step = f.crop === 'wheat' ? 0.5 : f.crop === 'corn' ? 0.62 : 0.85, at: [number, number][] = [];
       for (let x = f.x0 + 0.5; x < f.x1; x += gap) { for (let z = f.z0 + 0.4; z < f.z1; z += step) if (!this.w.props.some((p) => dist2(p.x, p.z, x, z) < 0.9) && hash2(Math.round(x * 9), Math.round(z * 9), 6) > 0.06) at.push([x, z]); if (f.crop !== 'wheat') for (let z = f.z0; z < f.z1; z += 2) { const a = this.y(x, z), b = this.y(x, z + 2); soil.box(x, (a + b) / 2 + 0.015, z + 1, 0.62, 0.14, 2.03, 0x6a4a32, { rx: -Math.atan2(b - a, 2), j: hash2(x, z, 2) * 0.03 }); } }
-      const im = new THREE.InstancedMesh(geo[f.crop], this.plain, at.length);
-      at.forEach(([x, z], i) => { const q = 0.82 + hash2(i, 3, 7) * 0.36; m.makeRotationY(hash2(i, 1, 7) * 6.28).scale(new THREE.Vector3(q, q, q)).setPosition(x + (hash2(i, 4, 7) - 0.5) * 0.16, this.y(x, z) + 0.05, z); im.setMatrixAt(i, m); const v = 0.86 + hash2(i, 2, 7) * 0.22; im.setColorAt(i, col2.setRGB(v, v, v)); });
-      im.castShadow = f.crop === 'corn'; im.receiveShadow = true; im.computeBoundingSphere(); this.group.add(im); this.chunks.push({ o: im, x: (f.x0 + f.x1) / 2, z: (f.z0 + f.z1) / 2, near: true });
+      // Tiles of about 11 m: only the rows around the player use the detailed plant
+      const T = 11, tiles = new Map<string, [number, number][]>(); for (const q of at) { const k = Math.floor((q[0] - f.x0) / T) + ':' + Math.floor((q[1] - f.z0) / T); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k)!.push(q); }
+      for (const l of tiles.values()) {
+        const im = new THREE.InstancedMesh(low[f.crop], this.plain, l.length); let mx = 0, mz = 0;
+        l.forEach(([x, z], i) => { const s0 = Math.round(x * 31 + z * 17), q = 0.82 + hash2(s0, 3, 7) * 0.36; mx += x; mz += z; m.makeRotationY(hash2(s0, 1, 7) * 6.28).scale(new THREE.Vector3(q, q, q)).setPosition(x + (hash2(s0, 4, 7) - 0.5) * 0.16, this.y(x, z) + 0.05, z); im.setMatrixAt(i, m); const v = 0.86 + hash2(s0, 2, 7) * 0.22; im.setColorAt(i, col2.setRGB(v, v, v)); });
+        im.receiveShadow = true; im.computeBoundingSphere(); this.group.add(im); const o = { o: im, x: mx / l.length, z: mz / l.length, near: true }; this.chunks.push(o); this.crops.push({ im, hi: geo[f.crop], lo: low[f.crop], x: o.x, z: o.z, tall: f.crop === 'corn' });
+      }
     }
     const sm = new THREE.Mesh(soil.build(), this.plain); sm.receiveShadow = true; this.group.add(sm);
     // Wind pumps turn slowly
@@ -455,6 +463,7 @@ export class WorldView {
   update(px: number, pz: number, view: number, night: number, inside: string | undefined, t: number) {
     this.water.value = t;
     for (const c of this.chunks) c.o.visible = dist2(c.x, c.z, px, pz) < view * (c.near ? 0.5 : 1) + 145;
+    for (const c of this.crops) { const d = dist2(c.x, c.z, px, pz); c.im.geometry = d < this.cropNear ? c.hi : c.lo; c.im.castShadow = c.tall && d < 45; }
     for (const [id, r] of this.roofs) if (id === inside) r.visible = false; // chunk petlja iznad vraća vidljivost
     this.vanes.forEach((v, i) => (v.rotation.z = -t * (0.8 + i * 0.13)));
     this.layGrass(px, pz);

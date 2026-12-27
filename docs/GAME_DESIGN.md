@@ -1,71 +1,66 @@
-# Dizajn igre
+# Game design
 
-## Priča
+## Story
 
-Eleanor Reed istraživala je knjige kompanije Gray Lantern i nestala. Brat Elias, nekadašnji kurir, prati njezine poruke i otkriva da se izmišljenim dugom ljudi drže u prisilnom radu, i da je neke od tih spisa sam prenosio. Ljudi iz baraka, Mercy Stationa i Copper Benda nositelji su otpora; Elias im pomaže, ne spašava ih umjesto njih. Svjedočanstva se uzimaju samo uz pristanak. Nasilje je bez grafičkih prikaza.
+Eleanor Reed was looking into the books of the Gray Lantern Company and disappeared. Her brother Elias, once a courier, follows her messages and learns that people are held in forced labor through invented debt, and that he carried some of the papers himself. The people of the barracks, Mercy Station and Copper Bend lead the resistance; Elias helps them and does not rescue them in their place. Testimony is taken only with consent. Violence is not shown graphically. People are never goods, and nobody can be bought.
 
-## Glavne misije
+## Main chapters
 
-| Misija | Sažetak | Izbor |
+| Chapter | Summary | Choice |
 |---|---|---|
-| M01 Pismo pod zvonom | Dolazak u Last Ember, Miriam, Eleanorina kuverta | |
-| M02 Računi od pepela | Clara Moss i dužnička knjiga (E1) | prijepis uz njezinu dozvolu ili javni zapis; zaštita svjedokinje |
-| M03 Ljudi bez broja | Amos, Lottie, zalihe za sklonište (E2) | kako pristupiti svjedočenju |
-| M04 Konji preko rijeke | Trag, umirivanje i povratak kobile Juniper | |
-| M05 Srebrni pečat | Krijumčari u rudniku (E3) | borba ili Jonahova pomoć; suradnja sa šerificom |
-| M06 Glas iza vrata | Dvije poruke i sef postaje (E4) | |
-| M07 Svjetiljke pred zoru | Izvlačenje petero ljudi iz kompleksa (E5) | javni nalog ili noćni ulaz |
-| M08 Dug krvi, dug istine | Glavna knjiga (E6) i Silas Vane | uhićenje, razotkrivanje ili obračun |
-| M09 Prisega doline | Sastanak u salonu | kome pripadaju dokazi |
+| M01 The Letter Beneath the Bell | Last Ember, Miriam, Eleanor's envelope | |
+| M02 Ledgers of Ash | Clara Moss and the debt ledger (E1) | a copy with her permission, or a public record; protecting the witness |
+| M03 People Without Numbers | Amos, Lottie, supplies for the shelter (E2) | how to approach the testimony |
+| M04 Horses Across the River | Tracking, calming and returning the mare Juniper | |
+| M05 The Silver Seal | Smugglers in the mine (E3) | a fight or Jonah's help; working with the sheriff |
+| M06 A Voice Behind the Door | Two messages and the station safe (E4) | |
+| M07 Lanterns Before Dawn | Five people leave the compound (E5) | a public warrant or a night entry |
+| M08 A Debt of Blood, a Debt of Truth | The master ledger (E6) and Silas Vane | arrest, exposure or a reckoning |
+| M09 The Valley's Oath | The meeting in the saloon | who keeps the evidence |
 
-Dokaz pronađen prije pripadne etape priznaje se kad etapa počne. Nagrade se isplaćuju jednom po ključu instance.
+Evidence found early counts when its stage begins. Each reward is paid once per instance key. The ending is computed once in M09: revenge leads to a victory without peace; an independent inquiry needs all six pieces, community 30 and three allies; the court needs four; otherwise the community keeps the evidence.
 
-## Završeci
+## World
 
-Računaju se jednom, u M09, ovim redom:
+Towns and villages: Last Ember, Copper Bend, Willow Crossing, Mercy Station. New in 1.1: Halfway Inn, Bellweather Farm, Sweetwater Orchard, Tanner Ranch. Wild places: Ashfall Canyon, Pineglass Ridge, Gray Lantern Yards, Widow's Ford, Crow's Rest. One real second is one minute in the game, so a day lasts 24 minutes.
 
-1. **Pobjeda bez mira** ako je sukob završio osvetom.
-2. **Zora nad dolinom** ako dokazi idu neovisnoj istrazi, svih je šest, zajednica je barem 30 i ima barem tri saveznika.
-3. **Zakon i pepeo** ako dokazi idu sudu i ima ih barem četiri.
-4. **Dolina bira vlastiti put** ako dokazi ostaju zajednici.
-5. Inače **Pobjeda bez mira**.
+## People
 
-## Svijet
+40 story characters and 47 residents. A resident has a home and a role, and picks a spot that fits the hour: field, barn, counter, bench, bar, well. A spot holds one person at a time. Shots scatter people; they drop their work and return later. Residents exist only near the player and are recreated from the clock, so distance costs nothing. At midday Last Ember has at least 24 people in the street and buildings. Story characters are never removed by the density setting.
 
-Last Ember, Copper Bend, Willow Crossing i Mercy Station su naselja. Ashfall Canyon, Pineglass Ridge, Gray Lantern Yards, Widow's Ford i Crow's Rest su ostale lokacije. Jedna stvarna sekunda je jedna minuta igre, dan traje 24 minute. Vrijeme je vedro, prašnjavo, oblačno ili kišno.
+## Food, rest and rooms
 
-## Sporedni sadržaj
+Both values run from 0 to 100 and change only with played time. A normal day costs about half of each. Stamina recovery is 65 % to 110 % of normal. A room lasts 24 hours and heals fully; sleep restores 11 rest an hour, or 14 in the better room. At least one room is always free.
 
-Izgubljeno sedlo, Paket za Mercy, Tragovi uz rijeku, Rudarska pošiljka, Pismo bez adrese, potjernice za Dustyja Cranea i Mabel Quick (razgovor ili borba) i ponovljiva Poštanska ruta. Uz to lov, branje kadulje, šest otkrića, Tri zvona, krađa s posljedicama i pet vrsta susreta na cesti.
+| Lodging | Price | | Meal | Price | Nourishment |
+|---|---|---|---|---|---|
+| Hotel room / corner room | $6 / $9 | | Coffee | $1 | 4, rest 6 |
+| Halfway Inn | $4 | | Bread & cheese | $2 | 20 |
+| Saloon room | $5 | | Bean stew | $3 | 30 |
+| | | | Packed meal | $3.50 | 35 |
+| | | | Frontier breakfast | $4 | 40 |
+| | | | Roast dinner | $6 | 60 |
 
-## Ekonomija
+## Economy
 
-Novac je cijeli broj centi. Početak je $25.
+Money is a whole number of cents and starts at $25. Community reputation changes purchase prices by −15 % to +20 %; buying always costs more than selling. Stock is renewed every morning.
 
-| Stavka | Kupnja | Prodaja |
-|---|---|---|
-| Municija (6) | $3 | $1 |
-| Zavoj | $5 | $2 |
-| Obrok | $3 | $1 |
-| Tonik | $7 | $3 |
-| Hrana za konja | $3 | $1 |
-| Jelenja / zečja koža | | $10 / $6 |
-| Copper Carbine / Dust Twin | $75 / $60 | |
-| Dustrunner / Ironhoof | $85 / $110 | |
+| Weapon | Price | Damage | Range | Rounds | Seconds between shots |
+|---|---|---|---|---|---|
+| Ember Six | owned | 24 | 28 m | 6 | 0.45 |
+| Trail Warden | $45 | 20 | 26 m | 6 | 0.34 |
+| Dust Twin | $60 | 48 | 12 m | 2 | 0.85 |
+| Copper Carbine | $75 | 37 | 55 m | 7 | 0.70 |
+| Iron Creek Repeater | $115 | 30 | 44 m | 10 | 0.52 |
+| Silver Ridge Rifle | $150 | 62 | 80 m | 4 | 1.35 |
+| Black Mesa Special | $210 | 42 | 34 m | 6 | 0.56 |
 
-Reputacija zajednice mijenja kupovne cijene od −15 % do +20 %, ali kupnja je uvijek skuplja od prodaje. Zaliha se obnavlja svakog dana igre. Liječenje je $8, soba $5, najveći ulog u kartama $2. Glavna priča nagrađuje s ukupno $307.
+Dustrunner costs $85 and Ironhoof $110. The main story pays $307 in total. Hauling farm produce pays $6 a load, once a day per farm.
 
-## Zakon
+## Law
 
-Prekršaj postaje potjera tek kad ga svjedok prijavi (2,5 s). Razine su 1 do 3, s najviše 1, 3 ili 5 zamjenika. Nakon 20 s bez kontakta počinje traženje, a zatim razina pada svakih 12 s. Ucjena ostaje i nakon bijega; plaća se šerifici ili predajom.
+An offense becomes a pursuit once a witness reports it (2.5 s). Levels 1 to 3 bring at most 1, 3 or 5 deputies. After 20 s without contact they search, then the level drops every 12 s. The bounty stays until it is paid or you surrender.
 
-## AI
+## Architecture
 
-- Stanovnici imaju dnevni raspored, idu po mreži putova i bježe od pucnjave. Ključni likovi ne mogu trajno nestati.
-- Protivnici prolaze kroz stanja mirovanje, uzbuna, borba, zaklon, potraga, predaja i poraz. Vide unutar vidnog polja i samo bez prepreke.
-- Pratnja slijedi igrača putovima, a zapelog člana sustav vraća na prohodno mjesto.
-- Put unutar naselja računa A* na mreži od 1 m, između naselja graf cesta.
-
-## Arhitektura
-
-`src/systems` i `src/world` ne ovise o pregledniku i mogu se odigrati u testu. `src/render` samo čita stanje. `src/ui` poziva radnje domene. Simulacija radi u fiksnom koraku od 1/60 s, a prikaz interpolira.
+`src/systems` and `src/world` do not depend on a browser and can be played in a test. `src/render` only reads state. `src/ui` calls domain actions. The simulation runs at a fixed 1/60 s, with at most seven catch-up steps per frame, and drawing interpolates. `src/world/places.ts` derives every map marker from the same buildings, shops and inns the world is made of. `src/app/Audio.ts` holds the sound registry; footstep and hoof sounds are triggered by the animation phase that places the foot.
