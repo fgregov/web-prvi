@@ -1,4 +1,5 @@
 import type { Sim } from '../systems/Sim';
+import { OUT_JOBS, OUT_SIDE } from './outSide';
 import { NEW_ITEMS, NEW_NODES, NEW_OBJECTS, event, exam, goTo, inside, node, quest, talk } from './frontierKit';
 
 /** Side stories and repeatable work of the seven towns. */
@@ -267,5 +268,5 @@ node('river_talk', 'Smuggler', "It is only soap! Untaxed soap. Do you know what 
 NEW_ITEMS['qi_ridgebox'] = ['Medicine for the Camp', 'A sealed box for the loggers at Three Pines Camp.'];
 NEW_OBJECTS.push({ id: 'camp_med', name: 'Camp Medicine Chest', prompt: 'Leave the medicine', x: 338, z: -1044, y: 0.4, model: 'crate', main: true, if: (g) => g.flag('qi_ridgebox'), use: (g) => g.openNode('o_camp_med') });
 NEW_NODES['o_camp_med'] = { who: 'Camp Medicine Chest', text: 'Celeste Roy lifts the lid, looks inside the box and lets out a breath. "Tell the doctor she is a saint. Tell her the coffee is still terrible, too."', choices: [{ t: 'I will tell her both.', fx: (g) => { g.setFlag('qi_ridgebox', false); g.setFlag('m13_camp'); g.moneyOnce('m13_camp', 500, 'Thanks from the camp'); g.rep('community', 3, 'Medicine for the camp'); } }] };
-export const SIDE_IDS = ['room', 'printer', 'porch', 'shift', 'measure', 'gate', 'harvest', 'ridgemed', 'garden', 'letterback', 'crate', 'boatman', 'lantern', 'feed', 'seat', 'wire', 'tworoads', 'notice'];
-export const JOB_IDS = ['j_parcel', 'j_stable', 'j_shop', 'j_lost', 'j_farm', 'j_produce', 'j_bounty'];
+export const SIDE_IDS = ['room', 'printer', 'porch', 'shift', 'measure', 'gate', 'harvest', 'ridgemed', 'garden', 'letterback', 'crate', 'boatman', 'lantern', 'feed', 'seat', 'wire', 'tworoads', 'notice', ...OUT_SIDE];
+export const JOB_IDS = ['j_parcel', 'j_stable', 'j_shop', 'j_lost', 'j_farm', 'j_produce', 'j_bounty', ...OUT_JOBS];

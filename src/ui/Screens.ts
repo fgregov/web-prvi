@@ -11,6 +11,9 @@ import type { Tx } from '../systems/EconomySystem';
 import { SLOTS, parseSave, serialize, type SaveSummary, type SlotId } from '../systems/SaveSystem';
 import { clear, h, icon, kbd } from './dom';
 import { mapBody } from './MapScreen';
+import { LANDMARKS } from '../world/landmarks';
+import { REGIONS, regionId } from '../world/outlands';
+import { POIS } from '../world/worldDefinition';
 import { INNS } from '../content/inns';
 import { levelName } from '../systems/WellbeingSystem';
 import type { SleepChoice } from '../systems/LodgingSystem';
@@ -198,13 +201,25 @@ export class Screens {
     const quest = (id: string) => { const q = g.s.quests[id]!, d = QUESTS[id]!, s = g.quests.stage(q), tr = g.s.trackedQuest === id;
       return h('article', { class: 'jq' + (d.main ? ' main' : '') }, h('div', { class: 'row sp' }, h('h3', {}, d.title), q.status === 'active' && h('button', { 'aria-pressed': String(tr), click: () => { g.s.trackedQuest = tr ? '' : id; this.journal(); } }, tr ? 'Stop Tracking' : 'Track')), h('p', {}, d.desc), q.status === 'active' && s && h('p', { class: 'dim' }, s.text), q.status === 'active' && s && h('ul', { class: 'obj' }, s.objectives.map((o) => h('li', { class: g.quests.isDone(q, o) ? 'done' : '' }, (o.optional ? 'Optional: ' : '') + o.desc, (o.n ?? 1) > 1 ? ` (${q.objectiveProgress[o.id] ?? 0}/${o.n})` : ''))), g.quests.canAbandon(id) && h('p', {}, h('button', { click: () => this.confirm('Put this job down?', `${d.title} goes back to the person who offered it. You can accept it again, from the start.`, 'Put It Down', () => { g.abandon(id); this.journal(); }) }, 'Abandon Job')), h('p', { class: 'dim' }, 'Reward: ' + g.fmt(d.reward.money) + (d.reward.text ? ', ' + d.reward.text : ''))); };
     const by = (st: string) => Object.keys(QUESTS).filter((i) => g.s.quests[i]?.status === st);
-    this.open('journal', 'Journal', [this.tabs('journal', [['aktivno', 'Active'], ['dovrseno', 'Completed'], ['prica', 'Story So Far'], ['odluke', 'Decisions'], ['dokazi', 'Evidence']], (t) => {
+    this.open('journal', 'Journal', [this.tabs('journal', [['aktivno', 'Active'], ['dovrseno', 'Completed'], ['prica', 'Story So Far'], ['exploration', 'Exploration'], ['odluke', 'Decisions'], ['dokazi', 'Evidence']], (t) => {
+      if (t === 'exploration') return this.exploration();
       if (t === 'dokazi') return this.evidence();
       if (t === 'prica') return this.story();
       if (t === 'odluke') { const r = g.s.reputation, bar = (l: string, v: number) => h('div', { class: 'rep' }, h('span', {}, l), h('div', { class: 'rbar' }, h('i', { style: `left:${50 + Math.min(0, v) / 2}%;width:${Math.abs(v) / 2}%` })), h('b', {}, (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v))); return [h('div', { class: 'reps' }, bar('Community', r.community), bar('Law', r.law), bar('Company', r.company)), g.s.decisions.length ? h('ol', { class: 'dec' }, g.s.decisions.map((d) => h('li', {}, h('span', {}, d.t), d.text))) : h('p', { class: 'dim empty' }, 'Decisions that change something will be written here.')]; }
       const l = by(t === 'aktivno' ? 'active' : 'completed').sort((a, b) => Number(QUESTS[b]!.main) - Number(QUESTS[a]!.main));
       return l.length ? l.map(quest) : [h('p', { class: 'dim empty' }, t === 'aktivno' ? 'No active jobs. Read a notice board in any town, or ask people about work.' : 'Nothing completed yet.')];
     })], {});
+  }
+
+  /** Every region with its places and curiosities; what has not been found yet stays a count, not a name. */
+  private exploration(): Node[] {
+    const g = this.app.sim!, seen = new Set(g.s.player.discoveredPoIs), found = new Set(g.s.discoveries), list = [{ id: 'county', name: 'Ravenwash County', desc: 'Seven towns, one river and the roads between them.' }, ...REGIONS];
+    const of = (x: number, z: number) => regionId(x, z) ?? 'county', all = POIS.length + LANDMARKS.length, have = POIS.filter((p) => seen.has(p.id)).length + LANDMARKS.filter((l) => found.has(l.id)).length;
+    return [h('p', { class: 'dim' }, `Found so far: ${have} of ${all} places and curiosities. A place counts when you set foot in it, a curiosity when you have looked closer.`), ...list.map((r) => {
+      const ps = POIS.filter((p) => of(p.x, p.z) === r.id), ls = LANDMARKS.filter((l) => of(l.x, l.z) === r.id), a = ps.filter((p) => seen.has(p.id)), b = ls.filter((l) => found.has(l.id)), been = r.id === 'county' || g.flag('region_' + r.id);
+      return h('article', { class: 'jq region' }, h('div', { class: 'row sp' }, h('h3', {}, r.name), h('b', {}, `${a.length + b.length} / ${ps.length + ls.length}`)), h('p', { class: 'dim' }, been ? r.desc : 'You have not been there yet.'),
+        h('ul', { class: 'obj' }, a.map((p) => h('li', { class: 'done' }, p.name)), b.map((l) => h('li', { class: 'done' }, l.name)), ps.length > a.length && h('li', {}, `${ps.length - a.length} more ${ps.length - a.length === 1 ? 'place' : 'places'} to visit`), ls.length > b.length && h('li', {}, `${ls.length - b.length} more ${ls.length - b.length === 1 ? 'curiosity' : 'curiosities'} to find`)));
+    })];
   }
 
   /* ── Karta ── */

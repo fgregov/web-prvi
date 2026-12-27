@@ -19,6 +19,7 @@ import { ActorSystem } from './ActorSystem';
 import { CombatSystem } from './CombatSystem';
 import { EconomySystem } from './EconomySystem';
 import { EncounterSystem } from './EncounterSystem';
+import { REGIONS, regionId } from '../world/outlands';
 import { LawSystem } from './LawSystem';
 import { CardTables } from './CardTables';
 import { LifeSystem } from './LifeSystem';
@@ -634,10 +635,11 @@ export class Sim {
     if (this.safeT > 0) return;
     this.safeT = 0.5;
     if (this.world.walkable(p.position.x, p.position.z, 0.4) && !this.inWater) Object.assign(p.lastSafePosition, p.position);
-    for (const q of POIS) if (dist2(p.position.x, p.position.z, q.x, q.z) < q.r * 0.95 || (q.kind === 'farm' && dist2(p.position.x, p.position.z, q.safe[0], q.safe[1]) < 12)) {
+    for (const q of POIS) if (dist2(p.position.x, p.position.z, q.x, q.z) < q.r * 0.95 || (q.kind !== 'town' && dist2(p.position.x, p.position.z, q.safe[0], q.safe[1]) < 12)) {
       if (!p.discoveredPoIs.includes(q.id)) { p.discoveredPoIs.push(q.id); this.toast('Discovered: ' + q.name, 'quest'); this.moneyOnce('poi:' + q.id, 100, 'Exploration'); this.requestCheckpoint('poi:' + q.id); }
       this.emit('loc:' + q.id);
     }
+    const land = regionId(p.position.x, p.position.z); if (land && !this.flag('region_' + land)) { const r = REGIONS.find((q) => q.id === land)!; this.setFlag('region_' + land); this.toast('New country: ' + r.name, 'quest'); this.moneyOnce('region:' + land, 300, 'Exploration'); }
     const w = this.s.waypoint;
     if (w && dist2(w.x, w.z, p.position.x, p.position.z) < 10) { this.s.waypoint = null; this.toast('You have arrived.', 'info'); }
   }

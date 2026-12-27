@@ -4,6 +4,7 @@ import { L } from '../world/layout';
 import { LANDMARKS } from '../world/landmarks';
 import { NEW_OBJECTS } from './frontierKit';
 import './frontierSide';
+import { OUT_POIS, SITES, isLodge } from '../world/outlands';
 import { INNS } from './inns';
 import { STAGE_STOPS } from './travel';
 import { NPC } from './npcs';
@@ -46,6 +47,8 @@ export const OBJECTS: ObjDef[] = [
   { id: 'board', name: 'Notice Board', prompt: 'Read', x: -46.4, z: 33.6, y: 1.4, model: 'none', use: read('board') },
   { id: 'board2', name: 'Notice Board', prompt: 'Read', x: 383, z: -362, y: 1.4, model: 'none', use: read('board') },
   ...([['f_pg', 74, -650], ['f_wf', -166, 616], ['f_ms', -442, 380]] as [string, number, number][]).map(([id, x, z]): ObjDef => ({ id, name: 'Campfire', prompt: 'Rest', x, z, model: 'none', use: read('rest_camp') })),
+  // Every camp of the open country has a fire to rest at
+  ...OUT_POIS.filter((p) => !isLodge(p.id)).flatMap((p): ObjDef[] => { const c = SITES[p.id]?.p.find((q) => q[0] === 'campfire'); return c ? [{ id: 'f_' + p.id, name: 'Campfire', prompt: 'Rest', x: p.x + c[1], z: p.z + c[2], model: 'none', use: read('rest_camp') }] : []; }),
   ...Object.values(STAGE_STOPS).map((t): ObjDef => ({ id: 'stage_' + t.poi, name: t.name, prompt: 'Read the timetable', x: t.x, z: t.z, y: 1.4, model: 'none', use: read('stage:' + t.poi) })),
   { id: 'cash', name: 'Store Cashbox (theft)', prompt: 'Steal', ...at('store', 2.2, -1.6), y: 1.15, model: 'cash', if: (g) => g.cooldownReady('cash'), use: (g) => g.steal('cash', 600) },
   { id: 'cash2', name: 'Company Strongbox (theft)', prompt: 'Steal', ...at('cb_office', 3.9, -3), y: 1.2, model: 'cash', if: (g) => g.cooldownReady('cash2'), use: (g) => g.steal('cash2', 900) },

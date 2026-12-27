@@ -151,4 +151,5 @@ export function regionMix(x: number, z: number): Mix {
   return out;
 }
 const NAMES = Object.fromEntries(REGIONS.map((r) => [r.id, r.name])) as Record<Region, string>;
-export function regionName(x: number, z: number): string | undefined { const m = regionMix(x, z); let best: Region | undefined, v = 0.45; for (const k of Object.keys(ZERO) as Region[]) if (m[k] > v) { v = m[k]; best = k; } return best && NAMES[best]; }
+export function regionId(x: number, z: number): Region | undefined { const m = regionMix(x, z); let best: Region | undefined, v = 0.45; for (const k of Object.keys(ZERO) as Region[]) if (m[k] > v) { v = m[k]; best = k; } return best; }
+export function regionName(x: number, z: number): string | undefined { const r = regionId(x, z); return r && NAMES[r]; }

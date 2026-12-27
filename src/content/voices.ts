@@ -32,6 +32,7 @@ const CASTING: Record<string, VoiceId> = {
   wade: 'm3', greta: 'w3', ines: 'w2', isaac: 'm4', june: 'w1', ezra: 'm4', abel: 'm3', harriet: 'w4', gideon: 'm1', calloway: 'w2', josiah: 'm1', hannah: 'w2', daniel: 'm5', pearl: 'w1',
   shaw: 'w4', mercer: 'm1', rowan: 'm5', price: 'w2', fgrant: 'm2', locke: 'w2', epike: 'm3', award: 'w4', cfinch: 'm2', hale: 'm1', whitfield: 'w3', grove: 'm4', avery: 'w4', dbrooks: 'm1', ecole: 'w2', hart: 'w3', bvale: 'm5', monroe: 'w1', spike: 'm2', awren: 'w4', fox: 'm3', north: 'w3', ash: 'm2',
   cbennett: 'w2', lross: 'w1', pward: 'm5', hartley: 'm5', tate: 'w2', lunt: 'm4', doyle: 'w3', blake: 'm1', crewe: 'w4', arnaud: 'm5', vega: 'm1', thorne: 'm3', linden: 'w4', yee: 'w1', rward: 'w2', sato: 'm5', delaney: 'm3',
+  aasen: 'm4', kowal: 'w4', pratt: 'm1', osei: 'm3', quarles: 'w2', cordero: 'm1', signe: 'w1', farkas: 'm3', keel: 'm3', blythe: 'm4', jcarrow: 'w3', whitlow: 'm5', lfinch: 'm5', stokes: 'm4',
 };
 const MEN: VoiceId[] = ['m1', 'm2', 'm3', 'm4', 'm5'], WOMEN: VoiceId[] = ['w1', 'w2', 'w3', 'w4'];
 /** People without a definition: passers-by in trouble, and the men of the road. */
