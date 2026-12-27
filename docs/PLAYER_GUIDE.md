@@ -12,6 +12,10 @@
 
 **Trouble with the law.** Crimes count once a witness reports them. Leave the area, pay the bounty at the sheriff's office, or press G to surrender when it is offered.
 
+**Voices.** People speak, and Elias says the answer you pick. Press E to skip a line; your choice counts at once either way. Settings has separate volumes for voices, remarks in passing and music, the size and background of subtitles, speaker names and automatic advance. A line without a recording is always shown as text.
+
+**In the saloon.** The piano plays when somebody sits at it, mostly from the afternoon into the night. Order at the bar, sit down with E and watch the card tables. People come and go with the hours; the evening is the busiest time.
+
 **Work.** Follow the gold diamond for the main story and blue ones for side jobs. Every town has a notice board; the one in Last Ember has bounties and the mail route. You can put a side job down in the journal and take it again later. Farms have crates to haul to Miller's store.
 
 **Talking.** Anyone can tell you about the town, give directions (which can be marked on the map), pass on news or point you to work. If your reputation has suffered, ask to make amends.
@@ -20,4 +24,8 @@
 
 **Getting around.** The stagecoach stops in every town: read the timetable, pay, and you arrive with your horse. It does not leave while you are in danger or wanted. Signposts on the road can be read for distances.
 
-**Small things.** Knock on doors, sit down on benches and chairs with E, and stand up with E or by walking. Fifteen landmarks are not on the map until you find them.
+**Small things.** Knock on doors, sit down on benches and chairs with E, and stand up with E or by walking. Forty-three landmarks are not on the map until you find them.
+
+**The new country.** The county now runs three kilometres beyond the old towns in every direction: timberland and High Hollow in the north, grass and river country, the plains and the red escarpment. The Exploration page in the journal lists the regions and what you have found in them. Lodges and camps on the way have beds or a fire. It is a long ride, so carry food.
+
+**On Windows.** Installing, full screen, where saves are kept and how to bring a browser save over: [WINDOWS.md](WINDOWS.md).

@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.3.0: The Immersive Frontier
+
+An upgrade in place. Existing IDs, coordinates, controls and saves are kept; the county grew around the old map again.
+
+### Added
+- Recorded English speech for every fixed line in the game: 3,763 clips, 247 minutes, 19 voice profiles. Elias says the answer you pick. Subtitles, speaker names, separate volume, skip and automatic advance are in Settings.
+- Closed interiors: every building you can enter has a ceiling with beams, inner walls, lamps and its own daylight.
+- Living saloons: a pianist who plays six original pieces, card tables where residents play whole rounds of a small trick game without stakes, a barkeeper who serves, guests who sit, eat, talk and leave. You can sit down, order, listen and watch.
+- The county is 6400 × 6400 m instead of 3200 × 3200 m: six regions, 37 places, 28 landmarks and 23 roads more.
+- 613 named people instead of 266. By day, 53 to 64 of them are outdoors in each of the five larger towns.
+- 9 more quests, camps where you can rest, and an exploration journal.
+- A Windows version with setup and portable folder. See [docs/WINDOWS.md](docs/WINDOWS.md).
+
+### Changed
+- People, horses and cattle are rebuilt as 3D models from the reference sheets supplied for this version. Surfaces use the supplied timber, leather, earth, sandstone and iron.
+- Walking has weight: people speed up, slow down, turn with their body, place their feet and adapt to slopes and stairs. Mounting, sitting and using things have their own movements.
+- Trees, grass, rocks and the river are redrawn. Quality levels now change model detail, textures, lights, relief, view distance, grass and resolution.
+- Save schema 4. Saves from 1.0, 1.1 and 1.2 are converted, and the original is kept.
+- The game needs 50 MB instead of 1.3 MB, nearly all of it speech.
+
+### Fixed
+- The sky was visible from inside buildings, because roofs were hidden and most rooms had no ceiling.
+- Card players used to get up in the middle of a round.
+
 ## 1.2.0: The Frontier Expansion
 
 An upgrade in place. Every existing ID, coordinate, control and storage key is unchanged; the county grew around the old map.

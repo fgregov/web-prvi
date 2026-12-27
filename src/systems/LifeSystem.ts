@@ -8,7 +8,7 @@ import type { Sim } from './Sim';
 import type { Actor } from './types';
 
 export type Density = 'low' | 'medium' | 'high';
-const SHARE: Record<Density, number> = { low: 0.78, medium: 1, high: 1 };
+const SHARE: Record<Density, number> = { low: 0.88, medium: 1, high: 1 };
 const NEAR = 215, FAR = 250;
 interface Reservation { by: string; until: number }
 

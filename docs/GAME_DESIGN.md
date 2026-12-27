@@ -41,7 +41,7 @@ A witness who wants to stay unnamed stays unnamed; no chapter requires otherwise
 
 ## World
 
-The county is 3200 × 3200 m. Coordinates of all older places are unchanged.
+The county is 6400 × 6400 m. Coordinates of all older places are unchanged; the ground of 1.2 is the middle quarter.
 
 | Settlement | Character | Buildings (open) | Residents |
 |---|---|---|---|
@@ -53,13 +53,32 @@ The county is 3200 × 3200 m. Coordinates of all older places are unchanged.
 | Juniper Reach | highland timber town | 29 (8) | 26 |
 | Slatewater Junction | railway and freight town | 36 (10) | 31 |
 
-Rural places: Halfway Inn, Bellweather Farm, Sweetwater Orchard, Tanner Ranch, Redfern Ranch, Dry Creek Homestead, Ambrose Farm, Larkspur Farm, Ellery Farm, Cutbank Ranch, Calder Homestead, Highmeadow Ranch, Three Pines. Wild places: Ashfall Canyon, Pineglass Ridge, Gray Lantern Yards, Widow's Ford, Crow's Rest. Every town has at least two ways in, and one road graph (785 nodes) connects them all. One real second is one minute in the game, so a day lasts 24 minutes.
+Rural places: Halfway Inn, Bellweather Farm, Sweetwater Orchard, Tanner Ranch, Redfern Ranch, Dry Creek Homestead, Ambrose Farm, Larkspur Farm, Ellery Farm, Cutbank Ranch, Calder Homestead, Highmeadow Ranch, Three Pines. Wild places: Ashfall Canyon, Pineglass Ridge, Gray Lantern Yards, Widow's Ford, Crow's Rest. Every town has at least two ways in, and one road graph (2364 nodes) connects them all. One real second is one minute in the game, so a day lasts 24 minutes.
+
+Version 1.3 added six regions around this ground:
+
+| Region | Character |
+|---|---|
+| North Timberlands | fir forest, logging camps, Northgate Trading Post |
+| High Hollow | bare ridges, frost and snow |
+| Longgrass Basin | open grass, cattle country |
+| Ravenwash Riverlands | the lower river, marsh, a ferry |
+| Slatewater Plains | wheat and rails |
+| Redstone Escarpment | red walls, a natural arch, old mines |
+
+They hold 37 places, 23 roads and 28 landmarks. Homesteads and lodges are inhabited; camps have a fire to rest at. The table above shows version 1.2; crowds and buildings have grown since (323 buildings, 136 open).
 
 ## People
 
-82 named characters and 184 residents. A resident has a home and a role, and picks a spot that fits the hour: field, barn, counter, bench, bar, well. A spot holds one person at a time. Shots scatter people; they drop their work and return later. Residents exist only near the player and are recreated from the clock, so distance costs nothing. At midday the whole population of a town is in its streets and buildings. Thomas Grove drives to the market in Last Ember every third day and is then not in Willow Crossing. There are no children in the world; this is a choice, because a pursuit can happen in any street. Story characters are never removed by the density setting.
+96 named characters and 517 residents. A resident has a home and a role, and picks a spot that fits the hour: field, barn, counter, bench, bar, well. A spot holds one person at a time. Shots scatter people; they drop their work and return later. Residents exist only near the player and are recreated from the clock, so distance costs nothing. At midday the whole population of a town is in its streets and buildings. Thomas Grove drives to the market in Last Ember every third day and is then not in Willow Crossing. There are no children in the world; this is a choice, because a pursuit can happen in any street. Story characters are never removed by the density setting.
 
 Conversation begins with story topics, then everyday ones. Recently heard lines are kept back so neighbors do not repeat each other. Helping someone, a kind word or a shared ration raises community reputation by 1 or 2, at most twice a day; amends work only below zero, once every three days per town.
+
+By day 53 to 64 people are outdoors in each of the five larger towns, 40 in Juniper Reach and 29 at Mercy Station. The Low setting leaves out about one resident in eight. In a saloon, stations are reserved: one person per stool, chair, card seat and piano. Card tables play real rounds of a small trick game among residents, without stakes.
+
+## Voices
+
+A line of dialogue has a key made from the voice and the text. The key finds its clip in a pack; a missing clip leaves the subtitle. Choosing an answer applies its effects at once and exactly once, then Elias speaks, then the other person. Skipping, pausing, fighting, saving, loading and leaving stop the sound and change nothing else.
 
 ## Food, rest and rooms
 
@@ -98,4 +117,4 @@ An offense becomes a pursuit once a witness reports it (2.5 s). Levels 1 to 3 br
 
 ## Architecture
 
-`src/systems` and `src/world` do not depend on a browser and can be played in a test. `src/render` only reads state. `src/ui` calls domain actions. The simulation runs at a fixed 1/60 s, with at most seven catch-up steps per frame, and drawing interpolates. `src/world/places.ts` derives every map marker from the same buildings, shops and inns the world is made of. `src/app/Audio.ts` holds the sound registry; footstep and hoof sounds are triggered by the animation phase that places the foot.
+`src/systems` and `src/world` do not depend on a browser and can be played in a test. `src/render` only reads state. `src/ui` calls domain actions. The simulation runs at a fixed 1/60 s, with at most seven catch-up steps per frame, and drawing interpolates. `src/world/places.ts` derives every map marker from the same buildings, shops and inns the world is made of. `src/app/Speech.ts` plays voices, `src/app/Music.ts` the piano, `desktop/` holds the Windows shell. `src/app/Audio.ts` holds the sound registry; footstep and hoof sounds are triggered by the animation phase that places the foot.

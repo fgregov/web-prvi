@@ -127,7 +127,7 @@ The larger towns cost about the same because blocks of buildings are built near 
 | F59 | Pass | Test: every reference, marker, shop, room and stop resolves |
 | F60 | Pass | Browser: 16 minutes of automatic walking, riding, key presses and opening screens through Last Ember, Copper Bend, the northern woods and the Juniper highlands; 0 errors, 54 MB throughout. Random input, not a person playing, and no mission was completed in it |
 | F61 | Pass | Tests on finished campaigns; browser on a finished 1.1 save |
-| F62 | Pass | See ASSETS.md |
+| F62 | Pass | See ASSET_MANIFEST.md |
 
 ## Not run
 

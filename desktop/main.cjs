@@ -42,6 +42,13 @@ function failure(title, text) {
   if (k === 1) shell.showItemInFolder(LOG); if (k === 0 && win && !win.isDestroyed()) { void win.loadURL(HOME); return; } closing = true; app.quit();
 }
 
+/** Settings live in the page's storage, which is written to disk with a delay: ask for it now and give it a moment. */
+let left = false;
+function leave() {
+  if (left || !win || win.isDestroyed()) return; left = true;
+  win.hide(); win.webContents.session.flushStorageData(); setTimeout(() => { if (win && !win.isDestroyed()) win.destroy(); }, 250);
+}
+
 function open() {
   const s = readState();
   win = new BrowserWindow({
@@ -64,7 +71,7 @@ function open() {
   for (const e of ['enter-full-screen', 'leave-full-screen']) win.on(e, () => { c.send('window:changed', win.isFullScreen()); keepState(); });
   for (const e of ['resized', 'moved', 'maximize', 'unmaximize']) win.on(e, keepState);
   // The game gets a moment to finish its autosave before the window goes away
-  win.on('close', (ev) => { keepState(); if (closing) return; ev.preventDefault(); closing = true; c.send('app:closing'); setTimeout(() => { if (win && !win.isDestroyed()) win.destroy(); }, 4000).unref(); });
+  win.on('close', (ev) => { keepState(); if (closing) return; ev.preventDefault(); closing = true; c.send('app:closing'); setTimeout(leave, 4000).unref(); });
   win.on('closed', () => { win = null; });
   void win.loadURL(HOME);
 }
@@ -78,7 +85,7 @@ handle('save:del', (k) => files.deleteSave(SAVES, k));
 handle('window:fullscreen', (on) => { if (typeof on === 'boolean') win.setFullScreen(on); return win.isFullScreen(); });
 handle('app:folder', () => { fs.mkdirSync(SAVES, { recursive: true }); void shell.openPath(SAVES); });
 handle('app:quit', () => { win.close(); });
-handle('app:closed', () => { closing = true; win.destroy(); });
+handle('app:closed', () => { closing = true; leave(); });
 handle('log:write', (t) => { if (typeof t === 'string') log('game', t.slice(0, 2000)); });
 
 process.on('uncaughtException', (e) => { log('main', e.stack || String(e)); if (app.isReady()) failure('The game could not continue', e.message); else app.exit(1); });

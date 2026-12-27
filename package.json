@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "node e2e/smoke.mjs",
+    "e2e:immersive": "node e2e/immersive.mjs",
     "desktop:dev": "npm run build && node scripts/desktop.mjs dev",
     "build:windows": "npm run build && node scripts/desktop.mjs all",
     "build:windows:installer": "npm run build && node scripts/desktop.mjs installer",

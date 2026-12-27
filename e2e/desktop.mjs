@@ -9,7 +9,7 @@ import path from 'node:path';
 const require = createRequire(import.meta.url), { _electron } = require('playwright'), root = path.resolve(import.meta.dirname, '..');
 const app = path.resolve(process.argv[2] ?? path.join(root, 'dist-desktop/app')), data = fs.mkdtempSync(path.join(os.tmpdir(), 'dust žćš ')), exe = require('electron'), out = path.join(root, 'e2e/out'); fs.mkdirSync(out, { recursive: true });
 let bad = 0; const ok = (n, v, x = '') => { console.log(`${v ? 'ok  ' : 'FAIL'} ${n}${v ? '' : ' ' + JSON.stringify(x)}`); if (!v) bad++; };
-const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/proxy/i.test(k)));
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/proxy/i.test(k))); env.LC_ALL = 'C.UTF-8'; // without it Chromium on Linux cannot open its storage in a folder with letters such as ž
 const start = () => _electron.launch({ executablePath: exe, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--user-data-dir=${data}`, app], env, timeout: 60000 });
 const ready = async (p) => { await p.waitForSelector('.menu button', { timeout: 100000 }); };
 
@@ -38,7 +38,7 @@ e = await start(); p = await e.firstWindow(); p.on('pageerror', (x) => errors.pu
 ok('settings storage is kept', await p.evaluate(() => localStorage.getItem('desktop-check')) === 'kept');
 await p.getByRole('button', { name: 'Load Game' }).click(); await p.getByRole('button', { name: 'Import Save' }).click(); await p.locator('textarea').fill(JSON.stringify(old)); await p.getByRole('button', { name: 'Check and Import' }).click(); await p.waitForTimeout(1200);
 const slot = path.join(data, 'saves', 'slot1.json'), got = fs.existsSync(slot) ? JSON.parse(fs.readFileSync(slot, 'utf8')) : undefined; ok('a browser save can be imported', got?.schemaVersion === 4 && got.player.moneyCents === old.player.moneyCents && got.campaign.endingId === old.campaign.endingId && got.quests.m09?.status === old.quests.m09?.status, got?.player);
-for (let i = 0; i < 4 && !(await p.getByRole('button', { name: 'Continue' }).isVisible()); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
+for (let i = 0; i < 6 && await p.locator('.veil').count(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(400); }
 await p.getByRole('button', { name: 'Continue' }).click(); await p.waitForTimeout(5000); ok('the game continues', await p.locator('.menu').count() === 0);
 // Last, because Playwright keeps waiting for the page that never comes
 await p.evaluate(() => { location.href = 'https://example.com/'; }); await new Promise((r) => setTimeout(r, 700)); const at = await e.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getURL()); ok('navigation is refused', at === 'dustoath://game/index.html', at);

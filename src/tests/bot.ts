@@ -125,7 +125,7 @@ export class Bot {
     for (let i = 0; i < 5; i++) if (g.s.player.reserveAmmo < 60) g.eco.buy('miller', 'ammo');
     for (let i = 0; i < 3; i++) if (g.count('bandage') < 4) g.eco.buy('miller', 'bandage');
   }
-  use2(id: string, picks: string[]) { const o = OBJECTS.find((x) => x.id === id)!; this.settle(); this.walk(o.x, o.z + 1.4, 0.5); for (let i = 0; i < 60 && this.dist(o.x, o.z) > 0.9; i++) this.tick(0, -0.5); for (let i = 0; i < 600; i++) { const q = this.g.target(); if (q?.kind === 'obj' && q.obj.id === id) break; this.tick(); } if (!this.g.interact()) throw new Error('Objekt ' + id); for (const k of picks) this.pick(k); this.g.closeDialogue(); }
+  use2(id: string, picks: string[]) { const o = OBJECTS.find((x) => x.id === id)!; this.settle(); this.walk(o.x, o.z + 1.4, 0.5); const at = () => { const q = this.g.target(); return q?.kind === 'obj' && q.obj.id === id; }; for (let i = 0; i < 60 && this.dist(o.x, o.z) > 0.9 && !at(); i++) this.tick(0, -0.5); for (let i = 0; i < 600; i++) { const q = this.g.target(); if (q?.kind === 'obj' && q.obj.id === id) break; this.tick(); } if (!this.g.interact()) throw new Error('Objekt ' + id); for (const k of picks) this.pick(k); this.g.closeDialogue(); }
   use(id: string) {
     const o = OBJECTS.find((x) => x.id === id)!;
     this.settle();
