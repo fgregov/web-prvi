@@ -32,7 +32,7 @@ export const OBJECTS: ObjDef[] = [
   // Sporedne
   quest('sad1', 's1', 's1', 'Wagon Track', -430, -340, 'track'), quest('sad2', 's1', 's1', 'Torn Strap', -482, -308, 'track'), quest('sad3', 's1', 's1', 'Old Saddle', -446, -292, 'saddle', 'Take'),
   quest('riv1', 's3', 's1', 'Overturned Boat', -130, 588, 'track'), quest('riv2', 's3', 's1', 'Cold Campfire', -174, 634, 'track'),
-  quest('grave1', 's6', 's1', 'Cleaned Stone', -594, 61.2, 'spark', 'Read'), quest('grave2', 's6', 's1', 'Second Inscription', -586, 73.2, 'spark', 'Read'),
+  quest('grave1', 's6', 's1', 'Cleaned Stone', -598, 61.2, 'spark', 'Read'), quest('grave2', 's6', 's1', 'Second Inscription', -592, 73.2, 'spark', 'Read'),
   { id: 'traveler', name: 'Traveler by the Wagon', prompt: 'Help', x: 256, z: -128, model: 'crate', if: (g) => g.active('s5') && !g.flag('s5_help'), use: read('o_traveler') },
   // Usluge svijeta
   { id: 'room', name: 'Saloon Room', prompt: 'Rent a Room', ...at('saloon', 7.6, -5.2), y: 0.6, model: 'none', use: (g) => g.ui('lodging', 'saloon') },

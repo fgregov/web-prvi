@@ -1,3 +1,4 @@
+import { OUT_ROADS } from './outlands';
 import type { Poly } from './worldDefinition';
 
 /** Named streets of the seven towns. The same lines carve the terrain, carry riders and residents, and appear on the map. */
@@ -82,9 +83,10 @@ export const COUNTY_ROADS: { name: string; pts: Poly }[] = [
   { name: 'Pineglass Pass', pts: [[80, -640], [118, -760], [86, -900], [58, -990], [55, -1066]] },
   { name: 'High Timber Road', pts: [[110, -1066], [230, -1060], [380, -990], [500, -840], [520, -660], [470, -540], [450, -470]] },
   { name: 'Northwest Trail', pts: [[-540, -385], [-590, -520], [-600, -700], [-550, -860], [-486, -940], [-422, -940], [-300, -980], [-170, -1080], [-46, -1120]] },
+  ...OUT_ROADS,
 ];
 /** Decorative railway through Slatewater Junction; the bed is kept level like a road. */
-export const RAIL: Poly = [[806, 816], [1010, 816], [1180, 790], [1380, 800], [1590, 780]];
+export const RAIL: Poly = [[806, 816], [1010, 816], [1180, 790], [1380, 800], [1590, 780], [1900, 800], [2300, 804], [2700, 804], [3260, 830]];
 
 export const streetById = (id: string) => STREETS.find((s) => s.id === id);
 /** Points where two streets of one town meet: signs stand here and residents turn. */

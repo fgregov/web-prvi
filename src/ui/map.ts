@@ -2,8 +2,9 @@ import { QUESTS } from '../content/quests';
 import type { Sim } from '../systems/Sim';
 import { CATS, PLACES, type Place, type PlaceCat } from '../world/places';
 import { LANDMARKS } from '../world/landmarks';
-import { STREETS } from '../world/streets';
-import { POIS, WORLD } from '../world/worldDefinition';
+import { COUNTY_ROADS, STREETS } from '../world/streets';
+import { REGIONS } from '../world/outlands';
+import { POIS, ROADS, WORLD } from '../world/worldDefinition';
 import { PLACE_ICON, iconPath } from './dom';
 
 /** Base map image: 2 m per pixel. */
@@ -18,6 +19,11 @@ const paths = new Map<string, Path2D>();
 const glyphPath = (id: string) => { let p = paths.get(id); if (!p) paths.set(id, (p = new Path2D(iconPath(id)))); return p; };
 /** What stays visible while zoomed out: ranches everywhere, then lodging, medicine, weapons, stables and coaches. */
 const WIDE = new Set<PlaceCat>(['farm', 'ranch']), KEY = new Set<PlaceCat>(['hotel', 'inn', 'gunsmith', 'doctor', 'stable', 'sheriff', 'transport', 'store']);
+/** Region names, written large across the land when zoomed out; settlements claim their spots in order of size. */
+const LAND_AT: Record<string, [number, number]> = { north: [560, -2130], hollow: [-2420, -1900], longgrass: [-2260, 60], riverlands: [420, 2250], plains: [2500, 1080], redstone: [2360, -640] };
+const LANDS: [string, number, number][] = [...REGIONS.map((r): [string, number, number] => [r.name, ...LAND_AT[r.id]!]), ['Ravenwash County', 60, 330]];
+const RANK = { town: 0, inn: 1, farm: 2, wild: 3 } as Record<string, number>, BY_SIZE = [...POIS].sort((a, b) => (RANK[a.kind] ?? 2) - (RANK[b.kind] ?? 2));
+const ROAD_LINES = [...ROADS.slice(0, 12), ...COUNTY_ROADS.map((r) => r.pts)];
 const INK = '#2a1d13', PAPER = '#f4e8c9';
 
 export function drawMarkers(c: CanvasRenderingContext2D, g: Sim, o: MapOpts): Hit[] {
@@ -37,6 +43,8 @@ export function drawMarkers(c: CanvasRenderingContext2D, g: Sim, o: MapOpts): Hi
     if (taken.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) return;
     taken.push(b); c.lineWidth = serif ? 5 : 4; c.strokeStyle = 'rgba(244,232,201,.9)'; c.strokeText(t, X, Y); c.fillStyle = dim ? '#5d4a35' : INK; c.fillText(t, X, Y);
   };
+  // Zoomed out, the roads would vanish into the picture: they are drawn again at a readable width
+  if (!mini && o.ppm < 0.75) for (const [w, st] of [[3.6, 'rgba(107,74,48,.9)'], [1.8, '#f6ead0']] as const) { c.lineWidth = w; c.strokeStyle = st; for (const r of ROAD_LINES) { c.beginPath(); r.forEach(([x, z], i) => { const [X, Y] = at(x, z); if (i) c.lineTo(X, Y); else c.moveTo(X, Y); }); c.stroke(); } }
   if (o.route && o.route.path.length > 1) {
     c.save(); c.beginPath(); o.route.path.forEach(([x, z], i) => { const X = o.S / 2 + (x - o.cx) * o.ppm, Y = o.H / 2 + (z - o.cz) * o.ppm; if (i) c.lineTo(X, Y); else c.moveTo(X, Y); });
     c.lineWidth = 6; c.strokeStyle = 'rgba(244,232,201,.85)'; c.stroke(); c.setLineDash(o.route.road ? [10, 7] : [2, 9]); c.lineWidth = 3.4; c.strokeStyle = '#1f6f78'; c.stroke(); c.restore();
@@ -54,7 +62,8 @@ export function drawMarkers(c: CanvasRenderingContext2D, g: Sim, o: MapOpts): Hi
     }
   }
   // Settlements first, so that their names win over shop names
-  if (!mini && o.filters.names) for (const p of POIS) {
+  if (!mini && o.filters.names && o.ppm < 0.24) for (const [t, x, z] of LANDS) { const [X, Y] = at(x, z); if (off(X, Y)) continue; c.save(); c.font = `600 ${o.ppm < 0.13 ? 13 : 21}px "Zilla Slab", serif`; c.fillStyle = 'rgba(74,50,32,.5)'; if ('letterSpacing' in c) c.letterSpacing = o.ppm < 0.13 ? '2px' : '4px'; c.fillText(t.toUpperCase(), X, Y); c.restore(); }
+  if (!mini && o.filters.names) for (const p of BY_SIZE) {
     const [X, Y] = at(p.x, p.z); if (off(X, Y)) continue; const known = g.s.player.discoveredPoIs.includes(p.id), wild = p.kind === 'wild';
     if (wild) { c.save(); c.translate(X, Y); c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.moveTo(-8, 6); c.lineTo(-2, -5); c.lineTo(2, 1); c.lineTo(5, -3); c.lineTo(10, 6); c.stroke(); c.restore(); hits.push({ id: 'poi_' + p.id, x: p.safe[0], z: p.safe[1], X, Y, r: 14, kind: 'poi', label: p.name }); }
     label(p.name, X, wild ? Y - 17 : Y - Math.max(24, p.r * o.ppm * 0.72), p.kind === 'town' ? 19 : 15, true, !known);

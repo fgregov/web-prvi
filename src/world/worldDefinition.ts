@@ -1,7 +1,8 @@
 /** Izvor istine za svijet: X istok, Z jug, Y visina. 1 jedinica = 1 m. */
+import { CREEKS, OUT_BRIDGES, OUT_POIS, RIVER_NORTH, RIVER_SOUTH } from './outlands';
 import { COUNTY_ROADS, RAIL, STREETS } from './streets';
 
-export const WORLD = { half: 1600, playable: 1562, seed: 1871, waterY: -1.1 };
+export const WORLD = { half: 3200, playable: 3140, seed: 1871, waterY: -1.1 };
 
 export type Dir = 'n' | 's' | 'e' | 'w';
 export interface Poi {
@@ -43,6 +44,8 @@ export const POIS: Poi[] = [
   { id: 'calder', kind: 'farm', name: 'Calder Homestead', x: -644, z: -640, r: 40, town: true, hitch: [-604, -640], safe: [-598, -632], desc: 'The last smoke before the high country on the Northwest Trail.' },
   { id: 'highmeadow', kind: 'farm', name: 'Highmeadow Ranch', x: -262, z: -940, r: 40, town: true, hitch: [-268, -984], safe: [-262, -990], desc: 'Sheep country above the river, a day from anywhere.' },
   { id: 'threepines', kind: 'farm', name: 'Three Pines Camp', x: 360, z: -1046, r: 40, town: true, hitch: [336, -1012], safe: [330, -1008], desc: 'A loggers\' camp on the High Timber Road: tents, saws and strong coffee.' },
+  // Added in 1.3: the country around the old county
+  ...OUT_POIS,
 ];
 export const poiById = (id: string): Poi => {
   const p = POIS.find((q) => q.id === id);
@@ -68,8 +71,11 @@ export const ROADS: Poly[] = [
 ];
 export { RAIL };
 export const RIVER: Poly = [
+  ...RIVER_NORTH,
   [-470, -1640], [-420, -1420], [-452, -1200], [-462, -1000], [-440, -830], [-400, -560], [-400, -330], [-360, -150], [-290, 20], [-250, 160], [-243, 240], [-200, 420], [-110, 560], [-85, 680], [-60, 830], [-120, 950], [-208, 1050], [-228, 1150], [-222, 1240], [-184, 1340], [-150, 1470], [-172, 1640],
+  ...RIVER_SOUTH,
 ];
+export { CREEKS };
 /** Raised decks over the river. A dock has no railings and stops over the water. */
 export const BRIDGES: { x0: number; z0: number; x1: number; z1: number; y: number; dock?: boolean }[] = [
   { x0: -419, x1: -381, z0: -333, z1: -327, y: 0.35 },
@@ -79,5 +85,6 @@ export const BRIDGES: { x0: number; z0: number; x1: number; z1: number; y: numbe
   { x0: -221, x1: -203, z0: 1112, z1: 1120, y: 0.35, dock: true },
   { x0: -223, x1: -203, z0: 1146, z1: 1154, y: 0.35, dock: true },
   { x0: -223, x1: -203, z0: 1180, z1: 1188, y: 0.35, dock: true },
+  ...OUT_BRIDGES,
 ];
 export const FORD = { x: -97, z: 612, r: 22 };

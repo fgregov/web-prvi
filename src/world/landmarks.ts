@@ -1,7 +1,8 @@
 import type { PropKind } from './layout';
+import { OUT_LANDMARKS } from './outmarks';
 import { COUNTY_ROADS } from './streets';
 
-export interface Landmark { id: string; name: string; x: number; z: number; k: PropKind; text: string; more?: [PropKind, number, number, number?][] }
+export interface Landmark { id: string; name: string; x: number; z: number; k: PropKind; text: string; more?: [PropKind, number, number, number?][]; /** The thing is already part of the place. */ bare?: true }
 /** Places without a service or a story marker, found by riding past them. (x, z) is the thing itself. */
 export const LANDMARKS: Landmark[] = [
   { id: 'lm_sisters', name: 'The Five Sisters', x: 306, z: -490, k: 'stones', text: 'Five standing stones, older than any deed in the county. A miner has written on the smallest one: "Do not lean. She does not like it."' },
@@ -19,8 +20,9 @@ export const LANDMARKS: Landmark[] = [
   { id: 'lm_car', name: 'The Lost Car', x: 1064, z: 796, k: 'railcar', text: 'Freight car 88. According to the depot it arrived. According to the depot it also left. It has been here for six years.' },
   { id: 'lm_boat', name: 'The Dry Boat', x: -346, z: 1172, k: 'boat', text: 'A river boat, eighty yards from the river. "She will be ready when the water is," says a board. The paint is new.' },
   { id: 'lm_third', name: 'The Third Lantern', x: 100, z: -1214, k: 'lamp', text: 'It burns with a small, steady flame. Two names are carved into the bench below it. One of them is Wren.', more: [['bench', 97.6, -1214, 0]] },
+  ...OUT_LANDMARKS,
 ];
-export const LANDMARK_PROPS: [PropKind, number, number, number?][] = LANDMARKS.flatMap((l): [PropKind, number, number, number?][] => [...(l.id === 'lm_sisters' || l.id === 'lm_cairn' ? [] : [[l.k, l.x, l.z] as [PropKind, number, number]]), ...(l.more ?? [])]);
+export const LANDMARK_PROPS: [PropKind, number, number, number?][] = LANDMARKS.flatMap((l): [PropKind, number, number, number?][] => [...(l.bare || l.id === 'lm_sisters' || l.id === 'lm_cairn' ? [] : [[l.k, l.x, l.z] as [PropKind, number, number]]), ...(l.more ?? [])]);
 /** A lettered signpost near both ends of every county road, on the right-hand verge. */
 export const COUNTY_SIGNS: [PropKind, number, number][] = COUNTY_ROADS.flatMap(({ pts }) => [pts, [...pts].reverse()].map((l): [PropKind, number, number] => {
   let left = 46; for (let i = 0; i < l.length - 1; i++) { const [ax, az] = l[i]!, [bx, bz] = l[i + 1]!, d = Math.hypot(bx - ax, bz - az); if (left <= d) { const ux = (bx - ax) / d, uz = (bz - az) / d; return ['signpost', Math.round((ax + ux * left - uz * 6) * 10) / 10, Math.round((az + uz * left + ux * 6) * 10) / 10]; } left -= d; }

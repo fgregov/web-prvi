@@ -113,7 +113,7 @@ function validateCore(r: Rec): void {
   map(p['weaponStates'], 'weaponStates', 8, (x, k) => { if (!WEAPONS[k]) fail('Unknown weapon.'); num(rec(x, k), 'currentAmmo', 0, WEAPONS[k]!.cap, true); });
   for (const w of p['weapons'] as string[]) rec((p['weaponStates'] as Rec)[w], 'weaponStates');
   for (const x of arr(p['inventory'], 'inventory', SLOT_LIMIT)) { const i = rec(x, 'inventory'), d = ITEMS[String(i['itemId'])]; if (!d) fail('Unknown item in the inventory.'); num(i, 'quantity', 1, d!.stack, true); }
-  strs(p['discoveredPoIs'], 'discoveredPoIs', 60, POIS.map((q) => q.id));
+  strs(p['discoveredPoIs'], 'discoveredPoIs', 200, POIS.map((q) => q.id));
   const w = rec(r['world'], 'world');
   num(w, 'seed', 0, 2 ** 32, true); num(w, 'timeMinutes', 0, 1440); num(w, 'dayIndex', 0, 1e6, true); num(w, 'weatherLeft', -1e4, 1e4); num(w, 'rng', 0, 2 ** 32, true); num(w, 'playSeconds', 0, 1e9);
   one(w, 'weather', ['clear', 'dusty', 'overcast', 'rain']);
@@ -140,7 +140,7 @@ function validateCore(r: Rec): void {
   map(r['encounters'], 'encounters', 4000, (x, k) => { const e = rec(x, k); one(e, 'status', ['active', 'cleared']); strs(e['out'], 'out', 20); strs(e['looted'], 'looted', 4000); });
   map(r['shops'], 'shops', 40, (x, k) => { if (!SHOPS[k]) fail('Unknown shop.'); const o = rec(x, k); num(o, 'day', 0, 1e6, true); map(o['stock'], 'stock', 30, (n) => { if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 999) fail('Invalid stock.'); }); });
   if (r['mini'] !== null) { const m = rec(r['mini'], 'mini'); num(m, 'stakeCents', 0, 200, true); num(m, 'seed', 0, 2 ** 32, true); bool(m, 'swapped'); one(m, 'phase', ['choose', 'done']); one(m, 'result', ['', 'win', 'lose', 'draw']); for (const k of ['hand', 'foe']) { const a = arr(m[k], k, 3); if (a.length !== 3 || a.some((n) => typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 9)) fail('Invalid cards.'); } }
-  strs(r['completedRewardKeys'], 'completedRewardKeys', 5000); strs(r['discoveries'], 'discoveries', 100);
+  strs(r['completedRewardKeys'], 'completedRewardKeys', 5000); strs(r['discoveries'], 'discoveries', 300);
   for (const x of arr(r['decisions'], 'decisions', 500)) { const o = rec(x, 'decision'); str(o, 't', 40); str(o, 'text', 300); }
   map(r['escort'], 'escort', 20, (x) => { if (!['wait', 'follow', 'safe'].includes(x as string)) fail('Invalid escort.'); });
   if (r['waypoint'] !== null) { const o = rec(r['waypoint'], 'waypoint'); num(o, 'x', -WORLD.half, WORLD.half); num(o, 'z', -WORLD.half, WORLD.half); }

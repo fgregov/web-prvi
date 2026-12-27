@@ -3,7 +3,8 @@ import { hash2, noise2 } from '../core/rng';
 import { clamp, dist2, lerp, smooth } from '../core/math';
 import { BUILDINGS, FENCES, FIELDS, furnOf, L, buildingById, doorYaw, type Building, type Furn, type Prop } from '../world/layout';
 import type { PlantKind, World } from '../world/World';
-import { BRIDGES, POIS, RAIL, RIVER, ROADS, WORLD } from '../world/worldDefinition';
+import { regionMix } from '../world/outlands';
+import { BRIDGES, CREEKS, POIS, RAIL, RIVER, ROADS, WORLD } from '../world/worldDefinition';
 import { CHANGES, changeKey } from '../content/changes';
 import type { GameState } from '../state';
 import { COUNTY_ROADS, JUNCTIONS, STREETS, STREET_WIDTH } from '../world/streets';
@@ -26,7 +27,7 @@ const AGE = new THREE.Color(0x8b7f6f), TMP = new THREE.Color();
 const aged = (c: number, k = 0.34) => TMP.set(c).lerp(AGE, k).multiplyScalar(0.94).getHex();
 interface Cell { x: number; z: number; b: Building[]; p: Prop[]; f: (typeof FENCES)[number][]; bridges: (typeof BRIDGES)[number][]; level: 0 | 1 | 2; g?: THREE.Group; lamps: THREE.Vector3[]; fires: THREE.Vector3[]; chimneys: THREE.Vector3[]; vanes: THREE.Object3D[] }
 /** Props large enough to matter in the distance. */
-const BIG = new Set(['watertower', 'windmill', 'headframe', 'tower', 'tent', 'wagon', 'pole', 'appletree', 'tree', 'pinetree', 'stand', 'outhouse', 'scaffold', 'cratestack', 'logpile', 'railcar', 'engine', 'watertank', 'crane', 'stones', 'ruin', 'hay', 'lamp', 'campfire']);
+const BIG = new Set(['watertower', 'windmill', 'headframe', 'tower', 'tent', 'wagon', 'pole', 'appletree', 'tree', 'pinetree', 'stand', 'outhouse', 'scaffold', 'cratestack', 'logpile', 'railcar', 'engine', 'watertank', 'crane', 'stones', 'ruin', 'hay', 'lamp', 'campfire', 'arch', 'spring', 'snag', 'bones']);
 /** Statični dio scene, izgrađen iz istih podataka kao kolizije. */
 export class WorldView {
   readonly group = new THREE.Group();
@@ -81,18 +82,20 @@ diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.6)*(.8+.22*vn(gp*.045)+.18*vn(gp*.
         .replace('#include <normal_fragment_maps>', `if(uBump>0.){float bk=uBump*(1.-smoothstep(9.,38.,length(vViewPosition)));if(bk>.01){float hx=dFdx(tH),hy=dFdy(tH);vec3 sp=-vViewPosition,px=dFdx(sp),py=dFdy(sp),R1=cross(py,normal),R2=cross(normal,px);float dt=dot(px,R1);normal=normalize(abs(dt)*normal-sign(dt)*(hx*R1+hy*R2)*bk*.05);}}`);
     };
     const share = (x: number, z: number, i: number, j: number): [number, number, number] => {
-      const rd = T.road[j * n + i]!, rv = T.river[j * n + i]!, sl = T.slope(x, z), p = this.w.poiAt(x, z), east = clamp((x - 40) / 380, 0, 1) * clamp((z + 380) / 280, 0, 1) * (1 - smooth(780, 1000, z) * (1 - smooth(380, 660, x))), k = noise2(x / 38, z / 38, 23);
-      const rock = smooth(0.42, 0.85, sl), bare = Math.max(smooth(8, 3.5, rd), smooth(18, 13, rv), p ? smooth(p.r, p.r * 0.72, dist2(x, z, p.x, p.z)) * 0.8 : 0), leaf = clamp((-z - 250) / 420, 0, 1) * smooth(0.45, 0.7, noise2(x / 120, z / 120, this.w.seed + 40)) * (1 - bare) * (1 - rock);
-      const grass = clamp(0.85 - east * 1.25 + (k - 0.5) * 1.1 + (rv < 70 ? 0.35 : 0), 0, 1) * (1 - bare) * (1 - rock) * (1 - leaf);
+      const rd = T.road[j * n + i]!, rv = T.river[j * n + i]!, sl = T.slope(x, z), p = this.w.poiAt(x, z), east = clamp((x - 40) / 380, 0, 1) * clamp((z + 380) / 280, 0, 1) * (1 - smooth(780, 1000, z) * (1 - smooth(380, 660, x))), k = noise2(x / 38, z / 38, 23), q = regionMix(x, z), far = q.north + q.hollow + q.longgrass + q.riverlands + q.plains + q.redstone;
+      const rock = smooth(0.42, 0.85, sl), bare = Math.max(smooth(8, 3.5, rd), smooth(18, 13, rv), p ? smooth(p.r, p.r * 0.72, dist2(x, z, p.x, p.z)) * 0.8 : 0), leaf = lerp(clamp((-z - 250) / 420, 0, 1), q.north + q.hollow * 0.6 + q.riverlands * 0.35, Math.min(1, far)) * smooth(0.45, 0.7, noise2(x / 120, z / 120, this.w.seed + 40)) * (1 - bare) * (1 - rock);
+      const grass = clamp(0.85 - lerp(east, q.redstone * 0.9 + q.plains * 0.16 + q.hollow * 0.3 - q.longgrass * 0.15 - q.riverlands * 0.2, Math.min(1, far)) * 1.25 + (k - 0.5) * 1.1 + (rv < 70 ? 0.35 : 0), 0, 1) * (1 - bare) * (1 - rock) * (1 - leaf);
       return [grass, rock, leaf];
     };
     const plainMat = litMaterial({ vertexColors: true, roughness: 1 }, 'ground', compile);
-    const rock = col(0x9a5236), rock2 = col(0xc07a4e), dry = col(0xb99a5c), green = col(0x7d8a4a), pine = col(0x5f7044), road = col(0xc9a673), sand = col(0xcdb07c), wet = col(0x6d6a48), red = col(0xb4714a), c = new THREE.Color();
+    const rock = col(0x9a5236), rock2 = col(0xc07a4e), dry = col(0xb99a5c), green = col(0x7d8a4a), pine = col(0x5f7044), road = col(0xc9a673), sand = col(0xcdb07c), wet = col(0x6d6a48), red = col(0xb4714a), straw = col(0xd2b468), lush = col(0x74884a), alpine = col(0x8d9068), frost = col(0xdfe4e2), c = new THREE.Color();
+    const tint = new THREE.Color(), add = new THREE.Color();
     const color = (i: number, j: number) => {
       const x = i * T.cell - WORLD.half, z = j * T.cell - WORLD.half, h = T.h[j * n + i]!, rd = T.road[j * n + i]!, rv = T.river[j * n + i]!;
       const south = smooth(780, 1000, z) * (1 - smooth(380, 660, x)), sl = T.slope(x, z), nn = noise2(x / 60, z / 60, 5), east = clamp((x - 40) / 380, 0, 1) * clamp((z + 380) / 280, 0, 1) * (1 - south), north = clamp((-z - 140) / 420, 0, 1);
       c.copy(dry).lerp(green, clamp(0.55 - east * 0.6 + (nn - 0.5) * 0.9, 0, 0.85)).lerp(pine, north * 0.7).lerp(red, east * (0.55 + nn * 0.3));
       if (south) c.lerp(green, south * 0.35); if (z < -840) c.lerp(pine, 0.35);
+      const q = regionMix(x, z); if (Math.max(Math.abs(x), Math.abs(z)) > 1440) { const m = Math.min(1, q.north + q.hollow + q.longgrass + q.riverlands + q.plains + q.redstone); tint.copy(dry).multiplyScalar(1 - m).add(add.copy(pine).multiplyScalar(q.north)).add(add.copy(alpine).multiplyScalar(q.hollow)).add(add.copy(straw).multiplyScalar(q.longgrass * 0.94 + q.plains)).add(add.copy(lush).multiplyScalar(q.riverlands)).add(add.copy(red).multiplyScalar(q.redstone)); c.lerp(tint, m * 0.86).lerp(green, (nn - 0.35) * 0.3 * (q.longgrass + q.north + q.riverlands)); if (q.hollow) c.lerp(frost, q.hollow * smooth(46, 78, h + (nn - 0.5) * 16) * (1 - smooth(0.55, 0.9, sl)) * 0.9); }
       if (rv < 60) c.lerp(green, 0.6 * (1 - rv / 60));
       if (rv < 17) c.lerp(h < -0.9 ? wet : sand, 0.85);
       const p = this.w.poiAt(x, z); if (p) c.lerp(sand, 0.5 * smooth(p.r, p.r * 0.5, dist2(x, z, p.x, p.z)));
@@ -139,12 +142,12 @@ diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.6)*(.8+.22*vn(gp*.045)+.18*vn(gp*.
     return t;
   }
   private river() {
-    const curve = new THREE.CatmullRomCurve3(RIVER.map(([x, z]) => new THREE.Vector3(x, WORLD.waterY, z))), P = curve.getPoints(330), pos: number[] = [], idx: number[] = [];
-    P.forEach((p, i) => {
-      const a = P[Math.max(0, i - 1)]!, b = P[Math.min(P.length - 1, i + 1)]!, l = Math.hypot(b.x - a.x, b.z - a.z), nx = (-(b.z - a.z) / l) * 21, nz = ((b.x - a.x) / l) * 21;
-      pos.push(p.x + nx, WORLD.waterY, p.z + nz, p.x - nx, WORLD.waterY, p.z - nz);
-      if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k, k - 1, k + 1); }
-    });
+    const pos: number[] = [], idx: number[] = [];
+    for (const [line, half, y] of [[RIVER, 21, WORLD.waterY], ...CREEKS.map((c) => [c.pts, 21 / c.w, WORLD.waterY - 0.02] as const)] as const) { const base = pos.length / 3, long = line.reduce((s, p, i) => s + (i ? dist2(p[0], p[1], line[i - 1]![0], line[i - 1]![1]) : 0), 0), P = new THREE.CatmullRomCurve3(line.map(([x, z]) => new THREE.Vector3(x, y, z)), false, 'catmullrom', line === RIVER ? 0.5 : 0.2).getPoints(Math.round(long / 10)); P.forEach((p, i) => {
+      const a = P[Math.max(0, i - 1)]!, b = P[Math.min(P.length - 1, i + 1)]!, l = Math.hypot(b.x - a.x, b.z - a.z), nx = (-(b.z - a.z) / l) * half, nz = ((b.x - a.x) / l) * half;
+      pos.push(p.x + nx, y, p.z + nz, p.x - nx, y, p.z - nz);
+      if (i) { const k = base + i * 2; idx.push(k - 2, k - 1, k, k, k - 1, k + 1); }
+    }); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     const m = new THREE.MeshPhongMaterial({ color: 0x3f7f86, transparent: true, opacity: 0.84, shininess: 90, specular: 0x9fc4c0, side: THREE.DoubleSide });
     m.onBeforeCompile = (s) => {
@@ -162,7 +165,7 @@ diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.6)*(.8+.22*vn(gp*.045)+.18*vn(gp*.
   private structures() {
     const S = 64, by = new Map<string, Cell>(), at = (x: number, z: number) => { const i = Math.floor(x / S), j = Math.floor(z / S), k = i + ':' + j; let c = by.get(k); if (!c) { c = { x: (i + 0.5) * S, z: (j + 0.5) * S, b: [], p: [], f: [], bridges: [], level: 0, lamps: [], fires: [], chimneys: [], vanes: [] }; by.set(k, c); } return c; };
     for (const b of BUILDINGS) at(b.x, b.z).b.push(b);
-    for (const p of this.w.props) at(p.x, p.z).p.push(p);
+    for (const p of this.w.props) if (p.k !== 'tree' && p.k !== 'pinetree') at(p.x, p.z).p.push(p);
     for (const f of FENCES) if (f[6]) { const g = new Geo(); this.fence(g, f[1], f[2], f[3], f[4], f[5], true); const m = new THREE.Mesh(g.build(), this.wood); m.castShadow = true; this.gates.set(f[6], m); this.group.add(m); } else at((f[1] + f[3]) / 2, (f[2] + f[4]) / 2).f.push(f);
     for (const b of BRIDGES) at((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2).bridges.push(b);
     this.cells = [...by.values()];
@@ -536,6 +539,10 @@ diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.6)*(.8+.22*vn(gp*.045)+.18*vn(gp*.
       case 'ruin': r.use(MAT.stone).bx(-1.4, 0, 0, 0.5, 2.6, 3, 0x8b8276).bx(0.2, 0, -1.4, 3, 1.4, 0.5, 0x968c7c).bx(1.6, 0, 0.4, 0.5, 0.7, 1.6, 0x8b8276); g.box(0.4, 0.7, 0.4, 0.2, 0.2, 3, D, { rx: 0.35, ry: 0.6 }); break;
       case 'cairn': r.use(MAT.stone); for (let i = 0; i < 6; i++) r.ico(Math.sin(i * 2) * 0.1, 0.16 + i * 0.23, Math.cos(i * 2) * 0.1, 0.62 - i * 0.09, 0.17, 0.56 - i * 0.08, i % 2 ? 0x9a9080 : 0x857c6e, { ry: i * 1.3 }); break;
       case 'notice': g.bx(-0.55, 0, 0, 0.11, 2.1, 0.11, D).bx(0.55, 0, 0, 0.11, 2.1, 0.11, D).bx(0, 0.95, 0, 1.25, 1, 0.07, W).box(0, 2.08, 0.04, 1.5, 0.07, 0.4, 0x6b4a35, { rx: 0.2 }); for (const [a, b] of [[-0.34, 1.6], [0.08, 1.45], [0.4, 1.62], [0.32, 1.18], [-0.3, 1.2]] as const) r.box(a, b, 0.05, 0.28, 0.34, 0.01, 0xf0e6cc, { rz: a * 0.12 }); break;
+      case 'arch': { r.use(MAT.stone); for (let i = 0; i <= 22; i++) { const t = i / 22, a = Math.PI * (1 - t), low = 1 - Math.sin(a), k = hash2(i, 3, 9), y = Math.sin(a) * 8.4 - 0.4, w = 1.5 + low * 1.5 + k * 0.5; r.ell(Math.cos(a) * (5.4 + low * 0.5), y, (hash2(i, 5, 9) - 0.5) * 0.7, w * 1.12, w * (0.95 + low * 0.35), w * 1.18, k > 0.6 ? 0xb8683f : k > 0.3 ? 0xa75a3a : 0x9c5236, { rz: a - Math.PI / 2, ry: k }); } for (const [x, z, q] of [[-8.6, 1.4, 1.6], [8.4, -1.2, 1.4], [-6.4, -3, 1], [6.6, 2.8, 1.1]] as const) r.ell(x, 0.3, z, q * 1.3, q, q * 1.15, 0x9a5236, { ry: x }); break; }
+      case 'spring': r.use(MAT.stone); for (let i = 0; i < 13; i++) { const a = i * 0.4833, k = 1.75 + (i % 3) * 0.12; r.ico(Math.sin(a) * k, 0.06, Math.cos(a) * k, 0.42, 0.24 + (i % 4) * 0.05, 0.36, i % 2 ? 0x8f8676 : 0x7d766a, { ry: i }); } r.use(MAT.plain).cyl(0, 0.05, 0, 1.68, 1.68, 0.05, 0x3f8f92, {}, 20).cyl(0, 0.085, 0, 1.1, 1.1, 0.02, 0x58b0ac, {}, 18); break;
+      case 'snag': g.use(MAT.plank).cyl(0, 2.1, 0, 0.13, 0.26, 4.4, 0x241f1b, { rz: 0.04 }, 7).cyl(0.42, 3.3, 0, 0.03, 0.08, 1.2, 0x2a2420, { rz: -0.9 }, 5).cyl(-0.38, 2.6, 0.1, 0.03, 0.07, 1, 0x2a2420, { rz: 0.8 }, 5).cyl(0.05, 3.6, -0.36, 0.02, 0.06, 0.9, 0x1f1b18, { rx: -0.8 }, 5); for (let i = 0; i < 5; i++) r.ico(Math.sin(i * 1.3) * 0.7, 0.16, Math.cos(i * 1.3) * 0.7, 0.16, 0.22, 0.16, i % 2 ? 0xa84f78 : 0x7a8a4a, { ry: i }); break;
+      case 'bones': r.use(MAT.plain); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) r.cyl(s * 0.42, 0.42, -0.8 + i * 0.32, 0.025, 0.035, 0.95, 0xe6dfca, { rz: s * -0.62 }, 6); r.cyl(0, 0.78, 0, 0.05, 0.06, 2.1, 0xe0d8c2, { rx: Math.PI / 2 }, 7).ell(0, 0.32, 1.55, 0.2, 0.18, 0.36, 0xeae3d0); for (const s of [-1, 1]) r.cyl(s * 0.36, 0.46, 1.4, 0.02, 0.05, 0.6, 0xd8cfb6, { rz: s * -1.1 }, 6); break;
       case 'scaffold': for (const a of [-1.3, 1.3]) for (const b of [-0.8, 0.8]) g.bx(a, 0, b, 0.16, 4.6, 0.16, D); g.bx(0, 2, 0, 3, 0.1, 1.9, W).bx(0, 4, 0, 3, 0.1, 1.9, W).box(0, 2.3, 0.85, 3.7, 0.1, 0.08, W, { rz: 0.9 }); break;
     }
   }
@@ -554,6 +561,7 @@ diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.6)*(.8+.22*vn(gp*.045)+.18*vn(gp*.
   }
   private bridge(g: Geo, b: (typeof BRIDGES)[number]) {
     g.root.identity();
+    if (b.z1 - b.z0 > b.x1 - b.x0) { const x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2, hl = (b.z1 - b.z0) / 2, hw = (b.x1 - b.x0) / 2; g.root.makeRotationY(Math.PI / 2).setPosition(x, 0, z); b = { x0: -hl, x1: hl, z0: -hw, z1: hw, y: b.y }; }
     const l = b.x1 - b.x0, cz = (b.z0 + b.z1) / 2, w = b.z1 - b.z0, n = Math.round(l / 0.5);
     for (let i = 0; i < n; i++) g.box(b.x0 + (i + 0.5) * (l / n), b.y - 0.08, cz, l / n - 0.04, 0.16, w + 0.5, 0x8a6a48, { j: hash2(i, 1, 8) * 0.08 - 0.04 });
     for (const z of [b.z0 - 0.1, b.z1 + 0.1]) {
@@ -610,10 +618,12 @@ diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.6)*(.8+.22*vn(gp*.045)+.18*vn(gp*.
 
   /* ── Vegetacija ── */
   private plants() {
-    const N = 20, S = 160, H = WORLD.half, kinds: PlantKind[] = ['pine', 'oak', 'cactus', 'rock', 'bush', 'dead'], m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
+    const S = 160, N = Math.round((WORLD.half * 2) / 160), H = WORLD.half, kinds: PlantKind[] = ['pine', 'oak', 'cactus', 'rock', 'bush', 'dead'], m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
+    // Trees planted in towns and yards are the same trees as in the woods
+    const all = [...this.w.plants, ...this.w.props.filter((p) => p.k === 'tree' || p.k === 'pinetree').map((p) => ({ k: (p.k === 'tree' ? 'oak' : 'pine') as PlantKind, x: p.x, z: p.z, s: p.s * (p.k === 'tree' ? 0.78 : 0.7), rot: p.rot + ((p.x * 7.3 + p.z * 3.1) % 3 + 3) % 3 }))];
     for (const k of kinds) {
-      const geo = [plantGeo(k, false), plantGeo(k, true)] as const, mat = [this.wood, leafMaterial(k === 'bush' ? 0.05 : 0.012)], by = new Map<number, typeof this.w.plants>();
-      for (const p of this.w.plants) if (p.k === k) { const id = Math.floor((p.x + H) / S) * N + Math.floor((p.z + H) / S); const l = by.get(id); if (l) l.push(p); else by.set(id, [p]); }
+      const geo = [plantGeo(k, false), plantGeo(k, true)] as const, mat = [this.wood, leafMaterial(k === 'bush' ? 0.05 : 0.012)], by = new Map<number, typeof all>();
+      for (const p of all) if (p.k === k) { const id = Math.floor((p.x + H) / S) * N + Math.floor((p.z + H) / S); const l = by.get(id); if (l) l.push(p); else by.set(id, [p]); }
       for (const [id, l] of by) this.lazy.push({ x: (Math.floor(id / N) + 0.5) * S - H, z: ((id % N) + 0.5) * S - H, near: k === 'bush', make: () => {
         const im = new THREE.InstancedMesh(geo[1], geo[1].groups.length > 1 || k === 'bush' ? mat : this.wood, l.length); im.userData['lod'] = geo;
         l.forEach((p, i) => { const s = p.s * (k === 'pine' ? 1.25 : 1); m.compose(new THREE.Vector3(p.x, this.y(p.x, p.z) - 0.12, p.z), q.setFromAxisAngle(up, p.rot), new THREE.Vector3(s, s * (0.9 + (p.rot % 0.3)), s)); im.setMatrixAt(i, m); const v = 0.86 + (p.rot / 6.28) * 0.26; im.setColorAt(i, c.setRGB(v, v, v * 0.97)); });
@@ -640,10 +650,10 @@ diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.6)*(.8+.22*vn(gp*.045)+.18*vn(gp*.
     for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
       const ix = g0 + a, iz = g1 + b, x = (ix + hash2(ix, iz, 1)) * st, z = (iz + hash2(ix, iz, 2)) * st, dens = noise2(x / 16, z / 16, 31);
       let s = (0.3 + hash2(ix, iz, 3) * 0.75) * (0.6 + dens * 0.7);
-      if (T.roadAt(x, z) < 4.5 || T.riverAt(x, z) < 13 || dens < 0.38 + 0.2 * hash2(ix, iz, 5) || (this.w.region(x, z) === 'Eastern Canyons' && dens < 0.6) || Math.hypot(x - px, z - pz) > R || (this.w.poiAt(x, z, -12) && dens < 0.62) || this.w.col.floorAt(x, z) !== undefined) s = 0;
+      if (T.roadAt(x, z) < 4.5 || T.riverAt(x, z) < 13 || dens < 0.38 + 0.2 * hash2(ix, iz, 5) + (T.height(x, z) > 58 ? regionMix(x, z).hollow * 0.24 : 0) || (['Eastern Canyons', 'Redstone Escarpment'].includes(this.w.region(x, z)) && dens < 0.6) || Math.hypot(x - px, z - pz) > R || (this.w.poiAt(x, z, -12) && dens < 0.62) || this.w.col.floorAt(x, z) !== undefined) s = 0;
       m.makeRotationY(hash2(ix, iz, 4) * 6.28).scale(new THREE.Vector3(s, s, s)).setPosition(x, s ? T.height(x, z) - 0.02 : -50, z);
       gr.setMatrixAt(i, m);
-      const e = clamp(x / 420, 0, 1); gr.setColorAt(i++, c.setRGB(lerp(0.5, 0.66, e) + dens * 0.16 + hash2(ix, iz, 6) * 0.14, lerp(0.5, 0.47, e) + dens * 0.1 + hash2(ix, iz, 7) * 0.08, lerp(0.15, 0.2, e)));
+      const q = regionMix(x, z), e = clamp(lerp(clamp(x / 420, 0, 1), q.redstone + q.plains * 0.9 + q.longgrass * 0.55 + q.hollow * 0.2, Math.min(1, q.north + q.hollow + q.longgrass + q.riverlands + q.plains + q.redstone)), 0, 1); gr.setColorAt(i++, c.setRGB(lerp(0.5, 0.66, e) + dens * 0.16 + hash2(ix, iz, 6) * 0.14, lerp(0.5, 0.47, e) + dens * 0.1 + hash2(ix, iz, 7) * 0.08, lerp(0.15, 0.2, e)));
     }
     while (i < gr.count) gr.setMatrixAt(i++, m.makeScale(0, 0, 0));
     gr.instanceMatrix.needsUpdate = true; if (gr.instanceColor) gr.instanceColor.needsUpdate = true;
@@ -699,17 +709,17 @@ diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.6)*(.8+.22*vn(gp*.045)+.18*vn(gp*.
 /** The county map painted from the same terrain, roads and buildings as the world: 1 px = 2 m. */
 export function paintMap(w: World): HTMLCanvasElement {
   const S = WORLD.half, H = WORLD.half, c = document.createElement('canvas'); c.width = c.height = S;
-  const x = c.getContext('2d')!, im = x.createImageData(S, S), T = w.terrain, n = T.n, at = (a: Float32Array, i: number, j: number) => a[Math.min(n - 1, j) * n + Math.min(n - 1, i)]!;
-  // Terrain is known every 4 m; pixels between are averaged, which is quick and smooth
-  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-    const a = i >> 1, b = j >> 1, a2 = a + (i & 1), b2 = b + (j & 1), mid = (q: Float32Array, o = 0) => (at(q, a + o, b + o) + at(q, a2 + o, b2 + o)) / 2, h = mid(T.h), sh = clamp((h - mid(T.h, 1)) * 0.1, -0.32, 0.32), rv = mid(T.river), e = clamp(h / 40, 0, 1), g = hash2(i, j, 1) * 6, wz = j * 2 - H, wx = i * 2 - H;
-    const hi = smooth(-700, -1050, wz), dry = smooth(500, 950, wx) * smooth(1200, 500, wz) * smooth(-900, -300, wz);
-    let r = lerp(219, 190, e) - hi * 16 + dry * 5, gg = lerp(199, 160, e) - hi * 2 - dry * 8, bb = lerp(158, 112, e) - hi * 12 - dry * 16;
-    if (rv < 10) { r = 108; gg = 150; bb = 150; } else if (rv < 13) { r = 90; gg = 110; bb = 100; }
-    const k = 1 + sh, q = (j * S + i) * 4;
+  const M = S / 2, x = c.getContext('2d')!, im = x.createImageData(M, M), T = w.terrain, n = T.n, at = (a: Float32Array, i: number, j: number) => a[Math.min(n - 1, j) * n + Math.min(n - 1, i)]!;
+  // Terrain is known every 4 m: painted at that size and enlarged, which is quick and smooth
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    const h = at(T.h, i, j), sh = clamp((h - at(T.h, i + 1, j + 1)) * 0.085, -0.34, 0.34), rv = at(T.river, i, j), e = clamp(h / 46, 0, 1), g = hash2(i, j, 1) * 6, wz = j * 4 - H, wx = i * 4 - H, Q = regionMix(wx, wz), far = 1 - Math.min(1, Q.north + Q.hollow + Q.longgrass + Q.riverlands + Q.plains + Q.redstone);
+    const hi = smooth(-700, -1050, wz) * far + Q.north * 1.5 + Q.hollow * 0.4 + Q.riverlands * 0.9, dry = smooth(500, 950, wx) * smooth(1200, 500, wz) * smooth(-900, -300, wz) * far + Q.redstone * 2, ice = Q.hollow * smooth(46, 78, h) * 24;
+    let r = lerp(219, 190, e) - hi * 16 + dry * 5 + ice, gg = lerp(199, 160, e) - hi * 2 - dry * 8 + ice * 1.6, bb = lerp(158, 112, e) - hi * 12 - dry * 16 + ice * 2.4 - (Q.longgrass + Q.plains) * 14;
+    if (rv < 10) { r = 108; gg = 150; bb = 150; } else if (rv < 14) { r = 90; gg = 110; bb = 100; }
+    const k = 1 + sh, q = (j * M + i) * 4;
     im.data[q] = r * k - g; im.data[q + 1] = gg * k - g; im.data[q + 2] = bb * k - g; im.data[q + 3] = 255;
   }
-  x.putImageData(im, 0, 0);
+  const small = document.createElement('canvas'); small.width = small.height = M; small.getContext('2d')!.putImageData(im, 0, 0); x.imageSmoothingQuality = 'high'; x.drawImage(small, 0, 0, S, S);
   const u = (v: number) => (v + H) / 2, path = (r: readonly (readonly [number, number])[]) => { x.beginPath(); r.forEach(([a, b], i) => (i ? x.lineTo(u(a), u(b)) : x.moveTo(u(a), u(b)))); x.stroke(); };
   x.lineCap = x.lineJoin = 'round';
   const county = [...ROADS.slice(0, 12), ...COUNTY_ROADS.map((q) => q.pts)];

@@ -1,3 +1,4 @@
+import { OUT_PEOPLE, REGION_OF, REGION_TALK } from './outfolk';
 import { Rng, hashStr } from '../core/rng';
 import { PIANO_TALK, SALOON_TALK, crowd } from './crowd';
 import type { Look, NpcDef } from './npcs';
@@ -206,11 +207,12 @@ cd2|Lorna Calder|farmer|w|Homesteader||calder_house`,
 hm2|Duncan Craig|cowhand|m|Sheep rancher||highmeadow_house`,
   threepines: `tp1|Big Walt Harmon|worker|m|Camp boss|repair|threepines_house
 tp2|Celeste Roy|worker|w|Camp cook|chop|threepines_house`,
+  ...OUT_PEOPLE,
 };
-const JOBS = new Set(['stall', 'patrol', 'haul', 'sweep', 'repair', 'dig', 'wash', 'hoe', 'feed', 'pick', 'chop', 'chat', 'bench', 'meeting', 'lobby']);
+const JOBS = new Set(['stall', 'patrol', 'haul', 'sweep', 'repair', 'dig', 'wash', 'hoe', 'feed', 'pick', 'chop', 'chat', 'bench', 'meeting', 'lobby', 'cook', 'table', 'water', 'read']);
 const EXTRA: FolkDef[] = Object.entries(PEOPLE).flatMap(([poi, t]) => t.split('\n').map((row): FolkDef => {
   const [id, name, kind, sex, role, job, homeId, post] = row.split('|') as [string, string, Kind, string, string, string, string, string?];
-  const seed = hashStr('folk:' + id), d = DAY[kind], tag = !job ? '' : JOBS.has(job) ? job : 'job_' + job, farm = poi in LOCAL ? '' : 'farm', local = LOCAL[farm || poi]!, k = seed % local.length;
+  const seed = hashStr('folk:' + id), d = DAY[kind], tag = !job ? '' : JOBS.has(job) ? job : 'job_' + job, farm = poi in LOCAL ? '' : 'farm', region = REGION_OF[poi], local = region ? REGION_TALK[region] : LOCAL[farm || poi]!, k = seed % local.length;
   return {
     id: 'folk_' + id, name, role, faction: kind === 'deputy' ? 'law' : 'civil', poi, critical: false, work: [0, 0, 0], look: dress(seed, kind, sex === 'w'), seed, homeId, ...(tag.startsWith('job_') ? { workId: job } : {}), ...(post ? { post: true } : {}),
     lines: [local[k]!, TALK[kind][seed % TALK[kind].length]!, local[(k + 1) % local.length]!, TALK[kind][(seed + 1) % TALK[kind].length]!, local[(k + 2) % local.length]!],

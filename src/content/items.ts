@@ -82,6 +82,13 @@ export const SHOPS: Record<string, ShopDef> = {
   ward_guns: { id: 'ward_guns', name: 'Ward Gunsmith', keeper: 'rward', open: 8, close: 20, sells: { ammo: 24 }, weapons: ['trail_warden', 'copper_carbine', 'iron_creek', 'silver_ridge', 'black_mesa'], buysGoods: false, building: 'sj_gun', kind: 'guns', mul: 1.03 },
   whistle: { id: 'whistle', name: 'The Last Whistle', keeper: 'folk_sj_t1', open: 7, close: 21, sells: { meal: 10, bread_cheese: 6 }, buysGoods: false, building: 'sj_saloon', kind: 'food', mul: 1.03 },
   sj_med: { id: 'sj_med', name: 'Junction Clinic', keeper: 'sato', open: 0, close: 24, sells: { bandage: 8, tonic: 6 }, buysGoods: false, building: 'sj_clinic', kind: 'medical' },
+  // Lodges of the country added in 1.3
+  out_northgate: { id: 'out_northgate', name: 'Northgate Supplies', keeper: 'aasen', open: 6, close: 22, sells: { ammo: 10, bandage: 6, meal: 8, tonic: 3, feed: 8, packed_meal: 4 }, buysGoods: true, building: 'northgate_inn', kind: 'general', mul: 1.08 },
+  out_snowline: { id: 'out_snowline', name: 'Snowline Supplies', keeper: 'kowal', open: 6, close: 22, sells: { ammo: 6, bandage: 5, meal: 8, tonic: 3, feed: 6 }, buysGoods: true, building: 'snowline_inn', kind: 'general', mul: 1.08 },
+  out_halfmoon: { id: 'out_halfmoon', name: 'Halfmoon Supplies', keeper: 'pratt', open: 6, close: 22, sells: { ammo: 8, bandage: 5, meal: 8, tonic: 2, feed: 10, apple: 6 }, buysGoods: true, building: 'halfmoon_inn', kind: 'general', mul: 1.02 },
+  out_reedhaven: { id: 'out_reedhaven', name: 'Reedhaven Supplies', keeper: 'osei', open: 6, close: 22, sells: { ammo: 6, bandage: 5, meal: 6, bread_cheese: 6, feed: 6 }, buysGoods: true, building: 'reedhaven_inn', kind: 'general', mul: 1.0 },
+  out_relay9: { id: 'out_relay9', name: 'Relay Supplies', keeper: 'quarles', open: 6, close: 22, sells: { ammo: 10, bandage: 6, meal: 8, tonic: 3, feed: 10 }, buysGoods: true, building: 'relay9_inn', kind: 'general', mul: 1.04 },
+  out_redgate: { id: 'out_redgate', name: 'Red Gate Supplies', keeper: 'cordero', open: 6, close: 22, sells: { ammo: 12, bandage: 6, meal: 8, tonic: 4, feed: 6 }, buysGoods: true, building: 'redgate_inn', kind: 'general', mul: 1.06 },
 };
 export interface EvidenceDef { id: string; name: string; text: string }
 export const EVIDENCE: Record<string, EvidenceDef> = {

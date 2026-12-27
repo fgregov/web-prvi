@@ -2,6 +2,7 @@ import { clamp, dist2 } from '../core/math';
 import { Rng, hash2, noise2 } from '../core/rng';
 import { CollisionWorld } from './collision';
 import { BUILDINGS, FENCES, furnOf, L, PROPS, PROP_COL, type Building, type Prop } from './layout';
+import { regionMix, regionName } from './outlands';
 import { COUNTY_ROADS } from './streets';
 import { Terrain } from './terrain';
 import { BRIDGES, FORD, POIS, ROADS, WORLD, type Poi } from './worldDefinition';
@@ -23,6 +24,7 @@ export class World {
     for (const br of BRIDGES) {
       this.col.addFloor({ x0: br.x0, z0: br.z0, x1: br.x1, z1: br.z1, y: br.y });
       if (br.dock) continue;
+      if (br.z1 - br.z0 > br.x1 - br.x0) { for (const x of [br.x0 - 0.3, br.x1]) this.col.addBox({ x0: x, x1: x + 0.3, z0: br.z0 + 5, z1: br.z1 - 5, y0: -3, y1: br.y + 1.2 }); continue; }
       this.col.addBox({ x0: br.x0 + 5, x1: br.x1 - 5, z0: br.z0 - 0.3, z1: br.z0, y0: -3, y1: br.y + 1.2 });
       this.col.addBox({ x0: br.x0 + 5, x1: br.x1 - 5, z0: br.z1, z1: br.z1 + 0.3, y0: -3, y1: br.y + 1.2 });
     }
@@ -30,6 +32,7 @@ export class World {
     this.poles();
     for (const p of this.props) {
       const [r, h] = PROP_COL[p.k];
+      if (p.k === 'arch') { const y = this.terrain.height(p.x, p.z), c = Math.cos(p.rot), n = Math.sin(p.rot); for (const [o, q] of [[-5.4, 2.7], [5.3, 2.4], [-9, 1.8], [8.6, 1.5]] as const) this.col.addCirc({ x: p.x + c * o * p.s, z: p.z - n * o * p.s, r: q * p.s, y0: y - 1, y1: y + 9 }); continue; }
       if (r > 0) { const y = this.terrain.height(p.x, p.z); this.col.addCirc({ x: p.x, z: p.z, r: r * p.s, y0: y - 1, y1: y + h * p.s }); }
     }
     for (const [, x0, z0, x1, z1, tall, id] of FENCES) {
@@ -79,20 +82,25 @@ export class World {
     const rng = new Rng(this.seed ^ 0x5bd1e995), step = 13, spots: [number, number, number, number, number][] = [];
     // The old valley keeps its exact plants; the country added in 1.2 is hashed per cell
     for (let gx = -790; gx < 790; gx += step) for (let gz = -790; gz < 790; gz += step) spots.push([gx + rng.next() * step, gz + rng.next() * step, rng.next(), 0.75 + rng.next() * 0.6, rng.next() * 6.28]);
-    const wide = 14.5, H = WORLD.half - 20;
+    const wide = 14.5, H = 1580;
     for (let i = 0; i * wide < H * 2; i++) for (let j = 0; j * wide < H * 2; j++) {
       const x = -H + (i + hash2(i, j, 71)) * wide, z = -H + (j + hash2(i, j, 72)) * wide;
       if (Math.max(Math.abs(x), Math.abs(z)) < 796) continue;
       spots.push([x, z, hash2(i, j, 73), 0.75 + hash2(i, j, 74) * 0.6, hash2(i, j, 75) * 6.28]);
     }
+    // The country of 1.3 has its own wider grid
+    const big = 17, F = WORLD.half - 24; for (let i = 0; i * big < F * 2; i++) for (let j = 0; j * big < F * 2; j++) { const x = -F + (i + hash2(i, j, 171)) * big, z = -F + (j + hash2(i, j, 172)) * big; if (Math.max(Math.abs(x), Math.abs(z)) > 1584) spots.push([x, z, hash2(i, j, 173), 0.8 + hash2(i, j, 174) * 0.7, hash2(i, j, 175) * 6.28]); }
     for (const [x, z, roll, s, rot] of spots) {
       const rd = this.terrain.roadAt(x, z), rv = this.terrain.riverAt(x, z);
       if (rd < 6.5 || rv < 17 || this.poiAt(x, z, -4)) continue;
       const slope = this.terrain.slope(x, z);
       const north = clamp((-z - 120) / 500, 0, 1), east = clamp((x - 60) / 420, 0, 1) * clamp((z + 330) / 260, 0, 1) * (z > 790 ? clamp((x - 380) / 300, 0, 1) : 1);
       const wood = noise2(x / 120, z / 120, this.seed + 40);
-      let k: PlantKind | undefined;
-      if (slope > 0.75) { if (roll < 0.1) k = 'rock'; }
+      let k: PlantKind | undefined; const q = regionMix(x, z), wild = q.hollow + q.north + q.longgrass + q.riverlands + q.plains + q.redstone;
+      if (wild > 0.5 && slope <= 0.75) {
+        const pine = q.north * (0.5 + wood * 0.45) + q.hollow * (0.05 + wood * 0.34), oak = q.riverlands * (0.1 + wood * 0.36) + q.longgrass * wood * 0.09 + q.plains * wood * 0.05 + (rv < 60 ? 0.24 : 0), t = hash2(Math.round(x), Math.round(z), 88);
+        if (roll < pine) k = 'pine'; else if (roll < pine + oak) k = 'oak'; else if (t < q.redstone * 0.2 + q.hollow * 0.13 + 0.035) k = 'rock'; else if (t < q.redstone * 0.36 + 0.035) k = 'cactus'; else if (t > 1 - (0.1 + q.riverlands * 0.24 + q.longgrass * 0.1 + q.plains * 0.05 + q.north * 0.08)) k = 'bush'; else if (t > 0.5 && t < 0.5 + 0.02 + q.plains * 0.012 + q.redstone * 0.03) k = 'dead';
+      } else if (slope > 0.75) { if (roll < 0.1) k = 'rock'; }
       else if (rv < 60 && roll < 0.3) k = 'oak';
       else if (roll < north * (0.2 + wood * 0.75)) k = 'pine';
       else if (roll > 0.94) k = 'rock';
@@ -113,6 +121,7 @@ export class World {
   region(x: number, z: number): string {
     const p = this.poiAt(x, z, 20);
     if (p) return p.name;
+    const far = regionName(x, z); if (far) return far;
     if (this.terrain.riverAt(x, z) < 45) return 'Black Willow River';
     if (z < -820) return 'Juniper Highlands';
     if (z > 800 && x < 420) return 'Southern Lowlands';

@@ -1,3 +1,4 @@
+import { OUTPOSTS } from '../world/outlands';
 import { hash2 } from '../core/rng';
 import { BUILDINGS, FIELDS, buildingById, furnOf, L, PENS, doorYaw, type Building } from '../world/layout';
 import { LOTS } from '../world/lots';
@@ -109,7 +110,7 @@ export const STATION: Record<string, Station> = Object.fromEntries(list.map((s) 
 /** Stations by settlement and activity. */
 const byTag = new Map<string, Station[]>();
 export const stationsFor = (poi: string, tag: string): readonly Station[] => byTag.get(poi + ':' + tag) ?? [];
-const HOMESTEADS = new Set(['redfern', 'drycreek', 'ambrose', 'larkspur', 'ellery', 'cutbank', 'calder', 'highmeadow', 'threepines']);
+const HOMESTEADS = new Set([...OUTPOSTS.map((o) => o.id), 'redfern', 'drycreek', 'ambrose', 'larkspur', 'ellery', 'cutbank', 'calder', 'highmeadow', 'threepines']);
 let ready = false;
 /**
  * Work, rest and meeting places of the 1.2 towns are read from the finished world: every counter, chair, workbench,

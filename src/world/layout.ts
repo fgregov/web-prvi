@@ -172,13 +172,13 @@ const FURN_OF: Record<string, Furn[]> = {
   jr_tavern: [...BAR, ...bar(-4.2, -3.2, 0.1, 1.1), f('cardtable', 3.8, -0.3, 1.4, 1.4, 0.8), f('table', -3.8, 2.2, 1.4, 1.4, 0.8), f('table', 3.8, 3.2, 1.4, 1.4, 0.8), c(3.8, -1.6, 0), c(5.2, -0.3, -Math.PI / 2), c(2.4, -0.3, Math.PI / 2), c(-3.8, 0.9, 0), c(-3.8, 3.5, Math.PI), c(-5.2, 2.2, Math.PI / 2), c(3.8, 1.9, 0), c(5.2, 3.2, -Math.PI / 2), c(2.4, 3.2, Math.PI / 2)],
 };
 export const furnOf = (b: Building): Furn[] => FURN_OF[b.id] ?? FURN[b.kind] ?? [];
-export type PropKind = 'barrel' | 'crate' | 'well' | 'watertower' | 'wagon' | 'hay' | 'lamp' | 'board' | 'campfire' | 'tent' | 'grave' | 'cart' | 'headframe' | 'pole' | 'log' | 'trough' | 'hitch' | 'signpost' | 'tower' | 'cratestack' | 'boat' | 'garden' | 'scaffold' | 'bench' | 'rainbarrel' | 'windmill' | 'appletree' | 'scarecrow' | 'stand' | 'beehive' | 'firewood' | 'outhouse' | 'laundry' | 'coop' | 'anvil' | 'sacks' | 'streetsign' | 'planter' | 'tree' | 'pinetree' | 'logpile' | 'bollard' | 'railcar' | 'engine' | 'watertank' | 'crane' | 'stones' | 'ruin' | 'cairn' | 'notice';
+export type PropKind = 'barrel' | 'crate' | 'well' | 'watertower' | 'wagon' | 'hay' | 'lamp' | 'board' | 'campfire' | 'tent' | 'grave' | 'cart' | 'headframe' | 'pole' | 'log' | 'trough' | 'hitch' | 'signpost' | 'tower' | 'cratestack' | 'boat' | 'garden' | 'scaffold' | 'bench' | 'rainbarrel' | 'windmill' | 'appletree' | 'scarecrow' | 'stand' | 'beehive' | 'firewood' | 'outhouse' | 'laundry' | 'coop' | 'anvil' | 'sacks' | 'streetsign' | 'planter' | 'tree' | 'pinetree' | 'logpile' | 'bollard' | 'railcar' | 'engine' | 'watertank' | 'crane' | 'stones' | 'ruin' | 'cairn' | 'notice' | 'arch' | 'spring' | 'snag' | 'bones';
 export interface Prop { k: PropKind; x: number; z: number; rot: number; s: number }
 /** r, visina kolizije */
 export const PROP_COL: Record<PropKind, [number, number]> = {
   barrel: [0.45, 1.1], crate: [0.65, 1.1], well: [1.2, 1.2], watertower: [1.9, 9], wagon: [1.5, 2.2], hay: [0.9, 1.2], lamp: [0.15, 3.4], board: [0.6, 2.2], campfire: [0.6, 0.5], tent: [1.5, 2.2], grave: [0.35, 1], cart: [0.9, 1.4], headframe: [2.4, 10], pole: [0.2, 7], log: [0.5, 0.6], trough: [0.8, 0.8], hitch: [0.5, 1.1], signpost: [0.2, 2.4], tower: [1.6, 8], cratestack: [1.05, 2], boat: [1, 0.8], garden: [0, 0], scaffold: [1.6, 5],
   bench: [0.45, 0.6], rainbarrel: [0.48, 1.2], windmill: [1.5, 9], appletree: [0.35, 4], scarecrow: [0.2, 2], stand: [1.2, 2.4], beehive: [0.4, 1.1], firewood: [0.8, 1], outhouse: [0.85, 2.4], laundry: [0.1, 1.9], coop: [1, 1.4], anvil: [0.4, 0.9], sacks: [0.6, 0.9],
-  streetsign: [0.12, 3], planter: [0.4, 0.8], tree: [0.35, 4], pinetree: [0.35, 5], logpile: [1.3, 1.3], bollard: [0.3, 1], railcar: [1.7, 3], engine: [1.7, 3.4], watertank: [1.6, 6], crane: [1.1, 6], stones: [1, 2.4], ruin: [1.4, 2.6], cairn: [0.7, 1.4], notice: [0.5, 2.2],
+  streetsign: [0.12, 3], planter: [0.4, 0.8], tree: [0.35, 4], pinetree: [0.35, 5], logpile: [1.3, 1.3], bollard: [0.3, 1], railcar: [1.7, 3], engine: [1.7, 3.4], watertank: [1.6, 6], crane: [1.1, 6], stones: [1, 2.4], ruin: [1.4, 2.6], cairn: [0.7, 1.4], notice: [0.5, 2.2], arch: [0, 9], spring: [0, 0.2], snag: [0.3, 5], bones: [0.7, 1.2],
 };
 const P: Record<string, [PropKind, number, number, number?, number?][]> = {
   last_ember: [['well', 20, 47.5], ['watertower', 72, 58], ['wagon', 38, 45.5, 1.5], ['barrel', -23.4, 33.2], ['barrel', -2.6, 33], ['crate', 6.8, 33], ['barrel', 19.4, 33], ['crate', -41, 33], ['lamp', -44, 34], ['lamp', -26, 34], ['lamp', 0, 34], ['lamp', 22, 34], ['lamp', 42, 34], ['lamp', -36, 46.5], ['lamp', -5, 46.5], ['lamp', 14, 46.5], ['lamp', 38, 47], ['board', -46.4, 33.6, 0], ['trough', -65, 34], ['hitch', -59, 34], ['hay', -60.5, 48.5], ['hay', -62, 51], ['cart', 58, 47, 0.4], ['signpost', -78, 46], ['signpost', 78, 33], ['crate', -6, 60], ['barrel', -7, 61],
@@ -195,7 +195,7 @@ const P: Record<string, [PropKind, number, number, number?, number?][]> = {
   pineglass: [['campfire', 74, -650], ['tent', 66, -654], ['log', 71, -648], ['log', 78, -648], ['signpost', 74, -612], ['crate', 101, -648], ['barrel', 91, -648.5], ['hitch', 72, -608]],
   gray_lantern: [['tower', 572, -122], ['tower', 658, -38], ['cratestack', 622, -92], ['cratestack', 626, -60], ['cratestack', 606, -66], ['cratestack', 580, -92], ['cratestack', 634, -76], ['cart', 612, -72, 0.7], ['lamp', 572, -72], ['lamp', 572, -88], ['lamp', 610, -104], ['lamp', 640, -58], ['lamp', 625, -96], ['wagon', 526, -44, 0.5], ['barrel', 591, -107], ['barrel', 657, -58], ['signpost', 534, -72], ['log', 520, -40], ['cratestack', 545, -98], ['cratestack', 556, -62]],
   widows_ford: [['campfire', -166, 616], ['tent', -175, 622], ['tent', -158, 622], ['log', -169, 614], ['boat', -128, 590, 0.4], ['boat', -126, 596, 0.9], ['wagon', -182, 612, 1.2], ['signpost', -140, 618], ['barrel', -184, 600], ['lamp', -178, 602]],
-  crows_rest: [['grave', -594, 60], ['grave', -590, 60], ['grave', -586, 60], ['grave', -594, 66], ['grave', -590, 66], ['grave', -586, 66], ['grave', -594, 72], ['grave', -590, 72], ['grave', -586, 72], ['lamp', -601, 46], ['signpost', -580, 12], ['cart', -603, 18, 0.9], ['barrel', -604.5, 33], ['log', -580, 50]],
+  crows_rest: [['grave', -598, 60], ['grave', -595, 60], ['grave', -592, 60], ['grave', -598, 66], ['grave', -595, 66], ['grave', -592, 66], ['grave', -598, 72], ['grave', -595, 72], ['grave', -592, 72], ['lamp', -601, 46], ['signpost', -580, 12], ['cart', -603, 18, 0.9], ['barrel', -604.5, 33], ['log', -580, 50]],
 };
 /** Ograde: [poi, x0,z0,x1,z1, visoka, id?] – osno poravnate. */
 export const FENCES: [string, number, number, number, number, boolean, string?][] = [
@@ -206,7 +206,7 @@ export const FENCES: [string, number, number, number, number, boolean, string?][
   ['gray_lantern', 565, -130, 618, -130, true], ['gray_lantern', 622, -130, 665, -130, true], ['gray_lantern', 618, -130, 622, -130, true, 'gate_side'],
   ['gray_lantern', 665, -130, 665, -30, true], ['gray_lantern', 565, -30, 665, -30, true],
   ...FARM_FENCES,
-  ['crows_rest', -598, 54, -598, 78, false], ['crows_rest', -598, 78, -582, 78, false], ['crows_rest', -582, 58, -582, 78, false],
+  ['crows_rest', -600, 54, -600, 78, false], ['crows_rest', -600, 78, -590.4, 78, false], ['crows_rest', -590.4, 58, -590.4, 78, false],
 ];
 /** Farm fields: drawn as instanced crops, always walkable. */
 export const FIELDS: { poi: string; crop: 'corn' | 'wheat' | 'cabbage'; x0: number; z0: number; x1: number; z1: number }[] = [

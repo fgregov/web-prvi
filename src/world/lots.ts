@@ -1,6 +1,7 @@
 import type { BKind, Building, PropKind } from './layout';
 import type { Dir } from './worldDefinition';
 import { hash2 } from '../core/rng';
+import { OUTPOSTS, OUT_POIS, SITES } from './outlands';
 
 /** Building lots of the 1.2 towns. Each row follows one side of one street, so every front faces a road. */
 export type Style = 'cottage' | 'shopfront' | 'workshop' | 'brick' | 'log' | 'dock' | 'barn';
@@ -104,19 +105,21 @@ row('slatewater', 's', 638.5, [['sj_s1', 858, 'deco', 9, 8], ['sj_s3', 879, 'dec
 row('slatewater', 'n', 651.5, [['sj_s6', 860, 'deco', 9, 8], ['sj_s7', 894, 'deco', 9, 8], ['sj_s8', 928, 'deco', 9, 8]], 'Slate Row');
 
 /* ── Homesteads: one house, one barn, a field and animals each ── */
-export interface Homestead { poi: string; x: number; z: number; crop?: 'corn' | 'wheat' | 'cabbage'; pen: 'cow' | 'sheep' | 'hen'; camp?: boolean }
+export interface Homestead { poi: string; x: number; z: number; crop?: 'corn' | 'wheat' | 'cabbage'; pen: 'cow' | 'sheep' | 'hen'; camp?: boolean; name?: string; side?: number; color?: number; roof?: 'gable' | 'hip'; style?: Style }
 export const HOMESTEADS: Homestead[] = [
   { poi: 'redfern', x: 800, z: -362, pen: 'cow' }, { poi: 'drycreek', x: 1004, z: 120, crop: 'cabbage', pen: 'hen' }, { poi: 'ambrose', x: 56, z: 850, crop: 'wheat', pen: 'hen' }, { poi: 'larkspur', x: 256, z: 1080, crop: 'cabbage', pen: 'sheep' }, { poi: 'ellery', x: 520, z: 962, crop: 'corn', pen: 'cow' },
   { poi: 'cutbank', x: -548, z: 720, pen: 'cow' }, { poi: 'calder', x: -644, z: -640, crop: 'wheat', pen: 'hen' }, { poi: 'highmeadow', x: -262, z: -940, pen: 'sheep' }, { poi: 'threepines', x: 360, z: -1046, pen: 'hen', camp: true },
 ];
+const POI_OF = Object.fromEntries(OUT_POIS.map((p) => [p.id, p]));
+for (const o of OUTPOSTS) if (o.form === 'stead') { const p = POI_OF[o.id]!; HOMESTEADS.push({ poi: o.id, x: p.x, z: p.z, pen: o.pen ?? 'hen', name: p.name.replace(/ (Farm|Ranch|Clearing|Wheat Farm)$/, ''), ...(o.crop ? { crop: o.crop } : {}), ...(o.side ? { side: o.side } : {}), ...(o.color ? { color: o.color } : {}), ...(o.roof ? { roof: o.roof } : {}), ...(o.style ? { style: o.style as Style } : {}) }); }
 const FARM_COLOR = [0xa8875a, 0xc9bfa0, 0xd8d0b8, 0x7f97a0, 0xb9a176, 0x93775a, 0x9aa07a, 0xc4b48c, 0x7a5a3c];
 export const FARM_PROPS: [PropKind, number, number, number?, number?][] = [];
 export const FARM_FENCES: [string, number, number, number, number, boolean, string?][] = [];
 export const FARM_FIELDS: { poi: string; crop: 'corn' | 'wheat' | 'cabbage'; x0: number; z0: number; x1: number; z1: number }[] = [];
 export const FARM_PENS: { poi: string; kind: 'cow' | 'hen' | 'sheep'; n: number; x0: number; z0: number; x1: number; z1: number }[] = [];
 HOMESTEADS.forEach((h, i) => {
-  const { poi, x, z } = h, s = i % 2 ? -1 : 1, name = { redfern: 'Redfern', drycreek: 'Dry Creek', ambrose: 'Ambrose', larkspur: 'Larkspur', ellery: 'Ellery', cutbank: 'Cutbank', calder: 'Calder', highmeadow: 'Highmeadow', threepines: 'Three Pines' }[poi]!;
-  row(poi, 's', z - 8, [[poi + '_house', x - s * 15 - 5.5, h.camp ? 'deco' : 'home', 11, 8, { name: name + ' House', color: FARM_COLOR[i]!, roof: i % 3 === 1 ? 'hip' : 'gable', style: h.camp ? 'log' : 'cottage' }], [poi + '_barn', x + s * 13 - 8, 'stable', 16, 13, { name: name + ' Barn', ...barn, color: i % 2 ? 0x7a4632 : 0x8c4a32, trim: 0xe6d6b2, style: 'barn' }]], name);
+  const { poi, x, z } = h, s = h.side ?? (i % 2 ? -1 : 1), name = h.name ?? { redfern: 'Redfern', drycreek: 'Dry Creek', ambrose: 'Ambrose', larkspur: 'Larkspur', ellery: 'Ellery', cutbank: 'Cutbank', calder: 'Calder', highmeadow: 'Highmeadow', threepines: 'Three Pines' }[poi]!;
+  row(poi, 's', z - 8, [[poi + '_house', x - s * 15 - 5.5, h.camp ? 'deco' : 'home', 11, 8, { name: name + ' House', color: h.color ?? FARM_COLOR[i]!, roof: h.roof ?? (i % 3 === 1 ? 'hip' : 'gable'), style: h.camp ? 'log' : h.style ?? 'cottage' }], [poi + '_barn', x + s * 13 - 8, 'stable', 16, 13, { name: name + ' Barn', ...barn, color: i % 2 ? 0x7a4632 : 0x8c4a32, trim: 0xe6d6b2, style: 'barn' }]], name);
   const px0 = x + s * 15 - 11, pz0 = z + 4, px1 = px0 + 22, pz1 = z + 22, gx = s > 0 ? px0 : px1;
   FARM_FENCES.push([poi, px0, pz0, px1, pz0, false], [poi, px0, pz1, px1, pz1, false], [poi, s > 0 ? px1 : px0, pz0, s > 0 ? px1 : px0, pz1, false], [poi, gx, pz0, gx, z + 11, false], [poi, gx, z + 15, gx, pz1, false]);
   FARM_PENS.push({ poi, kind: h.pen, n: h.pen === 'hen' ? 5 : 4, x0: px0 + 1, z0: pz0 + 1, x1: px1 - 1, z1: pz1 - 1 });
@@ -125,3 +128,17 @@ HOMESTEADS.forEach((h, i) => {
   else FARM_PROPS.push(['hay', x - s * 14, z + 9], ['hay', x - s * 16, z + 11], ['hay', x - s * 13, z + 12], ['windmill', x - s * 22, z + 16]);
   FARM_PROPS.push(['well', x - s * 6, z - 3], ['firewood', x - s * 23.5, z - 11], ['bench', x - s * 19, z - 4.6], ['outhouse', x - s * 26, z - 20], ['lamp', x - s * 7.6, z - 7], ['trough', x + s * 3, z + 1], ['cart', x + s * 24, z - 3.5, 0.6], ['rainbarrel', x - s * 8.4, z - 9]);
 });
+/* ── Lodges of the new country: rooms, a stable, a yard for horses and wagons ── */
+for (const o of OUTPOSTS) {
+  const { x, z, name, id } = POI_OF[o.id]!, s = o.side ?? 1;
+  if (o.form === 'lodge') {
+    row(id, 's', z - 8, [[id + '_inn', x - s * 14 - 7.5, 'inn', 15, 11, { name, sign: o.sign ?? name.toUpperCase(), color: o.color ?? 0x8a6f5a, trim: 0xe6d6b2, roof: o.roof ?? 'gable', style: (o.style ?? 'cottage') as Style, h: 3.8 }], [id + '_barn', x + s * 14 - 8.5, 'stable', 17, 13, { name: name + ' Stable', ...barn, color: 0x6a4e34, trim: 0xb08a5a, style: 'barn' }]], name);
+    const px = x + s * 22, pz = z + 1.5;
+    FARM_FENCES.push([id, px - 8, pz, px + 8, pz, false], [id, px - 8, pz + 12, px + 8, pz + 12, false], [id, px + s * 8, pz, px + s * 8, pz + 12, false], [id, px - s * 8, pz, px - s * 8, pz + 5, false], [id, px - s * 8, pz + 9, px - s * 8, pz + 12, false]);
+    FARM_PENS.push({ poi: id, kind: id === 'snowline' || id === 'halfmoon' ? 'sheep' : 'hen', n: 4, x0: px - 7, z0: pz + 1, x1: px + 7, z1: pz + 11 });
+    FARM_PROPS.push(['well', x - s * 1.4, z - 10], ['bench', x - s * 18, z - 5.2], ['bench', x - s * 9.6, z - 5.2], ['firewood', x - s * 23.4, z - 13], ['outhouse', x - s * 20, z - 24], ['lamp', x - s * 5.6, z - 6.4], ['lamp', x + s * 3.4, z + 2], ['trough', x + s * 5, z - 3], ['hitch', x - s * 14, z - 1.4], ['wagon', x - s * 24, z + 2, 0.6], ['cratestack', x - s * 23, z - 7], ['barrel', x - s * 7, z - 9.6], ['sacks', x - s * 5.8, z - 11], ['hay', x + s * 25, z - 6], ['notice', x - s * 8, z + 6, 0.2], ['campfire', x - s * 14, z + 12], ['log', x - s * 17, z + 13], ['log', x - s * 11, z + 14], ['rainbarrel', x - s * 22.4, z - 9.4], [id === 'northgate' || id === 'snowline' ? 'pinetree' : 'tree', x - s * 27, z + 14], ['tree', x + s * 6, z - 22]);
+  }
+  const site = SITES[id]; if (!site) continue;
+  for (const [suffix, kind, bx, bz, w, d, door, e] of site.b ?? []) LOTS.push({ id: id + '_' + suffix, poi: id, kind, x: x + bx, z: z + bz, w, d, door, name: '', doorW: 2.2, enter: kind !== 'deco' && kind !== 'church', floors: 1, h: 3.5, color: 0x8a7050, trim: 0x3f3022, roof: 'gable', style: 'cottage', ...e });
+  for (const [k, px, pz, rot, k2] of site.p) FARM_PROPS.push([k, x + px, z + pz, rot, k2]);
+}

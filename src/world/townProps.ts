@@ -1,6 +1,7 @@
 import type { Building, PropKind } from './layout';
 import { hash2 } from '../core/rng';
 import { COUNTY_SIGNS, LANDMARK_PROPS } from './landmarks';
+import { OUTPOSTS } from './outlands';
 import { JUNCTIONS, STREETS } from './streets';
 
 export type PropRow = [PropKind, number, number, number?, number?];
@@ -50,7 +51,7 @@ export function TOWN_PROPS(buildings: readonly Building[], base: readonly (reado
   }
   // Yards behind the houses, wares beside the shops
   for (const b of buildings) {
-    if (!b.district || b.poi === 'threepines') continue;
+    if (!b.district || b.poi === 'threepines' || OUTPOSTS.some((o) => o.id === b.poi)) continue;
     const h = (k: number) => hash2(Math.round(b.x), Math.round(b.z), 60 + k), hw = b.w / 2, hd = b.d / 2, P = (k: PropKind, x: number, z: number, r: number, rot = 0, road = 3.2) => { const [X, Z] = loc(b, x, z); return put(k, X, Z, r, road, rot + { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }[b.door]); };
     if (b.home) {
       const back = ([['firewood', 0.9], ['laundry', 1.6], ['outhouse', 1], ['garden', 1.7], [b.poi === 'juniper' ? 'pinetree' : 'tree', 1], ['coop', 1.1], ['rainbarrel', 0.5]] as [PropKind, number][]);

@@ -12,7 +12,7 @@ export const CHANGES: ChangeProp[] = [
   ...set(camp('bez_mira'), ['notice', 566, -72, -1.57], ['cratestack', 596, -64], ['wagon', 590, -96, 0.4], ['barrel', 599, -66]),
   // Side stories
   ...set(f('porch_fixed'), ['planter', -42.4, -39.4], ['bench', -36.8, -39.6, 0]), ...set(f('garden_bench'), ['garden', -447, 362.4], ['bench', -451.4, 362.2, 0], ['planter', -453.6, 362.4]), ...set(f('garden_beans'), ['garden', -447, 362.4], ['rainbarrel', -452, 362.6], ['scarecrow', -447, 366.4]),
-  ...set(f('lamp_a'), ['lamp', 5, -1177]), ...set(f('lamp_b'), ['lamp', 59, -1197]), ...set(f('stone_named'), ['planter', -583.4, 71.4]), ...set(f('fair_scale'), ['notice', 380, -434, 1.57]), ...set(f('courier_out'), ['notice', -1.6, 3.4]),
+  ...set(f('lamp_a'), ['lamp', 5, -1177]), ...set(f('lamp_b'), ['lamp', 59, -1197]), ...set(f('stone_named'), ['planter', -593.5, 71.8]), ...set(f('fair_scale'), ['notice', 380, -434, 1.57]), ...set(f('courier_out'), ['notice', -1.6, 3.4]),
   // The accord
   ...set(f('m17_wagon'), ['wagon', 89, -5.4, 0]), ...set(f('m17_wagon2'), ['wagon', 964.6, 116, 0]), ...set(f('m17_wagon3'), ['wagon', 826, 744.8, 1.57]), ...set(f('mercy_meetings'), ['bench', -478, 360.4, 0], ['notice', -480.4, 360.4]),
   ...set(f('support_markets'), ['stand', 416, -389, 0], ['stand', -474, -386.6, 0], ['stand', 72, -1126, 0]), ...set(f('support_records'), ['notice', 24, 65, 0], ['bench', 27, 65, 0], ['notice', -84, 1144.6, 0]), ...set(f('support_roads'), ['bench', 14, 744, 1.57], ['lamp', 14, 747], ['bench', 590, -300, 0], ['lamp', 593, -300], ['trough', 520, 1016, 0]),

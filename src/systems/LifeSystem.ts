@@ -61,7 +61,8 @@ export class LifeSystem {
   }
   private door(f: FolkDef): [number, number] {
     const own = f.homeId ? BUILDINGS.find((b) => b.id === f.homeId) : undefined, homes = BUILDINGS.filter((b) => b.poi === f.poi && b.home), hs = homes.length ? homes : BUILDINGS.filter((b) => b.poi === f.poi && b.kind === 'deco');
-    const b = own ?? hs[f.seed % Math.max(1, hs.length)] ?? BUILDINGS.find((q) => q.poi === f.poi)!;
+    const b = own ?? hs[f.seed % Math.max(1, hs.length)] ?? BUILDINGS.find((q) => q.poi === f.poi);
+    if (!b) { const p = POIS.find((q) => q.id === f.poi)!, k = f.seed % 7; return this.g.world.freeNear(p.x - 9 + k * 3, p.z - 10, 0.5, 8) ?? p.safe; } // people of the camps sleep under canvas
     return L(b, 0, b.d / 2 + 0.9);
   }
 

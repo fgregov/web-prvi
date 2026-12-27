@@ -18,7 +18,7 @@ export function mapBody(app: App, close: () => void): HTMLElement {
   const draw = () => {
     if (!cv.isConnected) return; const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1), W = r.width, H = r.height; if (!W || !H) return;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-    v.resize(W, H); if (first) { first = false; v.fit(); }
+    v.resize(W, H); if (first) { first = false; v.around(p.x, p.z); }
     const c = cv.getContext('2d')!; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#cdb88a'; c.fillRect(0, 0, cv.width, cv.height); const z = v.ppm * 2 * dpr;
     c.setTransform(z, 0, 0, z, (W / 2) * dpr - ((v.cx + WORLD.half) / 2) * z, (H / 2) * dpr - ((v.cz + WORLD.half) / 2) * z); c.imageSmoothingQuality = 'high'; c.drawImage(app.mapImage, 0, 0); c.lineWidth = 2; c.strokeStyle = '#5b4330'; c.strokeRect(0, 0, WORLD.half, WORLD.half); c.setTransform(dpr, 0, 0, dpr, 0, 0);
     hits = drawMarkers(c, g, { S: W, H, cx: v.cx, cz: v.cz, ppm: v.ppm, clampEdge: false, filters: f, yaw: app.input.yaw, route, selected: sel?.id }); drawFrame(c, W, H, v.scale());
