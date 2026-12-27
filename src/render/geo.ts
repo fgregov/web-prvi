@@ -39,11 +39,12 @@ export class Geo {
       if (this.bind) { const w = this.bind(V.x, V.y, V.z); for (let k = 0; k < 4; k++) { this.si.push(w[k]?.[0] ?? 0); this.sw.push(w[k]?.[1] ?? 0); } }
       V.set(nx, ny, nz).applyMatrix3(N3).normalize(); this.n.push(V.x, V.y, V.z);
       this.c.push(C.r, C.g, C.b); this.m.push(this.mat);
-      const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+      // Bark runs up the trunk; its sides are told from the ends by the real, scaled slope, because trunks taper a lot
+      const bark = this.mat === MAT.bark, ax = Math.abs(nx), ay = Math.abs(ny) * (bark ? Math.max(sx, sz) / sy : 1), az = Math.abs(nz);
       let u: number, v: number;
       if (ay > ax && ay > az) { u = (pz * sz) / 2; v = (px * sx) / 2; if (sx > sz * 1.6 && !t.v) [u, v] = [v, u]; } else if (ax > az) { u = (pz * sz) / 2; v = (py * sy) / 2; } else { u = (px * sx) / 2; v = (py * sy) / 2; }
       // Boards follow the long side of narrow upright pieces; each piece starts at another place in the texture
-      if (t.v || (sy > sx * 1.8 && sy > sz * 1.8 && ay < 0.5)) [u, v] = [v, u];
+      if (t.v || (!bark && sy > sx * 1.8 && sy > sz * 1.8 && ay < 0.5)) [u, v] = [v, u];
       this.u.push(u * this.tile + this.ju, v * this.tile + this.jv);
     }
   }

@@ -48,13 +48,16 @@ function open() {
     ...s, minWidth: 960, minHeight: 600, show: false, backgroundColor: '#251f1a', title: 'Dust & Oath', autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, nodeIntegrationInWorker: false, nodeIntegrationInSubFrames: false, sandbox: true, webSecurity: true, webviewTag: false, spellcheck: false, navigateOnDragDrop: false, devTools: !app.isPackaged, additionalArguments: [`--dust-version=${app.getVersion()}`] },
   });
-  win.once('ready-to-show', () => { if (s.maximized && !s.fullscreen) win.maximize(); win.show(); win.focus(); });
+  // Shown with its first picture; if that takes long, the window opens anyway instead of leaving the player with nothing
+  let shown = false; const show = () => { if (shown || !win || win.isDestroyed()) return; shown = true; if (s.maximized && !s.fullscreen) win.maximize(); win.show(); win.focus(); };
+  win.once('ready-to-show', show); setTimeout(show, 4000);
   const c = win.webContents;
   c.setWindowOpenHandler(() => ({ action: 'deny' }));
   for (const e of ['will-navigate', 'will-redirect']) c.on(e, (ev, url) => { if (url !== HOME) { ev.preventDefault(); log('blocked', url.slice(0, 200)); } });
   c.on('will-attach-webview', (ev) => ev.preventDefault());
   c.on('did-fail-load', (_e, code, text, url, main) => { if (main && code !== -3) failure('The game files could not be opened', `${text} (${code}). Reinstalling the game usually repairs this.`); });
   c.on('render-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') failure('The game stopped unexpectedly', `Reason: ${d.reason}. Loading the last autosave continues where the game last saved.`); });
+  c.on('did-finish-load', () => log('window', 'game page loaded'));
   c.on('unresponsive', () => log('window', 'unresponsive'));
   c.on('console-message', (e) => { if (e.level === 'error') log('game', String(e.message).slice(0, 600)); });
   c.on('before-input-event', (ev, k) => { if (k.type === 'keyDown' && !k.isAutoRepeat && (k.code === 'F11' || (k.alt && k.code === 'Enter'))) { ev.preventDefault(); win.setFullScreen(!win.isFullScreen()); } });

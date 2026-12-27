@@ -45,6 +45,8 @@ export class SceneRenderer {
   private lights: THREE.PointLight[] = [];
   private env: THREE.WebGLRenderTarget | undefined; private envKey = ''; private pmrem: THREE.PMREMGenerator | undefined;
   private views = new Map<string, View>();
+  /** People drawn in the last frame, by model tier; for the developer view and measurements. */
+  crowd() { const l = [...this.views.values()].filter((v) => v.h && v.root.visible); return { near: l.filter((v) => v.h!.near.visible).length, far: l.filter((v) => v.h!.far.visible).length }; }
   private player!: View; private playerLook = '';
   private horse!: View; private horseType = '';
   private objs = new Map<string, THREE.Object3D>();

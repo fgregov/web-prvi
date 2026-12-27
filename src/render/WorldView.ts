@@ -141,21 +141,40 @@ diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.6)*(.8+.22*vn(gp*.045)+.18*vn(gp*.
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     return t;
   }
+  /**
+   * River and creeks: a strip in nine columns that knows its depth and its own direction, so the bed shows through near the
+   * banks, the middle is dark, ripples run downstream and the surface takes the colour of the sky at a flat angle.
+   */
   private river() {
-    const pos: number[] = [], idx: number[] = [];
-    for (const [line, half, y] of [[RIVER, 21, WORLD.waterY], ...CREEKS.map((c) => [c.pts, 21 / c.w, WORLD.waterY - 0.02] as const)] as const) { const base = pos.length / 3, long = line.reduce((s, p, i) => s + (i ? dist2(p[0], p[1], line[i - 1]![0], line[i - 1]![1]) : 0), 0), P = new THREE.CatmullRomCurve3(line.map(([x, z]) => new THREE.Vector3(x, y, z)), false, 'catmullrom', line === RIVER ? 0.5 : 0.2).getPoints(Math.round(long / 10)); P.forEach((p, i) => {
-      const a = P[Math.max(0, i - 1)]!, b = P[Math.min(P.length - 1, i + 1)]!, l = Math.hypot(b.x - a.x, b.z - a.z), nx = (-(b.z - a.z) / l) * half, nz = ((b.x - a.x) / l) * half;
-      pos.push(p.x + nx, y, p.z + nz, p.x - nx, y, p.z - nz);
-      if (i) { const k = base + i * 2; idx.push(k - 2, k - 1, k, k, k - 1, k + 1); }
-    }); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.MeshPhongMaterial({ color: 0x3f7f86, transparent: true, opacity: 0.84, shininess: 90, specular: 0x9fc4c0, side: THREE.DoubleSide });
+    const pos: number[] = [], idx: number[] = [], wet: number[] = [], N = 9;
+    for (const [line, half, y] of [[RIVER, 21, WORLD.waterY], ...CREEKS.map((c) => [c.pts, 21 / c.w, WORLD.waterY - 0.02] as const)] as const) {
+      const base = pos.length / 3, long = line.reduce((s, p, i) => s + (i ? dist2(p[0], p[1], line[i - 1]![0], line[i - 1]![1]) : 0), 0), P = new THREE.CatmullRomCurve3(line.map(([x, z]) => new THREE.Vector3(x, y, z)), false, 'catmullrom', line === RIVER ? 0.5 : 0.2).getPoints(Math.round(long / 7)); let run = 0;
+      P.forEach((p, i) => {
+        const a = P[Math.max(0, i - 1)]!, b = P[Math.min(P.length - 1, i + 1)]!, l = Math.hypot(b.x - a.x, b.z - a.z), nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l; if (i) run += dist2(p.x, p.z, a.x, a.z);
+        for (let c = 0; c < N; c++) { const o = (1 - (2 * c) / (N - 1)) * half, x = p.x + nx * o, z = p.z + nz * o; pos.push(x, y, z); wet.push(Math.max(-0.4, y - this.w.terrain.height(x, z)), run, o); }
+        if (i) for (let c = 1; c < N; c++) { const k = base + i * N + c; idx.push(k - N - 1, k - N, k - 1, k - 1, k - N, k); }
+      });
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aWet', new THREE.Float32BufferAttribute(wet, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.MeshPhongMaterial({ color: 0xffffff, transparent: true, shininess: 210, specular: 0xb8b0a0, side: THREE.DoubleSide });
     m.onBeforeCompile = (s) => {
       s.uniforms['uT'] = this.water;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;uniform float uT;\n' + NOISE)
-        .replace('#include <color_fragment>', '#include <color_fragment>\nfloat r1=vn(vec2(vW.x*.5,vW.z*.16-uT*.5)),r2=vn(vec2(vW.x*1.7+3.,vW.z*.6-uT*1.1));diffuseColor.rgb*=.78+.35*r1;diffuseColor.rgb+=smoothstep(.74,.9,r1*.5+r2*.55)*.25;')
-        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(normal+vec3(r1-.5,0.,r2-.5)*.35);');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aWet;varying vec3 vWet;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWet=aWet;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vWet;uniform float uT;
+${NOISE}
+float wave(vec2 p){return vn(vec2(p.x*.42-uT*.55,p.y*.8))*.5+vn(vec2(p.x*1.15-uT*1.25+7.,p.y*1.9+uT*.12))*.32+vn(vec2(p.x*3.1-uT*1.9,p.y*4.3-uT*.4))*.18;}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+vec2 wp=vWet.yz;float dp=vWet.x+(vn(wp*.35)-.5)*.22,wv=wave(wp),fade=1./(1.+dot(vViewPosition,vViewPosition)*.0009),e=.22;
+vec2 gr=vec2(wave(wp+vec2(e,0.))-wv,wave(wp+vec2(0.,e))-wv)*fade;
+diffuseColor.rgb=mix(vec3(.23,.2,.115),vec3(.034,.07,.058),smoothstep(.05,1.5,dp));
+float foam=smoothstep(.3,.04,dp)*smoothstep(.5,.72,vn(wp*vec2(1.1,1.6)-vec2(uT*.35,0.)))+smoothstep(.76,.84,wv)*.1*fade;
+diffuseColor.rgb+=foam*vec3(.34,.36,.33);diffuseColor.a=clamp(smoothstep(-.02,.16,dp)*(.6+.36*smoothstep(.1,1.1,dp)),0.,1.);`)
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(normal+(viewMatrix*vec4(gr.x,0.,gr.y,0.)).xyz*.62);')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#ifdef USE_FOG
+{float c=clamp(dot(normal,normalize(vViewPosition)),0.,1.),fr=.03+.9*pow(1.-c,4.2);vec3 sk=mix(fogColor,fogColor*vec3(.5,.68,.98),smoothstep(.05,.6,c+gr.x*.8));totalEmissiveRadiance+=sk*fr*.92;diffuseColor.rgb*=1.-fr;diffuseColor.a=max(diffuseColor.a,fr*smoothstep(-.02,.1,dp));}
+#endif`);
     };
     const o = new THREE.Mesh(g, m); o.receiveShadow = true;
     this.group.add(o);

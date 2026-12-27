@@ -78,7 +78,7 @@ export function plantGeo(k: PlantKind, far: boolean): THREE.BufferGeometry {
   g.mat = MAT.bark;
   switch (k) {
     case 'pine': {
-      const H = 7.4; g.cyl(0, H / 2 - 0.2, 0, 0.03, 0.23, H, 0x7a5c44, {}, far ? 5 : 9); const tiers = far ? 8 : 17;
+      const H = 7.4; g.cyl(0, H / 2 - 0.2, 0, 0.03, 0.23, H, 0x87786a, {}, far ? 5 : 9); const tiers = far ? 8 : 17;
       for (let i = 0; i < tiers; i++) {
         const t = i / (tiers - 1), y = 1.35 + t * (H - 1.6), R = (2.05 * (1 - t) ** 0.85 + 0.22) * (0.86 + h(i, 1) * 0.28), m = far ? 5 : Math.round(7 - t * 2);
         for (let j = 0; j < m; j++) { const a = (j / m) * 6.283 + i * 1.9 + h(i, j) * 0.5, dir = V(Math.cos(a), -0.28 + t * 0.55, Math.sin(a)).normalize(), side = V(-Math.sin(a), 0, Math.cos(a)), W = R * (far ? 1.25 : 0.95), n = V(Math.cos(a) * 0.65, 0.75, Math.sin(a) * 0.65).normalize(); c.setHSL(0.3 + h(j, i) * 0.035, 0.27, 0.2 + t * 0.075 + h(i, j + 5) * 0.05); l.quad('pine', V(0, y, 0).addScaledVector(side, -W / 2), dir.clone().multiplyScalar(R), side.clone().multiplyScalar(W).add(V(0, (h(i, j + 2) - 0.5) * 0.5, 0)), n, c); }
@@ -86,7 +86,7 @@ export function plantGeo(k: PlantKind, far: boolean): THREE.BufferGeometry {
       const cap = c.setHSL(0.31, 0.25, 0.27); for (const a of [0, 1.57]) l.quad('pine', V(Math.cos(a) * -0.42, H - 1.5, Math.sin(a) * -0.42), V(0, 1.7, 0), V(Math.cos(a) * 0.84, 0, Math.sin(a) * 0.84), up, cap); break;
     }
     case 'oak': {
-      const n = far ? 6 : 10; g.cyl(0, 1.05, 0, 0.2, 0.36, 2.3, 0x7a624a, { rz: 0.05 }, n); const B = [[0.75, 2.6, 0.2, -0.75, 0.1], [-0.7, 2.75, -0.1, 0.7, -0.15], [0.1, 2.9, 0.65, 0.1, 0.65], [0, 2.9, -0.7, -0.1, -0.7]] as const; if (!far) for (const [bx, by, bz, rz, rx] of B) g.cyl(bx * 0.6, by - 0.15, bz * 0.6, 0.06, 0.15, 1.7, 0x7a624a, { rz, rx }, 7);
+      const n = far ? 6 : 10; g.cyl(0, 1.05, 0, 0.2, 0.36, 2.3, 0x8a7d6e, { rz: 0.05 }, n); const B = [[0.75, 2.6, 0.2, -0.75, 0.1], [-0.7, 2.75, -0.1, 0.7, -0.15], [0.1, 2.9, 0.65, 0.1, 0.65], [0, 2.9, -0.7, -0.1, -0.7]] as const; if (!far) for (const [bx, by, bz, rz, rx] of B) g.cyl(bx * 0.6, by - 0.15, bz * 0.6, 0.06, 0.15, 1.7, 0x8a7d6e, { rz, rx }, 7);
       const puffs = [[0, 3.55, 0, 1.45], [1.15, 3.05, 0.35, 1.1], [-1.1, 3.2, -0.3, 1.15], [0.2, 3.05, 1.1, 1], [-0.1, 3.15, -1.15, 1.05], [0.35, 4.35, -0.15, 1.05], [-0.55, 4.15, 0.45, 0.9]] as const, mid = V(0, 3.1, 0);
       puffs.forEach(([px, py, pz, r], i) => { const m = far ? 4 : 15; for (let j = 0; j < m; j++) { const yy = 1 - (2 * (j + 0.5)) / m, a = j * 2.4 + i, q = Math.sqrt(1 - yy * yy), d = V(Math.cos(a) * q, yy * 0.8, Math.sin(a) * q), at = V(px, py, pz).addScaledVector(d, r * (far ? 0.42 : 0.7)), nn = at.clone().sub(mid).add(V(0, 0.45, 0)).normalize(), S = r * (far ? 1.65 : 0.98 + h(i, j) * 0.3), t1 = V(-Math.sin(a + j), (h(j, i) - 0.5) * 0.9, Math.cos(a + j)).normalize(), t2 = d.clone().multiplyScalar(0.35).add(up).cross(t1).normalize(); c.setHSL(0.215 + h(i, j + 3) * 0.05, 0.32, 0.19 + (at.y - 2.2) * 0.045 + h(j, i + 9) * 0.045); l.quad('leaf', at.clone().addScaledVector(t1, -S / 2).addScaledVector(t2, -S / 2), t1.multiplyScalar(S), t2.multiplyScalar(S), nn, c); } }); break;
     }

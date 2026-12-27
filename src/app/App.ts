@@ -266,6 +266,8 @@ export class App {
   }
   private roomT = 0; private bar: { b: (typeof BUILDINGS)[number]; d: number; n: number } | undefined;
   private nearFire(x: number, z: number) { let d = 99; for (const f of this.r.world.fires as THREE.Vector3[]) d = Math.min(d, dist2(f.x, f.z, x, z)); return Math.max(0, 1 - d / 14); }
+  /** Smoothed time between frames. */
+  get frameMs() { return 1000 / Math.max(1, this.fps); }
   private perf(raw: number, dt: number) {
     if (raw > 0.5) return; this.fps += ((raw > 0 ? 1 / raw : 60) - this.fps) * 0.05; this.slowT = this.fps < 24 ? this.slowT + dt : 0;
     if (this.slowT > 6 && !this.slowTold && this.settings.quality !== 'low') { this.slowTold = true; this.sim?.toast('The frame rate is low. Lower the quality in Settings.', 'warn'); }
