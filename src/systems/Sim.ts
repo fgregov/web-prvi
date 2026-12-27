@@ -13,13 +13,14 @@ import { Rng } from '../core/rng';
 import type { EvidenceId, RecordId, GameState, HorseState, RepScale, WeatherKind } from '../state';
 import type { World } from '../world/World';
 import type { Nav } from '../world/nav';
-import { BUILDINGS, FURN, L, doorPoint, doorYaw, type Building, type Prop } from '../world/layout';
+import { BUILDINGS, furnOf, L, doorPoint, doorYaw, type Building, type Prop } from '../world/layout';
 import { POIS, WORLD, poiById } from '../world/worldDefinition';
 import { ActorSystem } from './ActorSystem';
 import { CombatSystem } from './CombatSystem';
 import { EconomySystem } from './EconomySystem';
 import { EncounterSystem } from './EncounterSystem';
 import { LawSystem } from './LawSystem';
+import { CardTables } from './CardTables';
 import { LifeSystem } from './LifeSystem';
 import { LodgingSystem } from './LodgingSystem';
 import { MiniGame } from './MiniGame';
@@ -42,7 +43,7 @@ export class Sim {
   readonly bus = new EventBus<SimEvents>();
   readonly quests: QuestSystem; readonly eco: EconomySystem; readonly law: LawSystem; readonly combat: CombatSystem;
   readonly enc: EncounterSystem; readonly act: ActorSystem; readonly cards: MiniGame;
-  readonly life: LifeSystem; readonly well: WellbeingSystem; readonly lodge: LodgingSystem;
+  readonly life: LifeSystem; readonly tables: CardTables; readonly well: WellbeingSystem; readonly lodge: LodgingSystem;
   /** Mounting or dismounting in progress. Never saved: until it commits, the saved state is simply the old one. */
   transition: { kind: 'mount' | 'dismount'; t: number; dur: number; side: 1 | -1; from: [number, number]; to: [number, number]; cues: number } | null = null;
   /** Horse gait for animation and sound; `phase` counts full strides. */
@@ -71,7 +72,7 @@ export class Sim {
   constructor(readonly world: World, readonly nav: Nav, readonly s: GameState) {
     this.rng = new Rng(s.world.rng);
     this.quests = new QuestSystem(this); this.eco = new EconomySystem(this); this.law = new LawSystem(this); this.combat = new CombatSystem(this);
-    this.enc = new EncounterSystem(this); this.act = new ActorSystem(this); this.life = new LifeSystem(this); this.well = new WellbeingSystem(this); this.lodge = new LodgingSystem(this); this.cards = new MiniGame(this);
+    this.enc = new EncounterSystem(this); this.act = new ActorSystem(this); this.life = new LifeSystem(this); this.tables = new CardTables(this); this.well = new WellbeingSystem(this); this.lodge = new LodgingSystem(this); this.cards = new MiniGame(this);
     for (const id of ['gate_main', 'gate_side']) world.col.setOff(id, !!s.world.flags[id]);
     nav.invalidate('gray_lantern');
     if (!SAGE.length) { const r = new Rng(77); for (let i = 0; i < 3000 && SAGE.length < 34; i++) { const x = r.range(-700, 700), z = r.range(-700, 700), rv = world.terrain.riverAt(x, z); if (rv > 18 && rv < 60 && world.walkable(x, z, 0.6) && !world.poiAt(x, z)) SAGE.push([x, z]); } const q = new Rng(78); for (let i = 0; i < 9000 && SAGE.length < 74; i++) { const x = q.range(-1500, 1500), z = q.range(-1500, 1500), rv = world.terrain.riverAt(x, z); if (Math.max(Math.abs(x), Math.abs(z)) > 760 && rv > 14 && rv < 90 && world.walkable(x, z, 0.6) && !world.poiAt(x, z)) SAGE.push([x, z]); } }
@@ -262,6 +263,7 @@ export class Sim {
   abandon(id: string) { return this.quests.abandon(id); }
   /* ── Seats, doors and signs ── */
   /** The seat the player is resting on. Not saved; any movement stands the player up. */
+  private squeeze = 0;
   seat: { x: number; z: number; yaw: number } | null = null;
   sit(x: number, z: number, yaw: number) { const p = this.s.player; this.seat = { x: p.position.x, z: p.position.z, yaw }; p.position.x = x; p.position.z = z; p.position.y = this.world.ground(x, z); p.yaw = this.moveYaw = yaw; p.weaponDrawn = false; this.playerSpeed = 0; this.syncPrev(); }
   stand() { const q = this.seat, p = this.s.player; if (!q) return; this.seat = null; const f = this.world.walkable(q.x, q.z, 0.36) ? [q.x, q.z] : this.world.freeNear(p.position.x, p.position.z, 0.4, 4) ?? [q.x, q.z]; p.position.x = f[0]!; p.position.z = f[1]!; p.position.y = this.world.ground(f[0]!, f[1]!); this.syncPrev(); }
@@ -271,7 +273,7 @@ export class Sim {
       const m = (Sim.way = new Map<string, Wayside[]>()), add = (w: Wayside) => { const k = Math.floor(w.x / 8) + ':' + Math.floor(w.z / 8), l = m.get(k); if (l) l.push(w); else m.set(k, [w]); };
       for (const p of this.world.props) if (p.k === 'bench') add({ k: 'sit', x: p.x, z: p.z, yaw: p.rot, r: 1.7 }); else if (p.k === 'signpost') add({ k: 'sign', x: p.x, z: p.z, yaw: 0, r: 2.2, p }); else if (p.k === 'notice') add({ k: 'notice', x: p.x, z: p.z, yaw: 0, r: 2.2, p });
       for (const c of CHANGES) if (c.k === 'bench') add({ k: 'sit', x: c.x, z: c.z, yaw: c.rot ?? 0, r: 1.7, on: c.if }); else if (c.k === 'notice') add({ k: 'notice', x: c.x, z: c.z, yaw: 0, r: 2.2, on: c.if });
-      for (const b of BUILDINGS) if (!b.enter && ['home', 'deco'].includes(b.kind)) { const [dx, dz] = doorPoint(b.id, 0.3); add({ k: 'door', x: dx, z: dz, yaw: 0, r: 2, b }); } else if (b.enter) for (const f of FURN[b.kind] ?? []) if (f.k === 'chair') { const [cx, cz] = L(b, f.x, f.z); add({ k: 'sit', x: cx, z: cz, yaw: (f.rot ?? 0) + doorYaw[b.door], r: 1.2 }); }
+      for (const b of BUILDINGS) if (!b.enter && ['home', 'deco'].includes(b.kind)) { const [dx, dz] = doorPoint(b.id, 0.3); add({ k: 'door', x: dx, z: dz, yaw: 0, r: 2, b }); } else if (b.enter) for (const f of furnOf(b)) if (f.k === 'chair') { const [cx, cz] = L(b, f.x, f.z); add({ k: 'sit', x: cx, z: cz, yaw: (f.rot ?? 0) + doorYaw[b.door], r: 1.2 }); }
     }
     const i = Math.floor(x / 8), j = Math.floor(z / 8); let best: Wayside | undefined, bd = 9;
     for (let a = i - 1; a <= i + 1; a++) for (let c = j - 1; c <= j + 1; c++) for (const w of Sim.way.get(a + ':' + c) ?? []) { const d = dist2(w.x, w.z, x, z); if (d < w.r && d < bd && (!w.on || w.on(this.s)) && !(w.k === 'sit' && this.actors.some((q) => !q.hidden && dist2(q.x, q.z, w.x, w.z) < 0.7))) { best = w; bd = d; } }
@@ -537,7 +539,7 @@ export class Sim {
     if (this.transition) this.transit(dt); else if (this.seat) this.playerSpeed = 0; else if (p.mounted) this.ride(dt, it); else this.onFoot(dt, it);
     p.position.y = this.world.ground(p.position.x, p.position.z);
     if (!Number.isFinite(p.position.x + p.position.z)) { Object.assign(p.position, p.lastSafePosition); this.debug.push('NaN position corrected'); }
-    this.act.update(dt); this.life.update(dt);
+    this.act.update(dt); this.life.update(dt); this.tables.update(dt);
     this.law.update(dt);
     this.enc.update(dt);
     this.places(dt);
@@ -569,15 +571,22 @@ export class Sim {
     }
     this.playerSpeed = Math.hypot(V[0], V[1]); const dir = this.playerSpeed > 0.02 ? yawOf(V[0], V[1]) : this.moveYaw;
     if (sprint) { p.stamina = Math.max(0, p.stamina - 10 * dt); this.restT = 0; } else { this.restT += dt; if (this.restT > 0.7) p.stamina = Math.min(100, p.stamina + 18 * this.well.staminaRegenMultiplier() * dt); }
-    if (it.aim) p.yaw = turnTo(p.yaw, it.aimYaw, dt * 14); else if (len > 0.01) p.yaw = turnTo(p.yaw, this.moveYaw, dt * lerp(9.5, 6.5, clamp((this.playerSpeed - 2) / 3.5, 0, 1)));
+    if (this.dialogue?.actor && this.lastTalk && !this.lastTalk.hidden) p.yaw = turnTo(p.yaw, yawOf(this.lastTalk.x - p.position.x, this.lastTalk.z - p.position.z), dt * 6);
+    else if (it.aim) p.yaw = turnTo(p.yaw, it.aimYaw, dt * 14); else if (len > 0.01) p.yaw = turnTo(p.yaw, this.moveYaw, dt * lerp(9.5, 6.5, clamp((this.playerSpeed - 2) / 3.5, 0, 1)));
     if (this.playerSpeed > 0.02) {
       const sx = Math.sin(dir), sz = Math.cos(dir), v = this.playerSpeed * this.slopeFactor(p.position.x, p.position.z, sx, sz) * dt;
       let [x, z] = this.world.move(p.position.x, p.position.z, sx * v, sz * v, 0.38);
       // Likovi i vlastiti konj
-      for (const a of this.actors) if (!a.hidden && a.st !== 'defeated' && a.st !== 'escort' && a.st !== 'surrender' && Math.abs(a.x - x) < 1 && Math.abs(a.z - z) < 1) { const d = dist2(a.x, a.z, x, z), R = a.kind === 'horse' ? 0.9 : 0.62; if (d < R && d > 0.01) { const q = this.world.move(x, z, ((x - a.x) / d) * (R - d), ((z - a.z) / d) * (R - d), 0.38); x = q[0]; z = q[1]; } }
+      let touch = false; // whoever cannot get out of the way is squeezed past after a moment, so nobody can lock the player in
+      for (const a of this.actors) if (!a.hidden && a.st !== 'defeated' && a.st !== 'escort' && a.st !== 'surrender' && Math.abs(a.x - x) < 1 && Math.abs(a.z - z) < 1) {
+        const d = dist2(a.x, a.z, x, z), soft = !!a.folk && a.st !== 'flee', R = a.kind === 'horse' ? 0.9 : soft ? 0.36 : 0.62;
+        // Townspeople who stand or walk in the way step aside, so a crowd never closes a porch or a door
+        if (soft && d < 0.62 && !['sit', 'drink', 'bar', 'cards', 'piano'].includes(a.act ?? '')) { const s = (a.x - x) * sz - (a.z - z) * sx >= 0 ? 1 : -1, k = Math.min(0.62 - d, dt * 1.7), q = this.world.move(a.x, a.z, (sz * s * 0.8 + sx * 0.35) * k, (-sx * s * 0.8 + sz * 0.35) * k, 0.28); a.x = q[0]; a.z = q[1]; if (a.st === 'idle') a.st = 'travel'; }
+        if (d < R && !a.hostile && a.kind === 'human') { touch = true; if (this.squeeze > 0.35) continue; }
+        if (d < R && d > 0.01) { const q = this.world.move(x, z, ((x - a.x) / d) * (R - d), ((z - a.z) / d) * (R - d), 0.38); x = q[0]; z = q[1]; } }
       const h = this.horse(), hd = dist2(h.x, h.z, x, z);
       if (hd < 0.85 && hd > 0.01) { const q = this.world.move(x, z, ((x - h.x) / hd) * (0.85 - hd), ((z - h.z) / hd) * (0.85 - hd), 0.38); x = q[0]; z = q[1]; }
-      const m = dist2(x, z, p.position.x, p.position.z);
+      const m = dist2(x, z, p.position.x, p.position.z); this.squeeze = touch ? Math.min(1.2, this.squeeze + (m < v * 0.55 || this.squeeze > 0.35 ? dt : -dt)) : Math.max(0, this.squeeze - dt * 3); if (this.squeeze < 0) this.squeeze = 0;
       // Along a wall only what is left of the motion counts, so the legs never run on the spot
       if (m < v * 0.75) { const k = Math.max(m / Math.max(v, 1e-6), want > 0 && m > 1e-4 ? 0.25 : 0); V[0] *= k; V[1] *= k; this.playerSpeed *= k; }
       p.position.x = x; p.position.z = z;

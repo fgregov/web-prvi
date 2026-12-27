@@ -109,11 +109,16 @@ export const doorPoint = (id: string, out = 2.2): [number, number] => { const q 
 export interface Furn { k: string; x: number; z: number; w: number; d: number; h: number; soft?: boolean; rot?: number }
 const f = (k: string, x: number, z: number, w: number, d: number, h: number): Furn => ({ k, x, z, w, d, h });
 const c = (x: number, z: number, rot = 0): Furn => ({ k: 'chair', x, z, w: 0.5, d: 0.5, h: 0.95, soft: true, rot });
+const stool = (x: number, z: number, rot: number, k = 'stool'): Furn => ({ k, x, z, w: 0.4, d: 0.4, h: 0.7, soft: true, rot });
 const soft = (k: string, x: number, z: number, w: number, d: number, h: number): Furn => ({ k, x, z, w, d, h, soft: true });
 /** Interior partition along local z with a 1.4 m opening centred on `gap`. */
 const part = (z: number, x0: number, x1: number, gap: number): Furn[] => [f('iwall', (x0 + gap - 1) / 2, z, gap - 1 - x0, 0.14, 3), f('iwall', (gap + 1 + x1) / 2, z, x1 - gap - 1, 0.14, 3), { k: 'lintel', x: gap, z, w: 2, d: 0.14, h: 2.3, soft: true }];
 export const FURN: Partial<Record<BKind, Furn[]>> = {
-  salon: [f('counter', -3.5, -4, 9, 0.9, 1.1), f('bottles', -3.5, -6.6, 8, 0.5, 2.2), f('table', 5.2, -1.6, 1.4, 1.4, 0.8), f('table', 5.2, 3.2, 1.4, 1.4, 0.8), f('table', -5.2, 1.8, 1.4, 1.4, 0.8), f('piano', -8.2, -1, 0.9, 2, 1.4), f('bed', 7.6, -5.2, 1.5, 2.5, 0.6), c(5.2, -2.9, 0), c(5.2, -0.3, Math.PI), c(3.7, -1.6, Math.PI / 2), c(6.7, -1.6, -Math.PI / 2), c(5.2, 1.9, 0), c(5.2, 4.5, Math.PI), c(3.7, 3.2, Math.PI / 2), c(6.7, 3.2, -Math.PI / 2), c(-5.2, 0.4, 0), c(-5.2, 3.2, Math.PI), c(-6.7, -1, -Math.PI / 2)],
+  // The Hollow Bell: counter on the left, piano on the left wall, two card tables, and a small guest room behind a wall
+  salon: [f('counter', -3.5, -4, 9, 0.9, 1.1), f('bottles', -3.5, -6.6, 8, 0.5, 2.2), ...part(-3.62, 2.3, 9, 3.6), f('iwall', 2.3, -5.2, 0.14, 3.2, 3), f('bed', 7.6, -5.2, 1.5, 2.5, 0.6), f('washstand', 5.2, -6.5, 0.8, 0.6, 0.9),
+    f('cardtable', 5.2, -1.6, 1.4, 1.4, 0.8), f('cardtable', 5.2, 3.2, 1.4, 1.4, 0.8), f('table', -5.2, 1.8, 1.4, 1.4, 0.8), f('table', -5.4, 5.3, 1.3, 1.3, 0.8), { ...f('piano', -8.5, -1, 0.9, 1.6, 1.35), rot: -Math.PI / 2 }, stool(-7.6, -1, -Math.PI / 2, 'pianostool'),
+    c(5.2, -2.9, 0), c(5.2, -0.3, Math.PI), c(3.7, -1.6, Math.PI / 2), c(6.7, -1.6, -Math.PI / 2), c(5.2, 1.9, 0), c(5.2, 4.5, Math.PI), c(3.7, 3.2, Math.PI / 2), c(6.7, 3.2, -Math.PI / 2), c(-5.2, 0.4, 0), c(-5.2, 3.2, Math.PI), c(-6.6, 1.8, Math.PI / 2), c(-6.7, 5.3, Math.PI / 2), c(-4.1, 5.3, -Math.PI / 2),
+    ...[-7.4, -6.3, -5.2, -1.6, -0.5, 0.6].map((x) => stool(x, -3.05, Math.PI)), f('shelf', 8.6, 0.8, 0.5, 1.8, 1.9), soft('rug', 0, 3.4, 2.4, 3.4, 0.02)],
   hotel: [
     ...part(-1.7, -9, -3, -5.5), ...part(-1.7, -3, 3, 0.5), ...part(-1.7, 3, 9, 5.5), f('iwall', -3, -4.35, 0.14, 5.2, 3), f('iwall', 3, -4.35, 0.14, 5.2, 3),
     f('bed', -7.6, -5.4, 1.5, 2.4, 0.6), f('bed', -1.6, -5.4, 1.5, 2.4, 0.6), f('bed', 7.5, -5.3, 1.9, 2.6, 0.65), f('washstand', -4, -6.4, 0.9, 0.6, 0.9), f('washstand', 1.9, -6.4, 0.9, 0.6, 0.9), f('washstand', 4.2, -6.4, 0.9, 0.6, 0.9), f('wardrobe', 3.6, -3.6, 0.7, 1.4, 2),
@@ -154,6 +159,19 @@ export const FURN: Partial<Record<BKind, Furn[]>> = {
   workshop: [f('workbench', -2.6, -3.3, 4, 0.9, 0.95), f('workbench', 4.4, -0.8, 0.9, 3.4, 0.95), f('planks', -4.3, 1.6, 1.6, 3, 1.1), f('shelf', 2.2, -4, 3, 0.5, 2.1), f('sawtable', 0.8, -0.4, 1.4, 2.4, 0.9)],
 };
 
+const BAR = [f('counter', -1.6, -2.3, 6, 0.9, 1.1), f('bottles', -1.6, -4.6, 6, 0.5, 2.2), f('stove', 4.9, -3.9, 1, 1, 1.6)], bar = (...x: number[]) => x.map((q) => stool(q, -1.35, Math.PI));
+/** Rooms that are furnished differently from others of their kind. */
+const FURN_OF: Record<string, Furn[]> = {
+  // The Tin Lamp: a miners' room, piano against the right wall
+  cb_tavern: [...BAR, ...bar(-4.2, -3.2, 0.1, 1.1), { ...f('piano', 5.5, 0.1, 0.9, 1.6, 1.35), rot: Math.PI / 2 }, stool(4.6, 0.1, Math.PI / 2, 'pianostool'), f('cardtable', -3.8, 2.4, 1.4, 1.4, 0.8), f('cardtable', 3.4, 3.1, 1.4, 1.4, 0.8), c(-3.8, 1.1, 0), c(-3.8, 3.7, Math.PI), c(-5.2, 2.4, Math.PI / 2), c(-2.4, 2.4, -Math.PI / 2), c(3.4, 1.8, 0), c(4.8, 3.1, -Math.PI / 2), c(2, 3.1, Math.PI / 2)],
+  // The Heron's Leg: river trade, long tables by the window, piano on the left
+  rm_tavern: [...BAR, ...bar(-4.2, -3.2, 0.1, 1.1), { ...f('piano', -5.5, 1, 0.9, 1.6, 1.35), rot: -Math.PI / 2 }, stool(-4.6, 1, -Math.PI / 2, 'pianostool'), f('cardtable', 3.8, -0.3, 1.4, 1.4, 0.8), f('cardtable', 3.8, 3.2, 1.4, 1.4, 0.8), c(3.8, -1.6, 0), c(5.2, -0.3, -Math.PI / 2), c(2.4, -0.3, Math.PI / 2), c(3.8, 1.9, 0), c(5.2, 3.2, -Math.PI / 2), c(2.4, 3.2, Math.PI / 2), f('table', -3.6, 3.6, 1.2, 1.2, 0.8), c(-4.8, 3.6, Math.PI / 2), c(-2.4, 3.6, -Math.PI / 2)],
+  // The Last Whistle: travelers between trains, piano beside the door
+  sj_saloon: [...BAR, ...bar(-4.2, -3.2, 0.1, 1.1), { ...f('piano', -3.7, 4.5, 1.6, 0.9, 1.35), rot: 0 }, stool(-3.7, 3.6, 0, 'pianostool'), f('cardtable', 3.8, -0.3, 1.4, 1.4, 0.8), f('cardtable', 3.8, 3.2, 1.4, 1.4, 0.8), c(3.8, -1.6, 0), c(5.2, -0.3, -Math.PI / 2), c(2.4, -0.3, Math.PI / 2), c(3.8, 1.9, 0), c(5.2, 3.2, -Math.PI / 2), c(2.4, 3.2, Math.PI / 2), f('table', -4.2, 0.9, 1.2, 1.2, 0.8), c(-4.2, -0.2, 0), c(-5.3, 0.9, Math.PI / 2), c(-3.1, 0.9, -Math.PI / 2)],
+  // The Crosscut: loggers around the stove, no piano
+  jr_tavern: [...BAR, ...bar(-4.2, -3.2, 0.1, 1.1), f('cardtable', 3.8, -0.3, 1.4, 1.4, 0.8), f('table', -3.8, 2.2, 1.4, 1.4, 0.8), f('table', 3.8, 3.2, 1.4, 1.4, 0.8), c(3.8, -1.6, 0), c(5.2, -0.3, -Math.PI / 2), c(2.4, -0.3, Math.PI / 2), c(-3.8, 0.9, 0), c(-3.8, 3.5, Math.PI), c(-5.2, 2.2, Math.PI / 2), c(3.8, 1.9, 0), c(5.2, 3.2, -Math.PI / 2), c(2.4, 3.2, Math.PI / 2)],
+};
+export const furnOf = (b: Building): Furn[] => FURN_OF[b.id] ?? FURN[b.kind] ?? [];
 export type PropKind = 'barrel' | 'crate' | 'well' | 'watertower' | 'wagon' | 'hay' | 'lamp' | 'board' | 'campfire' | 'tent' | 'grave' | 'cart' | 'headframe' | 'pole' | 'log' | 'trough' | 'hitch' | 'signpost' | 'tower' | 'cratestack' | 'boat' | 'garden' | 'scaffold' | 'bench' | 'rainbarrel' | 'windmill' | 'appletree' | 'scarecrow' | 'stand' | 'beehive' | 'firewood' | 'outhouse' | 'laundry' | 'coop' | 'anvil' | 'sacks' | 'streetsign' | 'planter' | 'tree' | 'pinetree' | 'logpile' | 'bollard' | 'railcar' | 'engine' | 'watertank' | 'crane' | 'stones' | 'ruin' | 'cairn' | 'notice';
 export interface Prop { k: PropKind; x: number; z: number; rot: number; s: number }
 /** r, visina kolizije */

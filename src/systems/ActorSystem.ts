@@ -192,7 +192,7 @@ export class ActorSystem {
 
   private think(a: Actor, dt: number, d: number) {
     const g = this.g, p = g.s.player.position;
-    if (g.dialogueWith(a.id)) { if (a.act !== 'sit' && a.act !== 'drink') this.face(a, p.x, p.z, dt); return; }
+    if (g.dialogueWith(a.id)) { if (!['sit', 'drink', 'bar', 'cards', 'piano'].includes(a.act ?? '')) this.face(a, p.x, p.z, dt); return; }
     if (a.st === 'defeated') {
       if (a.t > a.downT) { a.st = 'flee'; a.hp = a.maxHp; a.t = 8; a.seen = [p.x, p.z]; a.think = 0; }
       return;
@@ -227,7 +227,7 @@ export class ActorSystem {
     if (!a.path.length) {
       const post = dist2(a.x, a.z, a.home[0], a.home[1]) < 1.2, h = g.hour(), act = post ? (a.def?.leisure && a.home[0] === a.def.leisure[0] ? a.def.actOff ?? 'stand' : h >= 22 || h < 6 ? a.def?.act === 'sit' ? 'sit' : 'stand' : a.def?.act) : undefined;
       if (act) a.act = act; else delete a.act;
-      if (d < 3.5 && a.act !== 'sit') this.face(a, p.x, p.z, dt);
+      if (d < 3.5 && a.act !== 'sit' && a.act !== 'cards') this.face(a, p.x, p.z, dt);
       else if (!w || dist2(a.x, a.z, a.home[0], a.home[1]) < 1.2) a.yaw = turnTo(a.yaw, a.home[2], dt * 3);
       a.st = 'idle';
       if (w && a.t <= 0 && d < 110) {

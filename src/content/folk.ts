@@ -1,9 +1,10 @@
 import { Rng, hashStr } from '../core/rng';
+import { PIANO_TALK, SALOON_TALK, crowd } from './crowd';
 import type { Look, NpcDef } from './npcs';
 
 /** What a resident does, by part of the day. Tags name stations; `stroll` walks the street. */
 export interface Life { primary: string; secondary: string[]; day: string[]; evening: string[]; rain: string[]; from: number; to: number }
-export interface FolkDef extends NpcDef { life: Life; seed: number; /** Holds a counter through opening hours. */ post?: boolean }
+export interface FolkDef extends NpcDef { life: Life; seed: number; /** Holds a counter through opening hours. */ post?: boolean; /** Spends the day in the saloon of the town. */ regular?: boolean }
 
 const SKIN = [0xe0b08c, 0xc98f68, 0x8a5a3c, 0x5f3d2a, 0xf0c8a4, 0xb47a54, 0x744a32], HAIR = [0x2a1c12, 0x5a3a20, 0x8a5a2a, 0x15100e, 0xb0a898, 0x9a4a22, 0x3a2a1e];
 const CLOTH = [0x6a5a4a, 0x5a6a72, 0x7a4a3a, 0x5a6a4a, 0x8a7a5a, 0x4a4a5a, 0x8a5a5a, 0x3f5a5c, 0x9a7a4a], DARK = [0x3a342c, 0x2c3036, 0x3d3428, 0x34302a, 0x3a4250], PALE = [0xd8cba8, 0xc8b890, 0xe0d6c0, 0xb0a890, 0xc9b99a], ACCENT = [0x8a3a2a, 0x5c8d92, 0xb08a3a, 0x4a6a7a, 0x7a2f3a];
@@ -223,11 +224,22 @@ export const FOLK: FolkDef[] = [...Object.entries(CAST).flatMap(([poi, rows]) =>
     life: { primary: fixed ?? d.day[0]!, secondary: d.day.slice(1), day: fixed ? [fixed, fixed, fixed, ...d.day] : d.day, evening: fixed === 'cook' ? ['cook', ...d.evening] : d.evening, rain: fixed === 'cook' ? ['cook'] : d.rain, from: k === 'farmer' || k === 'cowhand' ? 5 : 6, to: k === 'towns' || k === 'worker' ? 23 : 21 },
   };
 })), ...EXTRA];
+/** The crowd of 1.3: people who make the streets and the saloons busy. */
+FOLK.push(...crowd(new Set(FOLK.map((f) => f.name))).map((c): FolkDef => {
+  const id = 'folk_' + c.id, seed = hashStr('folk:' + id), d = DAY[c.kind], local = LOCAL[c.poi]!, k = seed % local.length, T = c.primary === 'piano' ? PIANO_TALK : c.regular ? SALOON_TALK : TALK[c.kind], p = c.primary, out = seed % 5 < 3;
+  return {
+    id, name: c.name, role: c.role, faction: 'civil', poi: c.poi, critical: false, work: [0, 0, 0], look: dress(seed, c.primary === 'serve' && c.woman ? 'dress' : c.kind, c.woman), seed, ...(c.regular ? { regular: true } : {}),
+    lines: [T[seed % T.length]!, local[k]!, T[(seed + 1) % T.length]!, local[(k + 1) % local.length]!],
+    life: c.regular ? { primary: p, secondary: ['bar', 'saloon'], day: [p, p, p, 'bar', 'saloon', 'cards'], evening: [p, p, p, 'bar', 'saloon', 'cards'], rain: [p, p, p, 'bar', 'saloon', 'cards'], from: p === 'piano' ? 13 : p === 'serve' ? 10 : 11.5, to: 23.9 }
+      : { primary: p, secondary: d.day, day: [p, p, p, 'walk', 'chat', 'window', 'walk'], evening: out ? ['walk', 'chat', 'bench', 'lean', 'walk'] : ['saloon', 'lobby', 'bar', 'chat', 'table'], rain: ['window', 'lobby', 'lean', 'shopping', 'walk'], from: 6.5, to: out ? 22 : 23 },
+  };
+}));
 /** Short remarks spoken in passing; always shown as text, never claimed as recorded voices. */
 export const BARKS = {
   day: ['Morning.', 'Howdy.', 'Watch the mud.', 'Easy, friend.', 'Good weather for riding.', 'Mind the crates!', 'Another day, another dollar owed.'],
   evening: ['Evening.', 'Long day.', 'First round is on you, I hear.', 'Lamps are lit early tonight.'],
   rain: ['There goes the washing.', 'Get in out of that rain!', 'Road will be soup by morning.'],
   farm: ['Watch the rows, please.', 'Corn is standing well.', 'Water is by the well, help yourself.'],
+  cards: ['Your turn, partner.', 'You have been staring at those cards long enough.', 'I will take that one.', 'Well, look at that.', 'Deal me something kinder.', 'That is the hand of an honest man. Unfortunately.', 'I saw that coming. I did not stop it.', 'One more round.'],
   danger: ['Get inside!', 'Somebody fetch Sheriff Flint!', 'Heads down!'],
 };

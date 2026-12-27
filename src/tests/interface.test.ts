@@ -48,7 +48,7 @@ let made: { kind: string; started: number; loop?: boolean; gain?: Param; pan?: P
 class FakeCtx {
   constructor() { ctxs++; } sampleRate = 8000; state = 'running'; destination = {}; get currentTime() { return clock; }
   private n(kind: string, o = {}) { const x = { kind, started: 0, loop: false, gain: new Param(), pan: new Param(), frequency: new Param(), Q: new Param(), connect() {}, disconnect() {}, start() { x.started++; }, stop() {}, ...o }; made.push(x); return x; }
-  createGain() { return this.n('gain'); } createOscillator() { return this.n('osc'); } createBufferSource() { return this.n('buf'); } createBiquadFilter() { return this.n('filter'); } createDynamicsCompressor() { return this.n('comp'); } createStereoPanner() { return this.n('pan'); }
+  createGain() { return this.n('gain'); } createOscillator() { return this.n('osc'); } createBufferSource() { return this.n('buf'); } createBiquadFilter() { return this.n('filter'); } createDynamicsCompressor() { return this.n('comp'); } createStereoPanner() { return this.n('pan'); } createConvolver() { return this.n('conv'); } createAnalyser() { return this.n('an'); }
   createBuffer(_c: number, n: number) { const d = new Float32Array(n); return { getChannelData: () => d }; }
   suspend() { this.state = 'suspended'; return Promise.resolve(); } resume() { this.state = 'running'; return Promise.resolve(); }
 }

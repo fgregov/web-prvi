@@ -8,7 +8,7 @@ import type { Sim } from './Sim';
 import type { Actor } from './types';
 
 export type Density = 'low' | 'medium' | 'high';
-const SHARE: Record<Density, number> = { low: 0.55, medium: 0.8, high: 1 };
+const SHARE: Record<Density, number> = { low: 0.78, medium: 1, high: 1 };
 const NEAR = 215, FAR = 250;
 interface Reservation { by: string; until: number }
 
@@ -37,12 +37,15 @@ export class LifeSystem {
   releaseBy(by: string) { for (const [k, r] of this.reserved) if (r.by === by) this.reserved.delete(k); }
 
   /** Everyone who lives here at the current population setting. */
-  residents(poi: string): FolkDef[] { const l = this.byPoi.get(poi) ?? [], n = Math.max(Math.min(3, l.length), Math.round(l.length * SHARE[this.density])); return l.filter((f, i) => i < n || f.post); }
+  residents(poi: string): FolkDef[] { const l = this.byPoi.get(poi) ?? [], n = Math.max(Math.min(3, l.length), Math.round(l.length * SHARE[this.density])); return l.filter((f, i) => i < n || f.post || f.regular); }
   private awake(f: FolkDef) { const h = this.g.hour(), j = ((f.seed >>> 4) % 40) / 60; return h >= f.life.from + j && h < f.life.to + j; }
-  private block(f: FolkDef) { const len = 55 + (f.seed % 45); return Math.floor((this.g.minutes() + (f.seed % 97)) / len); }
+  /** A pianist plays, rests for a while, and plays again. */
+  private pianoBreak(f: FolkDef) { const h = this.g.hour() + (f.seed % 5) * 0.2; return (h >= 17 && h < 17.8) || (h >= 20.4 && h < 21.1); }
+  private block(f: FolkDef) { if (f.life.primary === 'piano') return this.g.s.world.dayIndex * 2 + (this.pianoBreak(f) ? 1 : 0); const len = 55 + (f.seed % 45); return Math.floor((this.g.minutes() + (f.seed % 97)) / len); }
   /** Preferred activities now: seeded, so two sessions on the same day agree. */
   private wishes(f: FolkDef): string[] {
     const h = this.g.hour(), l = f.life; if (f.post && h >= 7 && h < 21) return [l.primary, l.primary];
+    if (l.primary === 'piano') return this.pianoBreak(f) ? ['bar', 'saloon'] : ['piano', 'bar']; if (l.primary === 'serve') return ['serve', 'bar'];
     const rain = this.g.s.world.weather === 'rain', base = l.primary === 'patrol' ? l.day : rain ? l.rain : h >= 18 ? l.evening : h >= 12 && h < 13 && l.primary !== 'stall' ? [...l.evening, ...l.day] : l.day;
     const k = hashStr(f.id + ':' + this.block(f) + ':' + this.g.s.world.dayIndex) % base.length;
     return [...base.slice(k), ...base.slice(0, k), ...l.day, 'bench', 'lean', 'stroll'];
@@ -97,7 +100,7 @@ export class LifeSystem {
     if (!this.g.act.goto(a, x, z, a.carry ? 1.25 : 1.35 + ((hashStr(a.id) >>> 3) % 30) / 100)) { a.x = x; a.z = z; a.path = []; }
     return true;
   }
-  private arrive(a: Actor, s: Station) { a.st = 'idle'; a.act = s.act; a.legT = s.dwell ?? 9e9; if (s.tag === 'haul') { a.act = 'stand'; } a.face = s.pts ? undefined : s.yaw; }
+  private arrive(a: Actor, s: Station) { a.st = 'idle'; a.act = s.act; a.legT = s.dwell ?? 9e9; if (s.tag === 'haul' || s.tag === 'serve') { a.act = 'stand'; } a.face = s.pts ? undefined : s.yaw; }
 
   /* ── Every step ── */
   update(dt: number) {
@@ -210,10 +213,12 @@ export class LifeSystem {
     if (this.barkCd > 0 || g.dialogue || g.s.player.mounted && g.playerSpeed > 4) return;
     const p = g.s.player.position, now = g.time, a = g.actors.find((q) => q.folk && !q.hidden && (q.barkT ?? 0) < now && dist2(q.x, q.z, p.x, p.z) < 6 && g.world.los(q.x, q.z, p.x, p.z));
     if (!a) return;
-    const h = g.hour(), farm = POIS.find((q) => q.id === a.poi)?.kind === 'farm', set = a.st === 'flee' ? BARKS.danger : g.s.world.weather === 'rain' ? BARKS.rain : h >= 18 ? BARKS.evening : farm && g.rng.next() < 0.6 ? BARKS.farm : BARKS.day;
+    const h = g.hour(), farm = POIS.find((q) => q.id === a.poi)?.kind === 'farm', set = a.st === 'flee' ? BARKS.danger : g.world.buildingAt(a.x, a.z) ? BARKS.evening : g.s.world.weather === 'rain' ? BARKS.rain : h >= 18 ? BARKS.evening : farm && g.rng.next() < 0.6 ? BARKS.farm : BARKS.day;
     a.barkT = now + 90; this.barkCd = a.st === 'flee' ? 5 : 14;
     g.bus.emit('bark', { id: a.id, name: a.name, text: g.rng.pick(set) });
   }
+  /** Who is out in the streets of a town and who is under a roof right now. */
+  census(poi: string) { const g = this.g, l = g.actors.filter((a) => a.kind === 'human' && !a.hidden && a.poi === poi && !a.dyn), inside = l.filter((a) => g.world.buildingAt(a.x, a.z)); return { outdoors: l.length - inside.length, indoors: inside.length, distinct: new Set(l.map((a) => a.name)).size, asleep: g.actors.filter((a) => a.poi === poi && a.hidden).length, rooms: inside.reduce<Record<string, number>>((m, a) => { const b = g.world.buildingAt(a.x, a.z)!.id; m[b] = (m[b] ?? 0) + 1; return m; }, {}) }; }
   /** Counts for tests, the debug panel and the QA report. */
   stats() { const g = this.g, f = g.actors.filter((a) => a.folk); return { residents: f.length, visible: f.filter((a) => !a.hidden).length, working: f.filter((a) => a.act).length, reserved: this.reserved.size, animals: g.actors.filter((a) => a.pen !== undefined).length, road: g.actors.filter((a) => a.ride).length }; }
 }

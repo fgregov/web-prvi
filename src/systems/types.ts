@@ -13,7 +13,7 @@ export interface Actor {
   shootCd: number; aimT: number; seeT: number; lostT: number; seen: [number, number]; coverCd: number; hurtT: number;
   stuckT: number; tries: number; downT: number; home: [number, number, number]; looted: boolean; poi: string; range: number; dmg: number; moveT: number;
   /** Daily life (1.1). */
-  folk?: boolean; act?: Act; carry?: boolean; station?: string; goal?: 'station' | 'stroll' | 'home'; block?: number; leg?: number; legT?: number; face?: number | undefined; barkT?: number;
+  folk?: boolean; act?: Act; carry?: boolean; station?: string; goal?: 'station' | 'stroll' | 'home'; block?: number; leg?: number; legT?: number; /** Movement of the moment at a card table: which gesture, and how far it is, 0…1. */ beat?: { k: 'deal' | 'play' | 'show' | 'take'; t: number }; face?: number | undefined; barkT?: number;
   pen?: number; ride?: 'horse' | 'cart';
 }
 export interface Intent { mx: number; mz: number; sprint: boolean; aim: boolean; aimYaw: number; walk?: boolean }

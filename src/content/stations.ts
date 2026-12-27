@@ -1,12 +1,12 @@
 import { hash2 } from '../core/rng';
-import { BUILDINGS, FIELDS, FURN, L, PENS, doorYaw, type Building } from '../world/layout';
+import { BUILDINGS, FIELDS, buildingById, furnOf, L, PENS, doorYaw, type Building } from '../world/layout';
 import { LOTS } from '../world/lots';
 import { STREETS } from '../world/streets';
 import { POIS } from '../world/worldDefinition';
 import type { World } from '../world/World';
 
 /** Visible activities; the renderer has a pose and the audio system a sound for the noisy ones. */
-export type Act = 'stand' | 'counter' | 'sit' | 'drink' | 'hoe' | 'feed' | 'chop' | 'sweep' | 'carry' | 'hammer' | 'wash' | 'write' | 'cook' | 'brush' | 'rest' | 'pick' | 'milk' | 'lean' | 'patrol' | 'chat';
+export type Act = 'stand' | 'counter' | 'sit' | 'drink' | 'hoe' | 'feed' | 'chop' | 'sweep' | 'carry' | 'hammer' | 'wash' | 'write' | 'cook' | 'brush' | 'rest' | 'pick' | 'milk' | 'lean' | 'patrol' | 'chat' | 'piano' | 'cards' | 'bar' | 'serve';
 export interface Station {
   id: string; poi: string; tag: string; act: Act; x: number; z: number; yaw: number;
   /** Further points worked through in turn (rows, hauling, patrols). */
@@ -14,13 +14,36 @@ export interface Station {
 }
 const S = 0, N = Math.PI, E = Math.PI / 2, W = -Math.PI / 2;
 type O = Partial<Pick<Station, 'pts' | 'dwell' | 'carry' | 'indoor'>>;
+/** Seats of the fixed cast in the Hollow Bell. Nobody else is ever sent there. */
+const KEPT = [[6.7, -1.6], [3.7, 3.2], [3.7, -1.6], [-5.2, 0.4], [-5.2, 3.2]] as const;
+export interface CardTable { id: string; building: string; x: number; z: number; seats: { station: string; x: number; z: number; yaw: number }[] }
+export const CARD_TABLES: CardTable[] = [];
+export interface Piano { building: string; poi: string; station: string; /** Middle of the keyboard. */ x: number; z: number; /** Direction the player faces. */ yaw: number }
+export const PIANOS: Piano[] = [];
+/** Saloons: the piano, the card tables, the stools at the bar, and places to sit, talk and serve. */
+function saloonStations(b: Building) {
+  const f = furnOf(b), y0 = doorYaw[b.door], add = (tag: string, act: Act, x: number, z: number, yaw: number, o: O = {}) => { const [X, Z] = L(b, x, z); st(b.poi, tag, act, X, Z, yaw + y0, { indoor: true, ...o }); return list[list.length - 1]!.id; }, kept = (x: number, z: number) => b.id === 'saloon' && KEPT.some(([a, c]) => Math.abs(a - x) < 0.1 && Math.abs(c - z) < 0.1);
+  const tables = f.filter((q) => q.k === 'cardtable' || q.k === 'table').map((q): CardTable => { const [x, z] = L(b, q.x, q.z); return { id: `${b.id}:${q.x}:${q.z}`, building: b.id, x, z, seats: [] }; }), isCard = f.filter((q) => q.k === 'cardtable' || q.k === 'table').map((q) => q.k === 'cardtable');
+  for (const q of f) {
+    const [x, z] = L(b, q.x, q.z), yaw = (q.rot ?? 0) + y0;
+    if (q.k === 'pianostool') { const p = f.find((k) => k.k === 'piano')!, id = add('piano', 'piano', q.x, q.z, q.rot ?? 0), [px, pz] = L(b, p.x - Math.sin(q.rot ?? 0) * 0.3, p.z - Math.cos(q.rot ?? 0) * 0.3); PIANOS.push({ building: b.id, poi: b.poi, station: id, x: px, z: pz, yaw }); }
+    else if (q.k === 'stool') add('bar', 'bar', q.x, q.z, q.rot ?? 0);
+    else if (q.k === 'chair') {
+      const i = tables.findIndex((t) => Math.hypot(t.x - x, t.z - z) < 1.6), card = isCard[i];
+      const id = kept(q.x, q.z) ? `kept:${b.id}:${q.x}:${q.z}` : add(card ? 'cards' : 'saloon', card ? 'cards' : 'drink', q.x, q.z, q.rot ?? 0); if (card) tables[i]!.seats.push({ station: id, x, z, yaw });
+    }
+  }
+  CARD_TABLES.push(...tables.filter((_t, i) => isCard[i]));
+  // Two people standing with a glass, and somebody who carries plates between the counter and the tables
+  const big = b.kind === 'salon', [cx, cz] = big ? [1.6, 0.4] : [0.6, 1.2]; add('saloon', 'chat', cx, cz, E); add('saloon', 'chat', cx + 1.2, cz + 0.2, W);
+  const pts = (big ? [[0.2, -2.6], [2.4, 1.6], [-3.4, 1.8], [-3, 4.2]] : [[2.1, -1.2], [0.6, 3.4], [-1.4, 1.6]]).map(([x, z]) => L(b, x!, z!)); add('serve', 'serve', big ? 0.2 : 2.1, big ? -2.6 : -1.2, N, { pts, dwell: 5, carry: true });
+}
 const list: Station[] = [], count = new Map<string, number>();
 const st = (poi: string, tag: string, act: Act, x: number, z: number, yaw = 0, o: O = {}) => { const k = poi + ':' + tag, n = (count.get(k) ?? 0) + 1; count.set(k, n); list.push({ id: `${k}:${n}`, poi, tag, act, x, z, yaw, ...o }); };
 const inb = (b: string, poi: string, tag: string, act: Act, lx: number, lz: number, yaw: number, o: O = {}) => { const [x, z] = L(b, lx, lz); st(poi, tag, act, x, z, yaw, { indoor: true, ...o }); };
 
 // Last Ember
-for (const [x, z, yaw] of [[5.2, -2.9, S], [5.2, -0.3, N], [5.2, 1.9, S], [5.2, 4.5, N], [6.7, 3.2, W], [-6.7, -1, W]] as const) inb('saloon', 'last_ember', 'saloon', x < 0 ? 'sit' : 'drink', x, z, yaw);
-for (const x of [-6.4, -0.6, 0.8]) inb('saloon', 'last_ember', 'saloon', 'drink', x, -3.1, N);
+saloonStations(buildingById('saloon'));
 for (const [x, z, yaw] of [[3.6, 0, S], [3.6, 2.4, N], [3.6, 5.8, N], [2.3, 4.6, E]] as const) inb('hotel', 'last_ember', 'lobby', 'sit', x, z, yaw);
 inb('store', 'last_ember', 'shopping', 'stand', -3.6, 0.6, W); inb('store', 'last_ember', 'shopping', 'stand', 3.4, 1.2, E); inb('store', 'last_ember', 'shopping', 'chat', -1.4, 0.2, N);
 inb('post', 'last_ember', 'shopping', 'stand', 1.4, 0.6, N); inb('gunsmith', 'last_ember', 'shopping', 'stand', -2, 1, W);
@@ -97,7 +120,7 @@ const CLOSED = [[-55.7, -21.9], [-58.2, -21.6]] as const;
 export function prepareStations(w: World): void {
   if (ready) return; ready = true;
   const from = list.length;
-  for (const b of LOTS) if (b.enter && b.kind !== 'stable') indoorStations(b);
+  for (const b of LOTS) if (b.enter && b.kind === 'tavern') { saloonStations(b); indoorStations(b); } else if (b.enter && b.kind !== 'stable') indoorStations(b);
   const free = (x: number, z: number) => w.walkable(x, z, 0.36) && !w.buildingAt(x, z);
   for (const poi of POIS) {
     const id = poi.id, farm = HOMESTEADS.has(id), old = !farm && ['last_ember', 'copper_bend', 'willow_crossing', 'mercy_station'].includes(id);
@@ -130,6 +153,25 @@ export function prepareStations(w: World): void {
     mine.forEach((s, i) => { const k = Math.floor((s.pts.length - 1) / 2), [ax, az] = s.pts[k]!, [bx, bz] = s.pts[k + 1]!, l = Math.hypot(bx - ax, bz - az), t = 0.35 + hash2(i, Math.round(ax), 5) * 0.3, nx = -(bz - az) / l, nz = (bx - ax) / l, x = ax + (bx - ax) * t + nx * 4.6, z = az + (bz - az) * t + nz * 4.6; if (free(x, z) && free(x + 1.3, z + 0.3) && !taken(x, z)) { st(id, 'chat', 'chat', x, z, E); st(id, 'chat', 'chat', x + 1.3, z + 0.3, W); } });
     const beat = mine.slice(0, 3).flatMap((s) => s.pts.map(([x, z]): [number, number] => w.freeNear(x + 2, z + 2, 0.5, 5) ?? [x, z]));
     if (!old && beat.length > 1) st(id, 'patrol', 'patrol', beat[0]![0], beat[0]![1], 0, { pts: beat.slice(0, 8), dwell: 6 });
+    if (!farm) {
+      // Shop windows, porch posts, larger groups of talkers, and walks up one side of a street and down the other
+      BUILDINGS.filter((b) => b.poi === id).forEach((b, i) => { const y = doorYaw[b.door]; for (const s of [-1, 1]) { const [x, z] = at(b, s * b.w * 0.27, b.d / 2 + 1.05); if (!b.home && free(x, z) && !taken(x, z)) st(id, i % 3 === (s + 1) / 2 ? 'lean' : 'window', i % 3 === (s + 1) / 2 ? 'lean' : 'stand', x, z, i % 3 === (s + 1) / 2 ? y : y + Math.PI); } });
+      mine.forEach((s, i) => {
+        for (let k = 0; k + 1 < s.pts.length; k++) {
+          const [ax, az] = s.pts[k]!, [bx, bz] = s.pts[k + 1]!, l = Math.hypot(bx - ax, bz - az); if (l < 14) continue; const ux = (bx - ax) / l, uz = (bz - az) / l;
+          for (const side of [-1, 1]) {
+            const t = 0.18 + hash2(i * 7 + k, side, 9) * 0.6, x = ax + ux * l * t - uz * side * 4.4, z = az + uz * l * t + ux * side * 4.4, ring = [[0, 0], [1.25, 0.35], [0.45, 1.3]].map(([p, q]) => [x + p!, z + q!] as const);
+            if (ring.every(([p, q]) => free(p, q)) && !taken(x, z)) { const cx = x + 0.57, cz = z + 0.55; for (const [p, q] of ring) st(id, 'chat', 'chat', p, q, Math.atan2(cx - p, cz - q)); }
+          }
+        }
+        const line = s.pts.flatMap(([x, z], k): [number, number][] => { const q = s.pts[k + 1]; if (!q) return [[x, z]]; const l = Math.hypot(q[0] - x, q[1] - z), m = Math.max(1, Math.round(l / 26)); return Array.from({ length: m }, (_v, j) => [x + ((q[0] - x) * j) / m, z + ((q[1] - z) * j) / m]); });
+        if (line.length < 2) return; const dir = (k: number) => { const [ax, az] = line[Math.max(0, k - 1)]!, [bx, bz] = line[Math.min(line.length - 1, k + 1)]!, l = Math.hypot(bx - ax, bz - az) || 1; return [-(bz - az) / l, (bx - ax) / l] as const; };
+        const loop = [...line.keys()].map((k) => { const [nx, nz] = dir(k); return [line[k]![0] + nx * 3.4, line[k]![1] + nz * 3.4] as [number, number]; }).concat([...line.keys()].reverse().map((k) => { const [nx, nz] = dir(k); return [line[k]![0] - nx * 3.4, line[k]![1] - nz * 3.4]; }))
+          .map(([x, z]) => w.freeNear(x, z, 0.5, 3)).filter((q): q is [number, number] => !!q && !w.buildingAt(...q) && Math.max(Math.abs(q[0] - poi.x), Math.abs(q[1] - poi.z)) < poi.r);
+        if (loop.length < 3) return; const walkers = Math.min(6, Math.max(2, Math.round(loop.length / 2)));
+        for (let j = 0; j < walkers; j++) { const o = Math.floor((j * loop.length) / walkers), p = [...loop.slice(o), ...loop.slice(0, o)], q = j % 2 ? p : [p[0]!, ...p.slice(1).reverse()]; st(id, 'walk', 'stand', q[0]![0], q[0]![1], 0, { pts: q, dwell: 0.4 + (j % 3) * 1.6 }); }
+      });
+    }
     if (farm) {
       for (const f of FIELDS) if (f.poi === id) for (const k of [0.3, 0.7]) { const x = f.x0 + (f.x1 - f.x0) * k, z = f.z0 + 3; st(id, 'hoe', 'hoe', x, z, S, { pts: [[x, z], [x, z + 5], [x, z + 10]], dwell: 11 }); }
       for (const p of PENS) if (p.poi === id) st(id, 'feed', 'feed', (p.x0 + p.x1) / 2, p.z0 + 2.2, S);
@@ -148,10 +190,10 @@ export function prepareStations(w: World): void {
 /** Tag of the working place that belongs to one building. */
 export const jobTag = (building: string) => 'job_' + building;
 function indoorStations(b: Building) {
-  const f = FURN[b.kind] ?? [], y0 = doorYaw[b.door], add = (tag: string, act: Act, x: number, z: number, yaw: number) => { const [X, Z] = L(b, x, z); st(b.poi, tag, act, X, Z, yaw + y0, { indoor: true }); }, job = jobTag(b.id), guests = ['tavern'].includes(b.kind) ? 'saloon' : ['hotel', 'depot', 'barber'].includes(b.kind) ? 'lobby' : b.kind === 'home' ? 'family' : 'table';
+  const f = furnOf(b), y0 = doorYaw[b.door], add = (tag: string, act: Act, x: number, z: number, yaw: number) => { const [X, Z] = L(b, x, z); st(b.poi, tag, act, X, Z, yaw + y0, { indoor: true }); }, job = jobTag(b.id), tavern = b.kind === 'tavern', guests = ['hotel', 'depot', 'barber'].includes(b.kind) ? 'lobby' : b.kind === 'home' ? 'family' : 'table';
   for (const q of f) {
-    if (q.k === 'chair') add(guests, b.kind === 'tavern' ? 'drink' : 'sit', q.x, q.z, q.rot ?? 0);
-    else if (q.k === 'counter') { add(job, 'counter', q.x, q.z - q.d / 2 - 0.5, S); add('shopping', 'stand', q.x - 1, q.z + q.d / 2 + 0.75, N); if (b.kind === 'tavern') add('saloon', 'drink', q.x + 1.4, q.z + q.d / 2 + 0.55, N); }
+    if (q.k === 'chair') { if (!tavern) add(guests, 'sit', q.x, q.z, q.rot ?? 0); }
+    else if (q.k === 'counter') { add(job, 'counter', q.x, q.z - q.d / 2 - 0.5, S); if (!tavern) add('shopping', 'stand', q.x - 1, q.z + q.d / 2 + 0.75, N); }
     else if (q.k === 'desk') add(job, 'write', q.x, q.z - q.d / 2 - 0.45, S);
     else if (q.k === 'workbench') { if (q.w > q.d) add(job, 'hammer', q.x, q.z + q.d / 2 + 0.55, N); else add(job, 'hammer', q.x - Math.sign(q.x) * (q.w / 2 + 0.55), q.z, q.x > 0 ? E : W); }
     else if (q.k === 'anvil') add(job, 'hammer', q.x, q.z + 0.85, N);

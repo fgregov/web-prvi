@@ -1,7 +1,7 @@
 import { clamp, dist2 } from '../core/math';
 import { Rng, hash2, noise2 } from '../core/rng';
 import { CollisionWorld } from './collision';
-import { BUILDINGS, FENCES, FURN, L, PROPS, PROP_COL, type Building, type Prop } from './layout';
+import { BUILDINGS, FENCES, furnOf, L, PROPS, PROP_COL, type Building, type Prop } from './layout';
 import { COUNTY_ROADS } from './streets';
 import { Terrain } from './terrain';
 import { BRIDGES, FORD, POIS, ROADS, WORLD, type Poi } from './worldDefinition';
@@ -57,7 +57,7 @@ export class World {
       this.col.addBox({ ...rect(-hw, -hd, hw, hd), y0: y + (b.floors === 2 ? 3.36 : b.h - 0.1), y1: top + 0.4 });
       gap(hd);
       if (b.back) gap(-hd); else wall(-hw, -hd - T, hw, -hd + T);
-      for (const f of FURN[b.kind] ?? []) if (!f.soft) this.col.addBox({ ...rect(f.x - f.w / 2, f.z - f.d / 2, f.x + f.w / 2, f.z + f.d / 2), y0: y - 1, y1: y + f.h });
+      for (const f of furnOf(b)) if (!f.soft) this.col.addBox({ ...rect(f.x - f.w / 2, f.z - f.d / 2, f.x + f.w / 2, f.z + f.d / 2), y0: y - 1, y1: y + f.h });
     }
   }
   /** Telegrafski stupovi uz glavne ceste. */

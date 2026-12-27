@@ -2,7 +2,7 @@ import { INNS, type RoomDef } from '../content/inns';
 import { clamp, dist2 } from '../core/math';
 import { hashStr } from '../core/rng';
 import type { Stay } from '../state';
-import { FURN, L, buildingById, doorPoint } from '../world/layout';
+import { furnOf, L, buildingById, doorPoint } from '../world/layout';
 import type { World } from '../world/World';
 import type { Tx } from './EconomySystem';
 import type { Sim } from './Sim';
@@ -14,7 +14,7 @@ const BEDS: Record<string, [building: string, index: number]> = { h1: ['hotel', 
 for (const n of Object.values(INNS)) n.rooms.forEach((r, i) => (BEDS[r.bed] ??= [n.building, i]));
 /** World position of a room's bed, read from the furniture so data and geometry cannot disagree. */
 export function bedAt(bed: string): { x: number; z: number; lx: number; lz: number; building: string } {
-  const [b, i] = BEDS[bed]!, bd = buildingById(b), f = FURN[bd.kind]!.filter((q) => q.k === 'bed')[i]!, [x, z] = L(bd, f.x, f.z);
+  const [b, i] = BEDS[bed]!, bd = buildingById(b), f = furnOf(bd).filter((q) => q.k === 'bed')[i]!, [x, z] = L(bd, f.x, f.z);
   return { x, z, lx: f.x, lz: f.z, building: b };
 }
 

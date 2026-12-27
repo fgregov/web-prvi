@@ -4,7 +4,7 @@ import { newGameState, type EndingId, type ExpansionEndingId, type GameSave, typ
 import { Sim } from '../systems/Sim';
 import { SaveManager, openRepository, toState, type SlotId } from '../systems/SaveSystem';
 import { dist2 } from '../core/math';
-import { buildingById } from '../world/layout';
+import { BUILDINGS } from '../world/layout';
 import { World } from '../world/World';
 import { Nav } from '../world/nav';
 import { POIS } from '../world/worldDefinition';
@@ -14,7 +14,11 @@ import { Hud } from '../ui/Hud';
 import { Screens } from '../ui/Screens';
 import { defaultFilters } from '../ui/map';
 import { h } from '../ui/dom';
+import { NPC } from '../content/npcs';
+import { stranger } from '../content/voices';
 import { AudioBus } from './Audio';
+import { Music } from './Music';
+import { Speech, type Talker } from './Speech';
 import { Input } from './Input';
 import { keyName, loadSettings, saveSettings, type Action } from './Settings';
 import { Touch } from './Touch';
@@ -26,6 +30,8 @@ interface Tut { text: string; keys: string[]; done: (g: Sim) => boolean }
 export class App {
   settings = loadSettings();
   audio = new AudioBus(() => this.settings);
+  speech = new Speech(this.audio, () => this.settings);
+  music = new Music(this.audio, () => this.settings);
   input: Input; screens: Screens; hud!: Hud; touch: Touch;
   saves!: SaveManager; sim: Sim | null = null; mapImage!: HTMLCanvasElement;
   mapFilters = defaultFilters(); mapLegend = true;
@@ -46,7 +52,8 @@ export class App {
     this.touch = new Touch(ui, this.input, (a) => this.action(a), () => this.fire(), () => this.escape());
     for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => this.audio.unlock(), { passive: true });
     addEventListener('resize', () => { this.r?.resize(); this.onResizeMap?.(); });
-    addEventListener('keydown', (e) => { if (this.sim?.dialogue && !this.screens.top && /^(Digit|Numpad)[1-9]$/.test(e.code)) { e.preventDefault(); this.screens.pick(Number(e.code.slice(-1)) - 1); } });
+    addEventListener('keydown', (e) => { if (this.speech.current && !this.screens.top && !e.repeat && (e.code === this.settings.keys.interact || e.code === 'Space' && !(e.target instanceof HTMLButtonElement))) { if (this.sim?.dialogue) { e.preventDefault(); this.speech.skip(); return; } }
+      if (this.sim?.dialogue && !this.screens.top && /^(Digit|Numpad)[1-9]$/.test(e.code)) { e.preventDefault(); this.screens.pick(Number(e.code.slice(-1)) - 1); } });
     document.addEventListener('visibilitychange', () => { this.audio.suspend(document.hidden); if (document.hidden) { this.input.reset(); if (this.gameplay()) this.screens.pause(); } });
     addEventListener('blur', () => { if (this.gameplay()) this.screens.pause(); });
     addEventListener('pagehide', () => { if (this.sim && !this.saveBlock()) void this.saveTo('auto'); });
@@ -60,6 +67,7 @@ export class App {
     await phase('Laying out roads and trails', 0.35); this.nav = new Nav(this.world);
     await phase('Building towns and wilderness', 0.5); this.r = new SceneRenderer(this.canvas, this.world);
     await phase('Loading wood, stone and leather', 0.62); await this.r.load(this.settings.quality);
+    this.r.speech = (id) => this.speech.level(id); this.speech.onChange = () => this.screens.dialogue(); this.speech.onAuto = () => { const g = this.sim, c = g?.dialogue ? g.choices() : []; if (c.length === 1 && !c[0]!.why) this.screens.pick(0); };
     this.r.onStep = (e) => { if (this.sim) this.audio.step(e); };
     await phase('Drawing the map', 0.78); this.mapImage = paintMap(this.world);
     this.hud = new Hud(this.mapImage, () => this.settings, () => this.toggleTutorial(), () => this.action('map')); this.ui.prepend(this.hud.root);
@@ -72,6 +80,7 @@ export class App {
 
   /* ── Sesije ── */
   private async showMenu() {
+    this.speech.reset(); this.music.reset(); this.r.music = undefined;
     this.sim = null; this.mode = 'menu'; this.screens.closeAll(); this.screens.dialogue(); this.hud.root.hidden = true; this.touch.show(false);
     const st = newGameState(7); st.world.timeMinutes = 1078; Object.assign(st.player.position, { x: -12, z: 41 });
     this.r.reset(); this.backdrop = new Sim(this.world, this.nav, st);
@@ -80,6 +89,7 @@ export class App {
     this.menuEl.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   }
   private start(state: GameState) {
+    this.speech.reset(); this.music.reset(); void this.speech.load(); void this.music.load();
     this.screens.closeAll(); this.menuEl?.remove(); this.menuEl = null; this.backdrop = null;
     this.r.reset(); this.hud.reset(); this.input.reset();
     const g = (this.sim = new Sim(this.world, this.nav, state)); // stara sesija gubi sve reference zajedno sa svojim EventBusom
@@ -91,14 +101,19 @@ export class App {
     g.bus.on('hit', () => this.hud.hit());
     g.bus.on('hurt', () => { this.hud.hurt(); this.shake = Math.min(1, this.shake + 0.5); if (g.dialogue) g.closeDialogue(); });
     g.bus.on('ui', (e) => { if (e.kind === 'shop') this.screens.shop(e.arg); else if (e.kind === 'stable') this.screens.stable(); else if (e.kind === 'lodging') this.screens.lodging(e.arg); else if (e.kind === 'meals') this.screens.meals(e.arg); else this.screens.cards(); });
-    g.bus.on('bark', (e) => { const a = g.actors.find((q) => q.id === e.id); if (!a || !this.settings.barks) return; this.hud.bark(e.id, e.name, e.text); this.audio.play('bark', a); });
+    g.bus.on('bark', (e) => { const a = g.actors.find((q) => q.id === e.id); if (!a || !this.settings.barks) return; const heard = this.speech.remark({ id: e.id, look: a.def?.look, at: () => a }, e.text); if (!heard) this.audio.play('bark', a); if (!heard || this.settings.subtitles) this.hud.bark(e.id, e.name, e.text); });
     g.life.density = this.settings.quality;
-    g.bus.on('dialogue', () => { this.screens.dialogue(); this.modalChanged(); });
+    g.bus.on('dialogue', (e) => { if (e.open) this.speech.line(this.talker(g), g.dialogueText()); else this.speech.close(); this.screens.dialogue(); this.modalChanged(); });
     g.bus.on('downed', () => { this.screens.closeAll(); this.screens.downed(); });
     g.bus.on('ending', (e) => setTimeout(() => { if (this.sim !== g) return; if (e.id.startsWith('x_')) this.screens.frontierEnding(e.id.slice(2) as ExpansionEndingId); else this.screens.ending(e.id as EndingId); }, 350));
     g.bus.on('fade', (e) => this.screens.fade(e.text));
     g.bus.on('safe', (e) => this.autosave(e.reason));
     this.mode = 'playing'; this.hud.root.hidden = false; this.modalChanged(); this.canvas.focus({ preventScroll: true });
+  }
+  /** Who speaks the current node. Descriptions of objects have no speaker. */
+  private talker(g: Sim): Talker | null {
+    const d = g.dialogue; if (!d?.actor) return null; const w = d.node.who, a = g.actors.find((q) => q.id === (NPC[w] ? w : d.actor)) ?? g.actors.find((q) => q.id === d.actor); if (NPC[w] === undefined && stranger(w)) return { id: w, at: () => a };
+    return { id: NPC[w] ? w : d.actor, look: a?.def?.look ?? NPC[w]?.look, at: () => a };
   }
   newGame() {
     this.start(newGameState((Date.now() ^ (Math.random() * 2 ** 31)) >>> 0));
@@ -224,6 +239,7 @@ export class App {
       this.autoT += dt; if (this.autoT > 90) { this.autoT = 60; this.autosave('timer'); }
       this.perf(raw, dt);
     }
+    this.speech.hold(paused); this.speech.update(dt); this.music.update(g, dt, paused, g.world.buildingAt(g.s.player.position.x, g.s.player.position.z)?.id); this.r.music = this.music.view; this.audio.room(this.r.roomK);
     this.shake = Math.max(0, this.shake - dt * 3.2);
     const cs: CamState = { yaw: this.input.yaw, pitch: this.input.pitch, aim: this.input.aim && !paused, shake: this.shake };
     this.r.render(g, Math.min(1, this.acc / STEP), dt, cs, !paused);
@@ -234,8 +250,10 @@ export class App {
     const p = g.s.player.position, bd = g.world.buildingAt(p.x, p.z), inside = !!bd, hr = g.hour(), rv = Math.abs(g.world.terrain.riverAt(p.x, p.z)), day = hr > 6 && hr < 22, k = paused ? 0.25 : 1;
     this.audio.listener(p.x, p.z, this.input.yaw);
     const poi = g.nav.poiFor(p.x, p.z), town = poi && (poi.kind === 'town' || poi.kind === 'village') ? Math.max(0, 1 - dist2(p.x, p.z, poi.x, poi.z) / (poi.r * 1.3)) : 0, farm = poi?.kind === 'farm' ? Math.max(0, 1 - dist2(p.x, p.z, poi.x, poi.z) / (poi.r * 1.3)) : 0;
-    const sal = buildingById('saloon'), sd = dist2(p.x, p.z, sal.x, sal.z), open = hr > 10 || hr < 1;
-    this.audio.ambience(dt, { wind: (inside ? 0.25 : 1) * k, river: inside ? 0 : Math.max(0, 1 - rv / 55) * k, fire: this.nearFire(p.x, p.z) * k, rain: g.s.world.weather === 'rain' ? (inside ? 0.45 : 1) * k : 0, night: hr > 20.5 || hr < 5 ? 1 : 0, wild: inside ? 0 : (1 - town * 0.7) * k, crowd: day ? town * (inside ? 0.4 : 1) * k : 0, saloon: !open ? 0 : (bd?.id === 'saloon' ? 1 : inside ? 0 : Math.max(0, 1 - sd / 34) * 0.45) * k, farm: (inside ? 0.3 : 1) * farm * k, forest: inside ? 0 : Math.max(0, Math.min(1, (-420 - p.z) / 120)) * k, ride: this.settings.reducedMotion ? 0 : Math.min(1, g.horseSpeed / 13) * (g.s.player.mounted ? 1 : 0), town: poi?.id ?? '', near: town * (inside ? 0.35 : 1) * k });
+    // The hum of a saloon follows the people who are really in it
+    if ((this.roomT -= dt) <= 0) { this.roomT = 1; this.bar = BUILDINGS.filter((b) => b.kind === 'salon' || b.kind === 'tavern').map((b) => ({ b, d: dist2(p.x, p.z, b.x, b.z), n: 0 })).sort((a, b) => a.d - b.d)[0]!; const q = this.bar; if (q.d < 40) q.n = Math.min(1, g.actors.filter((a) => a.kind === 'human' && !a.hidden && Math.abs(a.x - q.b.x) < 10 && Math.abs(a.z - q.b.z) < 10 && g.world.buildingAt(a.x, a.z)?.id === q.b.id).length / 12); }
+    const sal = this.bar!.b, sd = dist2(p.x, p.z, sal.x, sal.z), full = this.bar!.n;
+    this.audio.ambience(dt, { wind: (inside ? 0.25 : 1) * k, river: inside ? 0 : Math.max(0, 1 - rv / 55) * k, fire: this.nearFire(p.x, p.z) * k, rain: g.s.world.weather === 'rain' ? (inside ? 0.45 : 1) * k : 0, night: hr > 20.5 || hr < 5 ? 1 : 0, wild: inside ? 0 : (1 - town * 0.7) * k, crowd: day ? town * (inside ? 0.4 : 1) * k : 0, saloon: full * (bd?.id === sal.id ? 1 : inside ? 0 : Math.max(0, 1 - sd / 34) * 0.45) * k, farm: (inside ? 0.3 : 1) * farm * k, forest: inside ? 0 : Math.max(0, Math.min(1, (-420 - p.z) / 120)) * k, ride: this.settings.reducedMotion ? 0 : Math.min(1, g.horseSpeed / 13) * (g.s.player.mounted ? 1 : 0), town: poi?.id ?? '', near: town * (inside ? 0.35 : 1) * k });
   };
   /** Tools of the people around: each worker sounds in step with their own swing. */
   private workT = new Map<string, number>();
@@ -243,6 +261,7 @@ export class App {
     const p = g.s.player.position, W: Partial<Record<string, [string, number]>> = { hammer: ['hammer', 1.1], chop: ['chop', 1.5], hoe: ['hoe', 1.6], sweep: ['sweep', 1.3] };
     for (const a of g.actors) { const w = a.act && !a.hidden && !a.path.length ? W[a.act] : undefined; if (!w || dist2(a.x, a.z, p.x, p.z) > 26) { if (this.workT.size) this.workT.delete(a.id); continue; } const t = (this.workT.get(a.id) ?? w[1] * 0.5) - dt; this.workT.set(a.id, t > 0 ? t : w[1]); if (t <= 0) this.audio.play(w[0], a, {}, 0.8); }
   }
+  private roomT = 0; private bar: { b: (typeof BUILDINGS)[number]; d: number; n: number } | undefined;
   private nearFire(x: number, z: number) { let d = 99; for (const f of this.r.world.fires as THREE.Vector3[]) d = Math.min(d, dist2(f.x, f.z, x, z)); return Math.max(0, 1 - d / 14); }
   private perf(raw: number, dt: number) {
     if (raw > 0.5) return; this.fps += ((raw > 0 ? 1 / raw : 60) - this.fps) * 0.05; this.slowT = this.fps < 24 ? this.slowT + dt : 0;

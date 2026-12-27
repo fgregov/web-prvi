@@ -122,6 +122,8 @@ export class Nav {
       while (j > i + 1 && !this.clear(g, N, pts[i]!, pts[j]!, ox, oz)) j--;
       out.push(pts[j]!); i = j;
     }
+    // Someone standing tight against a post first steps into the open cell the path was worked out from
+    if (out.length && !this.clear(g, N, [ax, az], out[0]!, ox, oz)) out.unshift(pts[0]!);
     if (this.w.walkable(bx, bz, 0.4)) out.push([bx, bz]);
     return out.length ? out : [[bx, bz]];
   }

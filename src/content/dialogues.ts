@@ -326,7 +326,7 @@ const ASK: [string, string, PlaceCat[]][] = [['bed', 'A bed for the night', ['ho
 const speaker = (g: Sim, id: string) => { const d = NPC[id] ?? g.actor(id)?.def; return !d ? id : NPC[id] ? id : `${d.name} · ${d.role}`; };
 /** Available work whose giver belongs to this town. */
 const jobsIn = (g: Sim, poi: string) => Object.values(QUESTS).filter((d) => NPC[d.giver] && NPC[d.giver]!.poi === poi && g.available(d.id));
-function news(g: Sim, id: string): string {
+export function news(g: Sim, id: string): string {
   const x = g.s.expansion, town = townOf(g, id), l: string[] = [];
   if (x.completed && x.endingId) l.push(...ENDING_TALK[x.endingId]!); else if (x.outcome) l.push(FREIGHT_AFTER[x.outcome]!); else if (g.flag('regional_freight')) l.push(FREIGHT_TALK[town]!);
   if (g.s.campaign.campaignCompleted && POST[g.s.campaign.endingId]) l.push(POST[g.s.campaign.endingId]!);

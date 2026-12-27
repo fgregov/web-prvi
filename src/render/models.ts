@@ -61,7 +61,7 @@ export function weaponGeo(id: string): THREE.BufferGeometry {
   });
 }
 type Tool = 'hoe' | 'broom' | 'axe' | 'hammer' | 'cup' | 'brush' | 'bucket' | 'rag' | 'pen' | 'spoon';
-const TOOL: Partial<Record<Act, Tool>> = { hoe: 'hoe', sweep: 'broom', chop: 'axe', hammer: 'hammer', drink: 'cup', brush: 'brush', feed: 'bucket', counter: 'rag', wash: 'rag', write: 'pen', cook: 'spoon' };
+const TOOL: Partial<Record<Act, Tool>> = { hoe: 'hoe', sweep: 'broom', chop: 'axe', hammer: 'hammer', drink: 'cup', bar: 'cup', brush: 'brush', feed: 'bucket', counter: 'rag', wash: 'rag', write: 'pen', cook: 'spoon' };
 function toolGeo(t: Tool): THREE.BufferGeometry {
   return once('t_' + t, (g) => {
     const W = 0x8f6a42, I = 0x44484c, stick = (a: number) => g.cyl(0, -0.02, -0.18, 0.013, 0.014, 1.35, W, { rx: a }, 7);
@@ -99,10 +99,11 @@ export function hold(h: Human, id: string) {
   h.bones[B.hdR]!.add(m); h.tool = m;
 }
 export const toolFor = (a: Act | undefined) => (a && TOOL[a]) || '';
-export function load(h: Human, on: boolean) {
+const trayGeo = () => once('tray', (g) => { g.use(MAT.plank).cyl(0, 0, 0, 0.19, 0.17, 0.02, 0x6b4630, {}, 16).use(MAT.plain); for (const [x, z, q] of [[-0.07, 0.03, 0xc9a35a], [0.08, 0.06, 0x8a5a2c], [0.02, -0.08, 0xd8d2c0]] as const) g.cyl(x, 0.07, z, 0.034, 0.028, 0.11, q, {}, 9); });
+export function load(h: Human, on: boolean, tray = false) {
   if (on === !!h.crate) return;
   if (h.crate) { h.crate.removeFromParent(); h.crate = undefined; return; }
-  h.crate = new THREE.Mesh(crateGeo(), charMat); h.crate.castShadow = true; h.crate.position.set(0, 0.06, 0.36); h.bones[B.chest]!.add(h.crate);
+  h.crate = new THREE.Mesh(tray ? trayGeo() : crateGeo(), charMat); h.crate.castShadow = true; h.crate.position.set(0, tray ? 0.02 : 0.06, tray ? 0.4 : 0.36); h.bones[B.chest]!.add(h.crate);
 }
 
 /** Values of one body pose; two of them can be blended, which is how every state change is eased. */
@@ -115,6 +116,10 @@ export interface Pose {
   fl?: number; fr?: number;
   /** Direction of travel relative to the body (0 = forward), for walking backwards or sideways while aiming. */
   dir?: number; lean?: number;
+  /** Hands of a pianist: metres to the left (+) or right (-) of the body, and how far each hand is lifted. */
+  hands?: { lx: number; rx: number; ll: number; rl: number } | undefined;
+  /** Gesture at a card table. */
+  beat?: { k: 'deal' | 'play' | 'show' | 'take'; t: number } | undefined;
 }
 /** Metres covered by a full left-right cycle on foot, so feet do not slide. */
 export const strideOf = (v: number) => 0.95 + 0.36 * v;
@@ -142,6 +147,15 @@ function target(v: Float32Array, p: Pose, skirt: boolean) {
     case 'sit': if (!p.seat) sit(); break;
     case 'rest': if (p.seat) { v[J.nx] = 0.4; v[J.cx] = 0.12; } else { v[J.nx] = 0.2; both(-0.3, -0.05, -0.9, -0.4); } break;
     case 'drink': { const k = pulse((t * 0.13) % 1, 0.1, 0.42); if (!p.seat) { v[J.cx] = 0.12; Lf(-0.55, 0.12, -1.0, -0.2); } R(lerp(-0.6, -1.05, k), 0.02, lerp(-0.95, -2.05, k), -0.12); v[J.nx] = -0.18 * k; break; }
+    case 'bar': { v[J.hy] = -0.17; v[J.tL] = -1.12; v[J.tR] = -1.18; v[J.tLz] = 0.16; v[J.tRz] = -0.16; v[J.sL] = 1.02; v[J.sR] = 1.14; v[J.cx] = 0.2; const k = pulse((t * 0.11) % 1, 0.1, 0.4); Lf(-0.62, 0.1, -0.95, -0.35); R(lerp(-0.62, -1.0, k), 0.04, lerp(-0.9, -2.05, k), -0.14); v[J.nx] = -0.2 * k + 0.02; v[J.ny] = Math.sin(t * 0.31) * 0.45 * (1 - k); v[J.cy] = Math.sin(t * 0.31) * 0.12; break; }
+    case 'piano': {
+      sit(); v[J.tL] = v[J.tR] = -1.38; v[J.sR] = 1.18 + Math.max(0, Math.sin(t * 2.1)) * 0.08; const q = p.hands; if (!q) { both(-0.35, 0, -0.85, -0.12); v[J.nx] = 0.1; v[J.ny] = Math.sin(t * 0.4) * 0.3; break; }
+      const o = (x: number, s: number) => clamp((x * s - 0.2) / 0.56, -0.62, 0.75); v[J.cx] = 0.12 + Math.sin(t * 2.2) * 0.025; v[J.cz] = -clamp((q.lx + q.rx) * 0.16, -0.12, 0.12); Lf(-0.78 - q.ll * 0.5, o(q.lx, 1), -0.6 - q.ll * 0.25); R(-0.78 - q.rl * 0.5, o(q.rx, -1), -0.6 - q.rl * 0.25); v[J.nx] = 0.24 + Math.sin(t * 2.2) * 0.05; v[J.ny] = clamp((q.lx + q.rx) * 0.3, -0.35, 0.35); break;
+    }
+    case 'cards': {
+      sit(); v[J.cx] = 0.1; Lf(-0.5, 0.04, -1.42, -0.42); R(-0.62, 0.05, -0.86, -0.22); v[J.nx] = 0.2; v[J.ny] = Math.sin(t * 0.27) * 0.22; const q = p.beat; if (!q) break; const k = Math.sin(clamp(q.t, 0, 1) * Math.PI);
+      if (q.k === 'play') { R(-0.62 - k * 0.52, 0.02 - k * 0.1, -0.86 + k * 0.5, -0.1); v[J.cx] = 0.1 + k * 0.14; } else if (q.k === 'deal') { Lf(-0.6, 0, -1.05, -0.4); R(-0.66 - k * 0.3, 0.02 + k * 0.12, -0.95 + k * 0.42, -0.3); } else if (q.k === 'take') { R(-1.1 + q.t * 0.45, -0.18 + q.t * 0.22, -0.4 - q.t * 0.4, -0.05); v[J.cx] = 0.24 - q.t * 0.12; } else { v[J.cx] = 0.1 - k * 0.16; Lf(-0.45, 0.1, -0.95, -0.2); R(-0.45 - k * 0.45, 0.16, -1.0 + k * 0.2); v[J.nx] = -0.06 * k; } break;
+    }
     case 'counter': { const w = Math.sin(t * 2.6); v[J.cx] = 0.16; R(-0.85, 0.12 + w * 0.22, -0.55); Lf(-0.6, 0.12, -0.75); v[J.nx] = 0.14; break; }
     case 'sweep': { const q = Math.sin(t * 2.3); v[J.cx] = 0.2; v[J.cy] = q * 0.25; R(-0.75 + q * 0.18, -0.1, -0.6); Lf(-0.95 + q * 0.18, -0.24, -0.35); v[J.nx] = 0.2; break; }
     case 'hoe': { const u = (t * 0.55) % 1, k = u < 0.45 ? smooth(0, 0.45, u) : 1 - smooth(0.45, 0.62, u); v[J.cx] = 0.5 - k * 0.32; R(-0.72 - k * 0.75, -0.08, -0.55); Lf(-1.0 - k * 0.7, -0.24, -0.3); v[J.tL] = -0.3; v[J.sL] = 0.32; v[J.tR] = 0.12; v[J.hy] = -0.045; v[J.nx] = 0.12; break; }

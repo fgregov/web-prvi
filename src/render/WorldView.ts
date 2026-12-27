@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { hash2, noise2 } from '../core/rng';
 import { clamp, dist2, lerp, smooth } from '../core/math';
-import { BUILDINGS, FENCES, FIELDS, FURN, L, buildingById, doorYaw, type Building, type Furn, type Prop } from '../world/layout';
+import { BUILDINGS, FENCES, FIELDS, furnOf, L, buildingById, doorYaw, type Building, type Furn, type Prop } from '../world/layout';
 import type { PlantKind, World } from '../world/World';
 import { BRIDGES, POIS, RAIL, RIVER, ROADS, WORLD } from '../world/worldDefinition';
 import { CHANGES, changeKey } from '../content/changes';
@@ -194,7 +194,7 @@ diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.6)*(.8+.22*vn(gp*.045)+.18*vn(gp*.
   /** Linings, ceiling, lamps and furniture are made for houses the player is close to, well before the door. */
   private interior(b: Building) {
     const g = new Geo(), gl = new Geo(), root = new THREE.Matrix4().makeRotationY(doorYaw[b.door]).setPosition(b.x, this.y(b.x, b.z), b.z), out: THREE.Object3D[] = [];
-    g.root.copy(root); gl.root.copy(root); for (const f of FURN[b.kind] ?? []) this.furn(g, gl, f, b);
+    g.root.copy(root); gl.root.copy(root); for (const f of furnOf(b)) this.furn(g, gl, f, b);
     this.roomLamps.set(b.id, room(b, g, gl).map((q) => new THREE.Vector3(...q).applyMatrix4(root)));
     for (const [q, m] of [[g, this.wood], [gl, this.bulb]] as const) if (!q.empty) { const o = new THREE.Mesh(q.build(), m); o.receiveShadow = true; o.castShadow = q === g; this.group.add(o); out.push(o); }
     this.interiors.set(b.id, out);
@@ -448,7 +448,15 @@ diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.6)*(.8+.22*vn(gp*.045)+.18*vn(gp*.
       case 'longtable': g.bx(x, h - 0.08, z, w, 0.08, d, br); for (const s of [-1, 1]) g.bx(x, b, z + s * (d / 2 - 0.4), w * 0.7, h - 0.2, 0.12, dk).bx(x + s * (w / 2 + 0.35), 0.42, z, 0.3, 0.06, d * 0.9, br).bx(x + s * (w / 2 + 0.35), b, z, 0.12, 0.3, d * 0.6, dk); break;
       case 'desk': g.bx(x, h - 0.07, z, w, 0.07, d, br).bx(x - w / 2 + 0.25, b, z, 0.45, h - 0.2, d * 0.9, dk).bx(x + w / 2 - 0.25, b, z, 0.45, h - 0.2, d * 0.9, dk).box(x - 0.4, h + 0.01, z, 0.3, 0.02, 0.22, 0xf0e6cc).cyl(x + w * 0.38, h + 0.1, z - 0.2, 0.05, 0.07, 0.18, 0xc9a050); gl.cyl(x + w * 0.38, h + 0.25, z - 0.2, 0.05, 0.05, 0.14, 0xffffff); break;
       case 'bed': g.bx(x, b, z, w, h - 0.24, d, dk).bx(x, h - 0.12, z, w - 0.1, 0.16, d - 0.1, 0xd8ccb0).bx(x, h - 0.05, z + d * 0.14, w - 0.04, 0.13, d * 0.66, goods[Math.floor(jit(4) * 6)]!).bx(x, h, z - d / 2 + 0.3, w * 0.7, 0.13, 0.36, 0xf4ecd8).bx(x, b, z - d / 2, w, 1, 0.1, br); break;
-      case 'piano': g.bx(x, b, z, w * 0.6, h, d, 0x3a2418).bx(x + 0.3, 0.78, z, 0.45, 0.14, d, 0x2c1a12).bx(x + 0.36, 0.92, z, 0.28, 0.02, d * 0.9, 0xf0e6cc); break;
+      case 'piano': { // An upright: the keys themselves are separate, because they move
+        const a = f.rot ?? 0, S = Math.sin(a), C = Math.cos(a), W = 1.56, at = (l: number, y: number, k: number, sw: number, sh: number, sd: number, c: number, t: { rx?: number } = {}) => g.box(x + l * C + k * S, b + y, z - l * S + k * C, sw, sh, sd, c, { ry: a, ...t }), D = 0x40261a, E = 0x2a1710, T = 0x5c3822;
+        at(0, 0.66, 0.27, W, 1.24, 0.34, D); at(0, 1.3, 0.24, W + 0.08, 0.05, 0.44, E); at(0, 0.06, 0.27, W + 0.05, 0.12, 0.38, E); at(0, 0.95, 0.09, W - 0.16, 0.5, 0.02, T); for (const s of [-1, 1]) at(s * 0.42, 0.95, 0.075, 0.5, 0.36, 0.02, D); at(0, 0.36, 0.09, W - 0.16, 0.42, 0.02, T);
+        at(0, 0.655, -0.12, W, 0.07, 0.46, E); at(0, 0.79, 0.055, W - 0.18, 0.14, 0.03, E, { rx: 0.18 }); for (const s of [-1, 1]) { at(s * 0.71, 0.74, -0.12, 0.14, 0.12, 0.46, D); at(s * 0.7, 0.32, -0.27, 0.09, 0.62, 0.09, T); at(s * 0.7, 0.05, -0.12, 0.11, 0.1, 0.5, E); }
+        g.use(MAT.plain); at(0, 0.698, -0.13, W - 0.28, 0.012, 0.24, 0x1c1410); at(0, 0.7, -0.255, W - 0.3, 0.05, 0.012, T); at(0, 1.05, 0.05, 0.62, 0.3, 0.02, E, { rx: 0.2 }); for (const s of [-1, 1]) { at(s * 0.13, 1.06, 0.03, 0.23, 0.27, 0.006, 0xece1c4, { rx: 0.2 }); at(s * 0.06, 0.09, 0.02, 0.05, 0.02, 0.13, 0xb08d45); const [px, pz] = [x + s * 0.62 * C - 0.02 * S, z - s * 0.62 * S - 0.02 * C]; g.cyl(px, b + 1.06, pz, 0.035, 0.02, 0.03, 0xb08d45, {}, 8).cyl(px, b + 1.13, pz, 0.014, 0.014, 0.12, 0xf0ead8, {}, 6); gl.ell(px, b + 1.215, pz, 0.012, 0.028, 0.012, 0xffffff); }
+        g.use(MAT.plank); break;
+      }
+      case 'pianostool': case 'stool': { const y = b + (f.k === 'stool' ? 0.6 : 0.42); g.cyl(x, y, z, 0.18, 0.17, 0.05, f.k === 'stool' ? br : 0x5a1f22, {}, 14); if (f.k === 'stool') { for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.785, sx = Math.sin(a), cz = Math.cos(a); g.cyl(x + sx * 0.15, b + 0.29, z + cz * 0.15, 0.018, 0.022, 0.58, dk, { rx: -cz * 0.12, rz: sx * 0.12 }, 6); } g.cyl(x, b + 0.24, z, 0.17, 0.17, 0.025, dk, {}, 12); } else { g.cyl(x, b + 0.26, z, 0.03, 0.03, 0.3, dk, {}, 8); for (let i = 0; i < 3; i++) g.box(x + Math.sin(i * 2.1) * 0.1, b + 0.06, z + Math.cos(i * 2.1) * 0.1, 0.05, 0.06, 0.24, dk, { ry: i * 2.1 }); } break; }
+      case 'cardtable': g.cyl(x, h, z, w / 2, w / 2, 0.07, br, {}, 20).cyl(x, 0.45, z, 0.07, 0.1, 0.7, dk).cyl(x, 0.18, z, 0.35, 0.4, 0.06, dk).use(MAT.cloth).cyl(x, h + 0.037, z, w / 2 - 0.09, w / 2 - 0.09, 0.006, 0x3f5f45, {}, 20).use(MAT.plank); break;
       case 'cell': g.bx(x, h - 0.1, z, w, 0.1, d, 0x3a3d40); for (let i = 0; i <= 10; i++) { const o = -w / 2 + (i * w) / 10; g.bx(x + o, b, z + d / 2, 0.05, h - 0.2, 0.05, 0x3a3d40).bx(x + w / 2, b, z + o, 0.05, h - 0.2, 0.05, 0x3a3d40); } g.bx(x - 0.4, 0.4, z - d / 2 + 0.4, 1.8, 0.1, 0.7, br); break;
       case 'crate': case 'crates': { const n = f.k === 'crates' ? 2 : 1, s = w / n; for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) for (let v = 0; v < n; v++) { const sz = d / n, sh = (h - b) / n; if (n > 1 && v === 1 && jit(i * 2 + k) < 0.3) continue; const px = x - w / 2 + s * (i + 0.5), pz = z - d / 2 + sz * (k + 0.5), py = b + v * sh; g.bx(px, py, pz, s * 0.94, sh * 0.96, sz * 0.94, 0x9a7446, { j: jit(i + k * 3 + v * 5) * 0.06 - 0.03 }).bx(px, py + sh * 0.4, pz, s * 0.97, sh * 0.12, sz * 0.97, dk); } break; }
       case 'stall': g.bx(x, b, z, 0.14, h, d, br).bx(x, b, z + d / 2, 0.22, h + 1.2, 0.22, dk); break;
@@ -680,7 +688,7 @@ diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.6)*(.8+.22*vn(gp*.045)+.18*vn(gp*.
     // The rooms around the player, nearest first: this is what keeps sky and sun out of them
     const day = 1 - night, near = [...this.interiors.keys()].map((id) => { const b = buildingById(id); return { b, d: id === inside ? -1 : dist2(b.x, b.z, px, pz) }; }).sort((a, b) => a.d - b.d);
     for (let i = 0; i < 4; i++) { const q = near[i]?.b; if (!q) { setRoom(i); continue; } const y = this.y(q.x, q.z), barn = openRoof(q); setRoom(i, roomBox(q), y - 0.5, y + (barn ? q.h + q.w * 0.3 : q.h), q.kind === 'mine' ? 0.1 : barn ? 0.34 + day * 0.3 : 0.24 + day * 0.4, lerp(barn ? 0.5 : 1.2, barn ? 0.42 : 0.85, day)); }
-    light.uFill.value.setRGB(1, lerp(0.7, 0.86, day), lerp(0.42, 0.7, day));
+    light.uFill.value.setRGB(1, lerp(0.8, 0.9, day), lerp(0.58, 0.77, day));
     this.pane.opacity = lerp(0.2, 0.55, night); this.pane.emissiveIntensity = night * 0.7; this.pane.color.setRGB(lerp(0.28, 0.1, night), lerp(0.34, 0.1, night), lerp(0.36, 0.1, night));
     this.vanes.forEach((v, i) => (v.rotation.z = -t * (0.8 + i * 0.13)));
     this.layGrass(px, pz);

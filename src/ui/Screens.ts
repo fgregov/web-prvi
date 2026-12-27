@@ -142,12 +142,13 @@ export class Screens {
   /* ── Postavke i kontrole ── */
   settings() {
     const a = this.app, s = a.settings, ch = () => a.applySettings();
-    const range = (l: string, k: 'master' | 'effects' | 'horse' | 'ambient' | 'dialogue' | 'shake' | 'sens', lo: number, hi: number) => { const out = h('output', {}, Math.round(s[k] * 100) + ' %'); return h('label', { class: 'field' }, l, h('input', { type: 'range', min: lo, max: hi, step: 0.05, value: s[k], on: { input: (e) => { s[k] = Number((e.target as HTMLInputElement).value); out.textContent = Math.round(s[k] * 100) + ' %'; ch(); } } }), out); };
-    const chk = (l: string, k: 'mute' | 'invertY' | 'aimToggle' | 'pointerLock' | 'captions' | 'reduceFx' | 'reducedMotion' | 'barks', sub = '') => h('label', { class: 'field chk' }, h('input', { type: 'checkbox', checked: s[k], on: { change: (e) => { s[k] = (e.target as HTMLInputElement).checked; ch(); } } }), h('span', {}, l, sub && h('small', {}, sub)));
+    const range = (l: string, k: 'master' | 'effects' | 'horse' | 'ambient' | 'dialogue' | 'ambientVoice' | 'music' | 'shake' | 'sens', lo: number, hi: number) => { const out = h('output', {}, Math.round(s[k] * 100) + ' %'); return h('label', { class: 'field' }, l, h('input', { type: 'range', min: lo, max: hi, step: 0.05, value: s[k], on: { input: (e) => { s[k] = Number((e.target as HTMLInputElement).value); out.textContent = Math.round(s[k] * 100) + ' %'; ch(); } } }), out); };
+    const chk = (l: string, k: 'mute' | 'invertY' | 'aimToggle' | 'pointerLock' | 'captions' | 'reduceFx' | 'reducedMotion' | 'barks' | 'subtitles' | 'subBack' | 'autoAdvance', sub = '') => h('label', { class: 'field chk' }, h('input', { type: 'checkbox', checked: s[k], on: { change: (e) => { s[k] = (e.target as HTMLInputElement).checked; ch(); } } }), h('span', {}, l, sub && h('small', {}, sub)));
     const sel = <T extends string>(l: string, v: T, os: [T, string][], set: (v: T) => void) => h('label', { class: 'field' }, l, h('select', { on: { change: (e) => { set((e.target as HTMLSelectElement).value as T); ch(); } } }, os.map(([k, n]) => h('option', { value: k, selected: k === v }, n))));
     this.open('settings', 'Settings', [h('div', { class: 'cols' },
       h('div', {}, h('h2', {}, 'Graphics'), sel('Quality', s.quality, [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], (v) => (s.quality = v)), h('p', { class: 'dim' }, 'Changes shadows, view distance, grass, particles, crowd size and resolution.'), sel('Text size', s.textSize, [['m', 'Normal'], ['l', 'Large'], ['xl', 'Extra large']], (v) => (s.textSize = v)), chk('Sound captions', 'captions', 'Describes important sounds in text.'), chk('Passing remarks', 'barks', 'Short captions when townsfolk speak to you or each other.'), chk('Reduced motion', 'reducedMotion', 'Steadier camera, no gallop sway or widening view.'), chk('Reduced flashing', 'reduceFx'), range('Camera shake', 'shake', 0, 1),
-        h('h2', {}, 'Sound'), range('Master', 'master', 0, 1), range('Sound Effects', 'effects', 0, 1), range('Horse', 'horse', 0, 1), range('Ambient', 'ambient', 0, 1), range('Dialogue', 'dialogue', 0, 1), chk('Mute everything', 'mute')),
+        h('h2', {}, 'Sound'), range('Master', 'master', 0, 1), range('Sound Effects', 'effects', 0, 1), range('Horse', 'horse', 0, 1), range('Ambient', 'ambient', 0, 1), range('Voices', 'dialogue', 0, 1), range('Voices of passers-by', 'ambientVoice', 0, 1), range('Music in the saloons', 'music', 0, 1), chk('Mute everything', 'mute'),
+        h('h2', {}, 'Conversations'), chk('Dialogue subtitles', 'subtitles', 'Lines without a recording are always shown.'), sel('Subtitle size', s.subSize, [['m', 'Normal'], ['l', 'Large'], ['xl', 'Extra large']], (v) => (s.subSize = v)), chk('Subtitle background', 'subBack'), chk('Continue automatically', 'autoAdvance', 'Goes on by itself when there is only one answer. You can always skip a voice with the interaction key.')),
       h('div', {}, h('h2', {}, 'Input'), range('Mouse sensitivity', 'sens', 0.2, 3), chk('Invert vertical axis', 'invertY'), chk('Toggle aim', 'aimToggle', 'Off: hold the right button or the key.'), chk('Lock the pointer while playing', 'pointerLock', 'Off: drag with the mouse to turn the camera.'), h('button', { click: () => this.controls() }, 'Change Keys')))], { cls: 'wide' });
   }
   controls() {
@@ -320,16 +321,24 @@ export class Screens {
 
   /* ── Razgovor ── */
   private talk: HTMLElement | null = null; private talkKey = '';
+  private tail: HTMLElement | null = null;
   dialogue() {
-    const g = this.app.sim, d = g?.dialogue;
+    const g = this.app.sim, d = g?.dialogue, sp = this.app.speech, now = sp.current, st = this.app.settings, look = ` sub-${st.subSize}` + (st.subBack ? '' : ' bare');
+    // The last answer may still be heard while Elias walks away
+    const last = !d && now && st.subtitles ? now.text : ''; if (last !== (this.tail?.dataset['t'] ?? '')) { this.tail?.remove(); this.tail = null; if (last) { this.tail = h('p', { class: 'tail' + look, role: 'status', data: { t: last } }, h('b', {}, 'Elias Reed '), last); this.root.append(this.tail); } }
     if (!g || !d) { this.talk?.remove(); this.talk = null; this.talkKey = ''; return; }
-    const cs = g.choices(), text = g.dialogueText(), key = d.id + '|' + text + '|' + cs.map((c) => (typeof c.c.t === 'string' ? c.c.t : '') + (c.why ?? '')).join('|');
+    if (now?.id === 'elias') { // his answer comes first, then the other person goes on
+      const key = 'elias|' + now.text; if (key === this.talkKey && this.talk) return; this.talkKey = key; this.talk?.remove();
+      this.talk = h('section', { class: 'talk me' + look, role: 'dialog', 'aria-label': 'Elias Reed' }, h('h2', {}, 'Elias Reed'), st.subtitles && h('p', { class: 'line' }, now.text), h('button', { class: 'skip', click: () => sp.skip() }, 'Continue ', kbd(keyName(st.keys.interact))));
+      this.root.append(this.talk); this.talk.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); return;
+    }
+    const cs = g.choices(), text = g.dialogueText(), voiced = !!now, hide = !st.subtitles && voiced && sp.covered, key = (voiced ? 'v' : '') + (hide ? 'h' : '') + d.id + '|' + text + '|' + cs.map((c) => (typeof c.c.t === 'string' ? c.c.t : '') + (c.why ?? '')).join('|');
     if (key === this.talkKey && this.talk) return;
     this.talkKey = key; this.talk?.remove();
     const who = NPC[d.node.who]?.name ?? d.node.who, note = !d.actor;
-    this.talk = h('section', { class: 'talk' + (note ? ' note' : ''), role: 'dialog', 'aria-label': who }, h('h2', {}, who), h('p', { class: 'line' }, text), h('ol', {}, cs.map((c, i) => h('li', {}, h('button', { disabled: !!c.why, click: () => this.pick(i) }, h('b', {}, String(i + 1)), h('span', {}, c.c.t, c.why && h('small', {}, c.why)))))));
+    this.talk = h('section', { class: 'talk' + (note ? ' note' : '') + look, role: 'dialog', 'aria-label': who }, h('h2', {}, who), !hide && h('p', { class: 'line' }, text), h('ol', {}, cs.map((c, i) => h('li', {}, h('button', { disabled: !!c.why, click: () => this.pick(i) }, h('b', {}, String(i + 1)), h('span', {}, c.c.t, c.why && h('small', {}, c.why)))))), voiced && h('button', { class: 'skip', click: () => sp.skip() }, 'Skip voice ', kbd(keyName(st.keys.interact))));
     this.root.append(this.talk); this.talk.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
   }
-  pick(i: number) { const g = this.app.sim; if (!g?.dialogue) return; g.choose(i); this.app.audio.play('talk'); this.dialogue(); }
+  pick(i: number) { const g = this.app.sim; if (!g?.dialogue) return; const sp = this.app.speech; if (sp.current?.id === 'elias') { sp.skip(); return; } const c = g.choices()[i]; if (!c || c.why) return; sp.answer(typeof c.c.t === 'string' ? c.c.t : '', () => g.s.player.position); g.choose(i); if (g.dialogue === null) sp.close(); this.app.audio.play('talk'); this.dialogue(); }
   fade(text: string) { const e = h('div', { class: 'fade', role: 'status' }, h('p', {}, text)); this.root.append(e); setTimeout(() => e.remove(), 2300); }
 }

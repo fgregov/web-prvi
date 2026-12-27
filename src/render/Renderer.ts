@@ -6,7 +6,8 @@ import { SAGE, gaitFor, type Gait, type Sim } from '../systems/Sim';
 import type { Actor } from '../systems/types';
 import type { World } from '../world/World';
 import { Effects } from './Effects';
-import { FURN, BUILDINGS, L } from '../world/layout';
+import { Parlour, type Playing } from './parlour';
+import { furnOf, BUILDINGS, L } from '../world/layout';
 import { Geo, MAT, blobTexture, glowTexture } from './geo';
 import { BEATS, STRIDE, charMat, hold, load, makeCart, makeCow, makeDeer, makeHen, makeHorse, makeHuman, makeRabbit, makeSheep, poseHorse, poseHuman, strideOf, toolFor, type HorseLook, type Human, type Pose, type Quad } from './models';
 import { QUALITY, WorldView, type Quality } from './WorldView';
@@ -60,10 +61,10 @@ export class SceneRenderer {
     this.three = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.three.toneMapping = THREE.CustomToneMapping; this.three.toneMappingExposure = 1.2;
     this.three.shadowMap.type = THREE.PCFShadowMap;
-    this.world = new WorldView(w); this.scene.add(this.world.group);
-    if (!SEATS.length) { for (const b of BUILDINGS) if (b.enter) for (const f of FURN[b.kind] ?? []) if (f.k === 'chair') SEATS.push(L(b, f.x, f.z)); for (const q of w.props) if (q.k === 'bench' || q.k === 'log') SEATS.push([q.x, q.z]); }
+    this.world = new WorldView(w); this.scene.add(this.world.group); this.parlour = new Parlour(this.scene, w);
+    if (!SEATS.length) { for (const b of BUILDINGS) if (b.enter) for (const f of furnOf(b)) if (['chair', 'stool', 'pianostool'].includes(f.k)) SEATS.push(L(b, f.x, f.z)); for (const q of w.props) if (q.k === 'bench' || q.k === 'log') SEATS.push([q.x, q.z]); }
     const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2);
-    this.blobs = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0x17100a, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 160); this.blobs.frustumCulled = false; this.blobs.renderOrder = 2; this.scene.add(this.blobs);
+    this.blobs = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0x17100a, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 260); this.blobs.frustumCulled = false; this.blobs.renderOrder = 2; this.scene.add(this.blobs);
     this.scene.fog = this.fog; this.scene.add(this.hemi, this.sun, this.sun.target);
     this.sun.castShadow = true;
     const sc = this.sun.shadow.camera; sc.left = sc.bottom = -52; sc.right = sc.top = 52; sc.near = 1; sc.far = 240; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05;
@@ -206,6 +207,10 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     this.env?.dispose(); this.env = next; this.scene.environment = next.texture; this.scene.environmentIntensity = 0.55; gr.geometry.dispose(); gr.material.dispose();
   }
 
+  /** The piano that is being played, set by the application. */
+  music: Playing | undefined; private parlour: Parlour;
+  /** Mouth of a person: 0…1 while they are heard, -1 when they are silent. Set by the application. */
+  speech: (id: string) => number = () => -1;
   private pose(o: Partial<Pose>): Pose { return { speed: 0, phase: 0, t: this.t, aim: 0, ride: false, gait: 0, down: 0, hurt: 0, talk: false, seat: false, carry: false, surrender: false, long: false, reload: 0, dodge: 0, turn: 0, tired: false, ...o }; }
   surfaceAt(x: number, z: number): Surface {
     const w = this.w, T = w.terrain;
@@ -228,7 +233,8 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     const f0 = Math.floor(before), a = before - f0, b = after - f0, seen: number[] = [];
     BEATS[gait].forEach((t, i) => { if (seen.includes(t)) return; if ((t >= a && t < b) || (t + 1 >= a && t + 1 < b)) { seen.push(t); const fz = i < 2 ? 0.5 : -0.65, hx = x + Math.sin(yaw) * fz, hz = z + Math.cos(yaw) * fz, surf = this.surfaceAt(hx, hz); this.onStep?.({ kind: 'hoof', surf, x: hx, z: hz, own, power, gait }); if (surf !== 'wood' && dist2(x, z, this.eye.x, this.eye.z) < 60) this.fx.dust(hx, y, hz, gait === 'gallop' ? 3 : gait === 'canter' ? 2 : 1, gait === 'walk' ? 0.18 : 0.4, surf === 'water' || this.wet); } });
   }
-  private aimK = 0; private downT = 0; private roomK = 0; private lean = 0; private lastSp = 0;
+  private aimK = 0; private downT = 0; /** 1 inside a closed room, 0 outdoors, in between at the door. */
+  roomK = 0; private lean = 0; private lastSp = 0;
   /** Ground under each foot of somebody standing at x, z. */
   private under(x: number, z: number, yaw: number, y: number, k = 1) { const c = Math.cos(yaw) * 0.105 * k, s = Math.sin(yaw) * 0.105 * k; return { fl: this.w.ground(x + c, z - s) - y, fr: this.w.ground(x - c, z + s) - y }; }
 
@@ -264,7 +270,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     h.root.position.set(rx, ry, rz); h.root.rotation.set(0, ryaw, 0);
     const riding = p.mounted && !tr0; h.near.visible = true; h.far.visible = false;
     hold(h, p.weaponDrawn && !tr0 ? 'w_' + w.id : '');
-    poseHuman(h, this.pose({ speed: riding ? 0 : walk, phase: riding ? g.gaitPhase * Math.PI * 2 : this.player.phase * Math.PI * 2, aim: tr0 ? 0 : this.aimK, ride: riding, gait: clamp((hs - 4) / 7, 0, 1), down: g.downed ? (this.downT = Math.min(1, this.downT + dt)) + 0.01 : (this.downT = 0), long: w.long, reload: g.combat.reloadLeft > 0 ? 1 : 0, dodge: g.combat.dodge / 0.42, turn: this.turn, dir: cs.aim && sp > 0.3 ? wrapAngle(Math.atan2(g.vel[0], g.vel[1]) - ip.yaw) : 0, lean: this.lean, ...this.under(rx, rz, ryaw, py, h.k), tired: p.stamina < 15, talk: !!g.dialogue && Math.sin(this.t * 0.7) > 0.4, ...(g.seat ? { act: 'sit' as const, seat: true } : {}), mount }), dt);
+    h.talk = Math.max(0, this.speech('elias')); poseHuman(h, this.pose({ speed: riding ? 0 : walk, phase: riding ? g.gaitPhase * Math.PI * 2 : this.player.phase * Math.PI * 2, aim: tr0 ? 0 : this.aimK, ride: riding, gait: clamp((hs - 4) / 7, 0, 1), down: g.downed ? (this.downT = Math.min(1, this.downT + dt)) + 0.01 : (this.downT = 0), long: w.long, reload: g.combat.reloadLeft > 0 ? 1 : 0, dodge: g.combat.dodge / 0.42, turn: this.turn, dir: cs.aim && sp > 0.3 ? wrapAngle(Math.atan2(g.vel[0], g.vel[1]) - ip.yaw) : 0, lean: this.lean, ...this.under(rx, rz, ryaw, py, h.k), tired: p.stamina < 15, talk: !!g.dialogue && this.speech('elias') >= 0, ...(g.seat ? { act: 'sit' as const, seat: true } : {}), mount }), dt);
     if (showPlayer) this.blob(rx, p.mounted ? hy : py, rz, 0.8, 0.8, 0);
     // Entities
     const seen = new Set<string>(), far = Math.min(this.q.view * 0.5, 190);
@@ -284,14 +290,14 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
           if (d < 45) this.hooves(before, v.stride, gait, x, z, v.yaw, y, false, clamp(mv / 10, 0.2, 0.8));
           poseHorse(v.q, { speed: mv, phase: v.stride, t: this.t + v.root.id, graze: 0 }, dt); if (cart) for (const q of v.cart!.wheels) q.rotation.x += (mv * dt) / 0.56;
           v.h.root.position.set(0, cart ? 0.56 : 0.75 + v.q.body.position.y - v.q.by, cart ? 0.62 : 0); this.blob(x, y, z, 1.2, 2.5, v.yaw);
-          poseHuman(v.h, this.pose({ t: this.t + v.root.id, phase: v.stride * Math.PI * 2, ride: !cart, gait: 0, act: cart ? 'sit' : undefined, seat: cart, talk: !!g.dialogueWith(a.id) }), dt);
+          poseHuman(v.h, this.pose({ t: this.t + v.root.id, phase: v.stride * Math.PI * 2, ride: !cart, gait: 0, act: cart ? 'sit' : undefined, seat: cart, talk: this.speech(a.id) >= 0 }), dt); v.h.talk = Math.max(0, this.speech(a.id));
         } else {
           if (playing) this.feet(v, x, z, mv, dt, false, y);
-          const act = a.act ?? '', key = act + a.station; if (key !== v.act) { v.act = key; v.seat = ['sit', 'drink', 'rest', 'write', 'chat', 'stand'].includes(act) && SEATS.some(([sx, sz]) => dist2(sx, sz, a.x, a.z) < 0.55); }
-          const aim = a.st === 'combat' ? 1 : 0, talk = g.dialogueWith(a.id) && Math.sin(this.t * 1.1) > -0.4, busy = !mv && !talk && (a.st === 'idle' || a.st === 'wander' || a.st === 'travel') ? a.act : undefined;
+          const act = a.act ?? '', key = act + a.station; if (key !== v.act) { v.act = key; v.seat = ['sit', 'drink', 'rest', 'write', 'chat', 'stand', 'bar', 'piano', 'cards'].includes(act) && SEATS.some(([sx, sz]) => dist2(sx, sz, a.x, a.z) < 0.55); }
+          const aim = a.st === 'combat' ? 1 : 0, say = this.speech(a.id), talk = say >= 0 && !!g.dialogueWith(a.id), busy = !mv && !talk && (a.st === 'idle' || a.st === 'wander' || a.st === 'travel') ? a.act : undefined;
           const armed = a.hostile || (a.faction === 'law' && s.law.wantedLevel >= 2 && a.id.startsWith('law'));
-          if (near) { hold(v.h, armed ? 'w_ember_six' : toolFor(busy)); load(v.h, !!a.carry && !busy); }
-          if (!skip) poseHuman(v.h, this.pose({ speed: mv, phase: v.phase * Math.PI * 2, t: this.t + v.root.id * 0.7, aim, down: a.st === 'defeated' ? Math.max(0.05, a.t) : 0, ...(near && mv < 0.3 && d < 14 ? this.under(x, z, v.yaw, y, v.h.k) : {}), hurt: a.hurtT, surrender: a.st === 'surrender', talk, act: busy, seat: v.seat && !!busy, carry: !!a.carry && !busy }), dt);
+          if (near) { hold(v.h, armed ? 'w_ember_six' : toolFor(busy)); load(v.h, !!a.carry && !busy, a.station?.includes(':serve:')); }
+          v.h.talk = Math.max(0, say); if (!skip) poseHuman(v.h, this.pose({ speed: mv, phase: v.phase * Math.PI * 2, t: this.t + v.root.id * 0.7, aim, down: a.st === 'defeated' ? Math.max(0.05, a.t) : 0, ...(near && mv < 0.3 && d < 14 ? this.under(x, z, v.yaw, y, v.h.k) : {}), hurt: a.hurtT, surrender: a.st === 'surrender', talk, act: busy, seat: v.seat && !!busy, carry: !!a.carry && !busy, ...(busy === 'cards' ? { beat: a.beat } : busy === 'piano' && this.music?.station === a.station ? { hands: this.music!.hands } : {}) }), dt);
           this.blob(x, y, z, a.st === 'defeated' ? 0.9 : 0.75, a.st === 'defeated' ? 1.9 : 0.75, v.yaw);
           const al = v.root.getObjectByName('alert')!; al.visible = a.st === 'alert' && (a.hostile || a.faction === 'law'); al.rotation.y = this.t * 3;
         }
@@ -309,6 +315,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     }
     for (const [id, v] of this.views) if (!seen.has(id)) { this.kill(v.root); this.views.delete(id); }
     this.blobs.count = this.nb; this.blobs.instanceMatrix.needsUpdate = true;
+    this.parlour.update(g, ip.x, ip.z, dt, this.music, (id) => this.views.get(id)?.h);
     this.objects(g, ip.x, ip.z);
     // Trag i meta
     const tg = playing ? g.target() : undefined;
@@ -360,9 +367,11 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     if (sk > 0) this.cam.position.add(new THREE.Vector3((Math.random() - 0.5) * sk * 0.16, (Math.random() - 0.5) * sk * 0.16, 0));
     if (dlg && !m) {
       // Razgovor: pogled preko ramena prema sugovorniku
-      const ax = dlg.x - x, az = dlg.z - z, l = Math.hypot(ax, az) || 1, ux = ax / l, uz = az / l, ex = x - ux * 1.25 - uz * 0.75, ez = z - uz * 1.25 + ux * 0.75, k = Math.max(0.2, this.w.col.ray(x, y + 1.75, z, ex, y + 1.8, ez) - 0.12);
-      this.cam.position.set(x + (ex - x) * k, y + 1.82, z + (ez - z) * k); this.camPos.copy(this.cam.position);
-      this.cam.lookAt(dlg.x, this.w.ground(dlg.x, dlg.z) + (dlg.kind === 'human' ? 1.5 : 1.4), dlg.z);
+      const ax = dlg.x - x, az = dlg.z - z, l = Math.hypot(ax, az) || 1, ux = ax / l, uz = az / l, back = !calm && this.speech('elias') >= 0 && !dlg.ride, ox = back ? dlg.x : x, oz = back ? dlg.z : z, s = back ? -1 : 1, ex = ox - (ux * 1.25 + uz * 0.75) * s, ez = oz - (uz * 1.25 - ux * 0.75) * s, k = Math.max(0.2, this.w.col.ray(ox, y + 1.75, oz, ex, y + 1.8, ez) - 0.12);
+      // While Elias answers, the picture turns to him, unless there is no room behind the other person
+      const rev = back && k > 0.6, qx = rev ? ox : x, qz = rev ? oz : z, rx2 = x - ux * 1.25 - uz * 0.75, rz2 = z - uz * 1.25 + ux * 0.75, k2 = rev ? k : back ? Math.max(0.2, this.w.col.ray(x, y + 1.75, z, rx2, y + 1.8, rz2) - 0.12) : k, fx = rev || !back ? ex : rx2, fz = rev || !back ? ez : rz2;
+      this.cam.position.set(qx + (fx - qx) * k2, y + 1.82, qz + (fz - qz) * k2); this.camPos.copy(this.cam.position);
+      if (rev) this.cam.lookAt(x, y + 1.52, z); else this.cam.lookAt(dlg.x, this.w.ground(dlg.x, dlg.z) + (dlg.kind === 'human' ? 1.5 : 1.4), dlg.z);
     } else this.cam.lookAt(this.cam.position.x - dx * 10, this.cam.position.y - dy * 10, this.cam.position.z - dz * 10);
     const f = dlg ? 44 : cs.aim ? 46 : 58 + (calm ? 0 : clamp((sp - 7) / 6, 0, 1) * 7);
     this.fov = lerp(this.fov, f, damp(7, dt));

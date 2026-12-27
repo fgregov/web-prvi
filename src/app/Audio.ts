@@ -3,7 +3,7 @@ import type { Gait } from '../systems/Sim';
 import type { StepEvent, Surface } from '../render/Renderer';
 
 type Osc = OscillatorType;
-type Bus = 'fx' | 'horse' | 'amb' | 'talk';
+type Bus = 'fx' | 'horse' | 'amb' | 'talk' | 'voice' | 'music';
 /** One sound event: its bus, how far it carries, how often it may repeat, and how it is synthesised. */
 interface Def { bus?: Bus; far?: number; gap?: number; voices?: number; make: (v: Voice, e: Emit) => void }
 interface Emit { power: number; surf: Surface; gait: Gait; pitch: number }
@@ -120,6 +120,27 @@ export const SOUNDS: Record<string, Def> = {
   thunder: { bus: 'amb', gap: 6, voices: 1, make: (v) => { v.puff('lowpass', 260, 60, 2.6, 0.4, 0, 0.6, 0.2); v.puff('lowpass', 160, 45, 3.2, 0.3, 0.6, 0.6, 0.4); } },
 };
 
+/** A recording that is playing: a voice line or a piano piece. It can be moved, muffled, faded and measured. */
+export class Clip {
+  private src: AudioBufferSourceNode; private g: GainNode; private f: BiquadFilterNode; private pan: StereoPannerNode; private an: AnalyserNode; private t0: number; private buf = new Float32Array(512); private vol = 1;
+  done = false; onend: (() => void) | undefined;
+  constructor(private c: AudioContext, readonly buffer: AudioBuffer, out: AudioNode, private rate: number, private from: number, private far: number, private ear: AudioBus) {
+    this.src = c.createBufferSource(); this.src.buffer = buffer; this.src.playbackRate.value = rate; this.g = c.createGain(); this.f = c.createBiquadFilter(); this.f.type = 'lowpass'; this.f.frequency.value = 18000; this.f.Q.value = 0.4; this.pan = c.createStereoPanner(); this.an = c.createAnalyser(); this.an.fftSize = 512;
+    this.src.connect(this.an); this.src.connect(this.f); this.f.connect(this.g); this.g.connect(this.pan); this.pan.connect(out); this.t0 = c.currentTime; this.src.onended = () => this.release(true); this.src.start(0, from);
+  }
+  private release(natural: boolean) { if (this.done) return; this.done = true; for (const n of [this.src, this.f, this.g, this.pan, this.an]) n.disconnect(); if (natural) this.onend?.(); }
+  /** Seconds of the recording that have been heard. */
+  get time() { return Math.min(this.buffer.duration, this.from + (this.c.currentTime - this.t0) * this.rate); }
+  /** Where it comes from. `muffle` 0…1 closes the filter for walls between the source and the listener. */
+  place(x: number, z: number, gain = 1, muffle = 0, floor = 0, now = false) {
+    const p = this.ear.place(x, z, this.far), t = this.c.currentTime, k = now ? 0.005 : 0.12; this.vol = Math.max(floor, p.vol) * gain;
+    if (now) { this.g.gain.value = this.vol; this.pan.pan.value = p.pan; this.f.frequency.value = 18000 * (1 - muffle) ** 3 + 420; } else { this.g.gain.setTargetAtTime(this.vol, t, k); this.pan.pan.setTargetAtTime(p.pan, t, k); this.f.frequency.setTargetAtTime(18000 * (1 - muffle) ** 3 + 420, t, 0.2); }
+  }
+  /** Loudness right now, 0…1, for the jaw. */
+  level(): number { if (this.done) return 0; this.an.getFloatTimeDomainData(this.buf); let s = 0; for (const v of this.buf) s += v * v; return Math.min(1, Math.sqrt(s / this.buf.length) * 5.5); }
+  stop(fade = 0.05) { if (this.done) return; const t = this.c.currentTime; this.onend = undefined; this.g.gain.cancelScheduledValues(t); this.g.gain.setTargetAtTime(0, t, fade / 3); try { this.src.stop(t + fade + 0.02); } catch { this.release(false); } }
+}
+
 export interface Scene {
   wind: number; river: number; fire: number; rain: number; night: number; wild: number;
   /** 0…1: how lively the nearest street, saloon or farm is right now. */
@@ -133,10 +154,11 @@ export const ACCENTS: Record<string, string[]> = {
   rivermark: ['lap', 'timber', 'lap', 'cart'], juniper: ['saw', 'chop', 'timber', 'saw'], slatewater: ['timber', 'cart', 'anvil', 'cart'],
 };
 
-/** Everything is synthesised in the browser; no audio files, no recorded voices, no music. */
+/** Effects are synthesised in the browser; voices and piano pieces are bundled recordings. */
 export class AudioBus {
   private ctx: AudioContext | undefined; private master!: GainNode; private bus!: Record<Bus, GainNode>; private noise!: AudioBuffer;
-  private loops: Record<string, GainNode> = {}; private cricketT = 0; private birdT = 4; private pianoT = 1; private pianoI = 0; private animalT = 4; private thunderT = 20; private creakT = 0; private accentT = 3;
+  private loops: Record<string, GainNode> = {}; private cricketT = 0; private birdT = 4; private pianoT = 1; private animalT = 4; private thunderT = 20; private creakT = 0; private accentT = 3;
+  private duckG!: GainNode; private roomG!: GainNode; private clips = new Set<Clip>(); /** Sound of the room the listener stands in, 0 outdoors. */ private inside = 0;
   private live: { id: string; end: number; g: GainNode }[] = []; private last = new Map<string, number>(); private ear = { x: 0, z: 0, yaw: 0 }; private quiet = false;
   /** Counts what has been played: used by tests and by the developer view. */
   readonly played = new Map<string, number>();
@@ -147,7 +169,11 @@ export class AudioBus {
     try {
       const c = (this.ctx = new AudioContext()), comp = c.createDynamicsCompressor();
       this.master = c.createGain(); this.master.connect(comp); comp.connect(c.destination);
-      this.bus = { fx: c.createGain(), horse: c.createGain(), amb: c.createGain(), talk: c.createGain() }; for (const b of Object.values(this.bus)) b.connect(this.master);
+      this.bus = { fx: c.createGain(), horse: c.createGain(), amb: c.createGain(), talk: c.createGain(), voice: c.createGain(), music: c.createGain() };
+      this.duckG = c.createGain(); this.duckG.connect(this.master); for (const [k, b] of Object.entries(this.bus)) b.connect(k === 'amb' || k === 'music' || k === 'talk' ? this.duckG : this.master);
+      // A small wooden room: short, dense and dull. It is only heard indoors
+      const conv = c.createConvolver(), n0 = Math.floor(c.sampleRate * 0.55), ir = c.createBuffer(2, n0, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const q = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < n0; i++) { const t = i / n0, k = 0.5 - t * 0.38; lp += (Math.random() * 2 - 1 - lp) * k; q[i] = lp * Math.exp(-t * 6.5) * (i < 90 ? 0 : 1); } }
+      conv.buffer = ir; this.roomG = c.createGain(); this.roomG.gain.value = 0; for (const k of ['fx', 'voice', 'music', 'talk'] as const) this.bus[k].connect(this.roomG); this.roomG.connect(conv); conv.connect(this.master);
       this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       // Each bed is created exactly once per page and only ever changes its volume.
       this.loop('wind', 'lowpass', 340, 0.6); this.loop('river', 'bandpass', 900, 0.5); this.loop('fire', 'bandpass', 1900, 3); this.loop('rain', 'highpass', 2600, 0.4); this.loop('crowd', 'bandpass', 420, 1.8); this.loop('leaves', 'bandpass', 3100, 0.7);
@@ -156,10 +182,21 @@ export class AudioBus {
   }
   apply() {
     if (!this.ctx) return; const s = this.set(), t = this.ctx.currentTime, set = (g: GainNode, v: number) => g.gain.setTargetAtTime(v, t, 0.03);
-    set(this.master, s.mute ? 0 : s.master); set(this.bus.fx, s.effects); set(this.bus.horse, s.horse); set(this.bus.amb, s.ambient); set(this.bus.talk, s.dialogue);
+    set(this.master, s.mute ? 0 : s.master); set(this.bus.fx, s.effects); set(this.bus.horse, s.horse); set(this.bus.amb, s.ambient); set(this.bus.talk, s.ambientVoice); set(this.bus.voice, s.dialogue); set(this.bus.music, s.music);
   }
   /** Hidden tab: stop the clock of the whole graph instead of leaving loops running. */
   suspend(on: boolean) { this.quiet = on; if (!this.ctx) return; if (on) void this.ctx.suspend().catch(() => undefined); else void this.ctx.resume().catch(() => undefined); }
+  get ready() { return !!this.ctx && !this.quiet && this.ctx.state === 'running'; }
+  /** Quieter surroundings while somebody important is speaking. */
+  duck(on: boolean) { if (this.ctx) this.duckG.gain.setTargetAtTime(on ? 0.38 : 1, this.ctx.currentTime, on ? 0.12 : 0.5); }
+  room(k: number) { if (!this.ctx || Math.abs(k - this.inside) < 0.02) return; this.inside = k; this.roomG.gain.setTargetAtTime(k * 0.5, this.ctx.currentTime, 0.25); }
+  decode(b: ArrayBuffer): Promise<AudioBuffer> { return this.ctx ? this.ctx.decodeAudioData(b) : Promise.reject(new Error('no audio')); }
+  clip(buffer: AudioBuffer, bus: 'voice' | 'talk' | 'music', o: { rate?: number; from?: number; far?: number } = {}): Clip | undefined {
+    if (!this.ctx) return undefined; for (const c of this.clips) if (c.done) this.clips.delete(c);
+    const k = new Clip(this.ctx, buffer, this.bus[bus], o.rate ?? 1, o.from ?? 0, o.far ?? 14, this); this.clips.add(k); return k;
+  }
+  /** Ends every recording, for example when a session is left. */
+  silence() { for (const c of this.clips) c.stop(0.08); this.clips.clear(); this.duck(false); }
   listener(x: number, z: number, yaw: number) { this.ear.x = x; this.ear.z = z; this.ear.yaw = yaw; }
   private loop(id: string, type: BiquadFilterType, f: number, q: number) {
     const c = this.ctx!, s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const g = c.createGain(); g.gain.value = 0;
@@ -201,8 +238,7 @@ export class AudioBus {
     const beep = (type: Osc, f0: number, f1: number, dur: number, vol: number, at: number, atk = 0.006) => { const v = new Voice(c, this.noise, this.bus.amb, Math.random); v.tone(type, f0, f1, dur, vol, at, atk); };
     this.cricketT -= dt; if (l.night > 0.5 && l.wild > 0 && l.rain < 0.5 && this.cricketT <= 0) { this.cricketT = 0.5 + Math.random() * 1.6; for (let i = 0; i < 3; i++) beep('triangle', 4300 + Math.random() * 200, 0, 0.03, 0.012 * l.wild, i * 0.055); }
     this.birdT -= dt; if (l.night < 0.4 && l.wild > 0 && l.rain < 0.5 && this.birdT <= 0) { this.birdT = (l.forest > 0.3 ? 2.5 : 5) + Math.random() * 9; const f = 1900 + Math.random() * 900; for (let i = 0; i < 2 + Math.random() * 3; i++) beep('sine', f, f * (0.8 + Math.random() * 0.5), 0.09, 0.022 * l.wild, i * 0.14); }
-    // An original, slightly out-of-tune saloon figure, only while the room is awake
-    this.pianoT -= dt; if (l.saloon > 0.05 && this.pianoT <= 0) { const P = [0, 4, 7, 12, 9, 7, 4, 5, 9, 12, 14, 12, 9, 5, 7, 11, 14, 17, 14, 11, 7, 4, 0, -5], n = P[this.pianoI++ % P.length]!, rest = this.pianoI % 24 === 0 ? 3 : 0; this.pianoT = 0.24 + (this.pianoI % 2) * 0.06 + rest; const f = 262 * 2 ** (n / 12) * (1 + (Math.random() - 0.5) * 0.006); beep('triangle', f, f, 0.55, 0.03 * l.saloon, 0, 0.004); beep('sine', f * 2.003, f * 2, 0.3, 0.012 * l.saloon, 0, 0.004); if (this.pianoI % 4 === 1) beep('triangle', f / 2, f / 2, 0.6, 0.022 * l.saloon, 0); if (Math.random() < 0.05) this.play('clink', undefined, {}, l.saloon); }
+    this.pianoT -= dt; if (l.saloon > 0.05 && this.pianoT <= 0) { this.pianoT = 1.5 + Math.random() * 5; this.play(Math.random() < 0.7 ? 'clink' : 'pans', undefined, {}, l.saloon); }
     this.animalT -= dt; if (l.farm > 0.1 && l.night < 0.5 && this.animalT <= 0) { this.animalT = 5 + Math.random() * 9; this.play(['moo', 'cluck', 'cluck', 'baa'][Math.floor(Math.random() * 4)]!, undefined, {}, l.farm * 0.7); }
     this.accentT -= dt; const own = ACCENTS[l.town]; if (own && l.near > 0.08 && this.accentT <= 0) {
       this.accentT = 4 + Math.random() * 7; const id = own[Math.floor(Math.random() * own.length)]!, a = Math.random() * 6.28, d = 7 + Math.random() * 12;
@@ -212,5 +248,5 @@ export class AudioBus {
     this.thunderT -= dt; if (l.rain > 0.3 && this.thunderT <= 0) { this.thunderT = 22 + Math.random() * 40; this.play('thunder', undefined, {}, l.rain); }
   }
   /** For tests: how many beds and voices exist. */
-  stats() { const t = this.ctx?.currentTime ?? 0; return { loops: Object.keys(this.loops).length, voices: this.live.filter((v) => v.end > t).length, state: this.ctx?.state ?? 'none' }; }
+  stats() { const t = this.ctx?.currentTime ?? 0; for (const c of this.clips) if (c.done) this.clips.delete(c); return { clips: this.clips.size, loops: Object.keys(this.loops).length, voices: this.live.filter((v) => v.end > t).length, state: this.ctx?.state ?? 'none' }; }
 }
