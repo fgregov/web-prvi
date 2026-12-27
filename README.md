@@ -21,6 +21,7 @@ npm run build     # type check and production build in dist/
 npm run preview   # serve the build locally
 npm run test      # rules, saves, map and sound (Vitest)
 npm run e2e       # the build in Chromium with real input (needs Playwright)
+npm run e2e:immersive   # speech, piano, rooms and a save in the new country
 ```
 
 `npm run build:windows` makes the Windows setup and the portable zip in `dist-desktop/release/`: see [docs/WINDOWS.md](docs/WINDOWS.md) for building, installing and moving saves. `npm run build:single` writes `dist-single/index.html`, the game in one file; voices, music and models stay in folders beside it.

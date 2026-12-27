@@ -25,7 +25,7 @@ Run at most three browser parts at once on four cores.
 | Browser checks | 9 parts, all passed | 9 parts, 119 checks, all passed |
 | Live checks of speech, piano and rooms | none | 25 of 25 |
 | Desktop shell checks | none | 20 of 20 on Linux |
-| Long browser run | 16 min, 0 errors | @SOAK@ |
+| Long browser run | 16 min, 0 errors | 16 min, 0 errors |
 | Script size | 1250 kB (392 kB gzip) | 1399 kB (445 kB gzip) |
 | Whole game | 1.4 MB | 50 MB, of which 42 MB speech |
 | Simulation step, average | 0.06–0.28 ms | 0.04–0.29 ms |
@@ -150,10 +150,17 @@ Two failed browser checks were faults of the checks: they expected the other per
 | I62 | Not Run on Windows | The portable zip has the same files as the setup; save location is documented |
 | I63 | Pass in Wine | Uninstalling keeps saves and foreign files; deleting saves is a separate choice, off by default |
 | I64 | Pass | Desktop: isolation, sandbox, ten functions, no paths, no network, no foreign pages. Self-reviewed; no outside audit |
-| I65 | @I65@ |
+| I65 | Pass | 16 minutes of walking, riding, screens and pauses in the production build at Low quality, driven by a script: no error, 116 MB of script memory at every reading (the browser reports it in coarse steps), no growing page. It stayed around Last Ember. Nobody has played for a long session by hand |
 
 ## Windows files
 
-@WIN@
+Built on Linux with Electron 45.8.2 from the web build of this version. The web files inside the package are identical to `dist/`.
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `DustAndOath-Setup-v1.3-x64.exe` | 155,383,099 | `ea8d1c546d8e13026d92e820fe58992697680bd7dbf5f4647a3eee130a378326` |
+| `DustAndOath-Portable-v1.3-x64.zip` | 191,481,737 | `348a7526f44b7e4427bbdf895d2d4d9f260e6ba59ca67f11eac0adba08b04fd1` |
+
+The files are not in the repository; `npm run build:windows` makes them again, with other sums because of time stamps. Installed size is about 360 MB. In Wine, setup, setup over an older copy, another folder and uninstall worked, and the installed files matched the portable ones.
 
 Not signed. To finish the check on Windows: install on a clean Windows 10 or 11 computer, unplug the network, play and talk in the saloon, close, start again, install a second time over it, and uninstall.
