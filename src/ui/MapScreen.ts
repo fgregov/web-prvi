@@ -1,7 +1,7 @@
 import type { App } from '../app/App';
 import { dist2 } from '../core/math';
 import { CATS, PLACES, type PlaceCat } from '../world/places';
-import { POIS } from '../world/worldDefinition';
+import { POIS, WORLD } from '../world/worldDefinition';
 import { PLACE_ICON, clear, h, icon } from './dom';
 import { drawFrame, drawMarkers, type Filters, type Hit } from './map';
 import { openState } from './hours';
@@ -19,7 +19,7 @@ export function mapBody(app: App, close: () => void): HTMLElement {
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     v.resize(W, H); if (first) { first = false; v.fit(); }
     const c = cv.getContext('2d')!; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#cdb88a'; c.fillRect(0, 0, cv.width, cv.height); const z = v.ppm * 2 * dpr;
-    c.setTransform(z, 0, 0, z, (W / 2) * dpr - ((v.cx + 800) / 2) * z, (H / 2) * dpr - ((v.cz + 800) / 2) * z); c.imageSmoothingQuality = 'high'; c.drawImage(app.mapImage, 0, 0); c.lineWidth = 2; c.strokeStyle = '#5b4330'; c.strokeRect(0, 0, 800, 800); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.setTransform(z, 0, 0, z, (W / 2) * dpr - ((v.cx + WORLD.half) / 2) * z, (H / 2) * dpr - ((v.cz + WORLD.half) / 2) * z); c.imageSmoothingQuality = 'high'; c.drawImage(app.mapImage, 0, 0); c.lineWidth = 2; c.strokeStyle = '#5b4330'; c.strokeRect(0, 0, WORLD.half, WORLD.half); c.setTransform(dpr, 0, 0, dpr, 0, 0);
     hits = drawMarkers(c, g, { S: W, H, cx: v.cx, cz: v.cz, ppm: v.ppm, clampEdge: false, filters: f, yaw: app.input.yaw, route, selected: sel?.id }); drawFrame(c, W, H, v.scale());
   };
   const wpRow = () => { const w = g.s.waypoint; return w && h('div', { class: 'wprow' }, h('p', {}, h('b', {}, 'Waypoint'), route?.road ? ` about ${metres(route.length)} by road, ${metres(dist2(w.x, w.z, p.x, p.z))} direct` : ` ${metres(dist2(w.x, w.z, p.x, p.z))} direct distance`), h('button', { click: () => { g.s.waypoint = null; route = undefined; note = 'Waypoint cleared.'; panel(); draw(); } }, 'Clear Waypoint')); };
@@ -39,7 +39,7 @@ export function mapBody(app: App, close: () => void): HTMLElement {
     const hit = hits.map((q) => [q, Math.hypot(q.X - X, q.Y - Y)] as const).filter(([q, d]) => d < q.r).sort((a, b) => a[1] - b[1])[0]?.[0]; note = '';
     if (hit) { sel = hit; panel(); draw(); return; }
     sel = undefined; const w = g.s.waypoint; if (w) { const [wx, wy] = v.toScreen(w.x, w.z); if (Math.hypot(wx - X, wy - 10 - Y) < 16) { g.s.waypoint = null; route = undefined; note = 'Waypoint cleared.'; panel(); draw(); return; } }
-    const [x, z] = v.toWorld(X, Y); if (Math.max(Math.abs(x), Math.abs(z)) > 800) { note = 'There is no way to reach that spot. It lies outside the county.'; panel(); draw(); return; } setWp(x, z);
+    const [x, z] = v.toWorld(X, Y); if (Math.max(Math.abs(x), Math.abs(z)) > WORLD.half) { note = 'There is no way to reach that spot. It lies outside the county.'; panel(); draw(); return; } setWp(x, z);
   };
   // One finger or the mouse drags; two fingers pinch around their midpoint
   const ptr = new Map<number, [number, number]>(); let moved = 0, pinch = 0;

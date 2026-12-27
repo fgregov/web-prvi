@@ -1,11 +1,20 @@
+import { FARM_FENCES, FARM_FIELDS, FARM_PENS, FARM_PROPS, LOTS, type Style } from './lots';
+import { TOWN_PROPS } from './townProps';
 import type { Dir } from './worldDefinition';
 
 /** Zgrade i rekviziti. Fasada (w) je duž ulične strane, d je dubina; `door` je smjer ulaza. */
-export type BKind = 'deco' | 'salon' | 'store' | 'sheriff' | 'post' | 'doctor' | 'stable' | 'warehouse' | 'office' | 'hall' | 'barracks' | 'mine' | 'church' | 'shed' | 'hotel' | 'inn' | 'gunsmith';
+export type BKind = 'deco' | 'salon' | 'store' | 'sheriff' | 'post' | 'doctor' | 'stable' | 'warehouse' | 'office' | 'hall' | 'barracks' | 'mine' | 'church' | 'shed' | 'hotel' | 'inn' | 'gunsmith'
+  | 'home' | 'cafe' | 'bakery' | 'tailor' | 'barber' | 'court' | 'press' | 'tavern' | 'school' | 'depot' | 'telegraph' | 'sawmill' | 'smithy' | 'workshop';
 export interface Building {
   id: string; poi: string; name: string; sign?: string; x: number; z: number; w: number; d: number; h: number;
   door: Dir; doorW: number; kind: BKind; enter: boolean; back?: boolean; horse?: boolean;
-  color: number; trim: number; roof: 'front' | 'gable'; floors: number;
+  color: number; trim: number; roof: 'front' | 'gable' | 'hip'; floors: number;
+  /** Construction style; decides materials and details, not walls or doors. */
+  style?: Style; district?: string;
+  /** A private house: residents live here and answer a knock. */
+  home?: boolean;
+  /** What a closed working building honestly is. */
+  story?: string;
 }
 type Opt = Partial<Omit<Building, 'id' | 'poi' | 'x' | 'z' | 'w' | 'd' | 'door' | 'kind'>>;
 const b = (poi: string, id: string, kind: BKind, x: number, z: number, w: number, d: number, door: Dir, o: Opt = {}): Building => ({
@@ -75,9 +84,11 @@ export const BUILDINGS: Building[] = [
   b('crows_rest', 'cr_station', 'office', -612, 26, 10, 8, 'e', { name: 'Abandoned Station', sign: 'CROW’S REST', color: 0x5f5648, trim: 0x3f342a }),
   b('crows_rest', 'cr_chapel', 'church', -612, 58, 8, 12, 'e', { enter: false, roof: 'gable', color: 0x9b927c, trim: 0x4c4439, h: 4.4 }),
   b('crows_rest', 'cr_hut', 'deco', -572, 62, 8, 7, 'w', { roof: 'gable', color: 0x6d5a43 }),
+  ...LOTS,
 ];
+const BY_ID = new Map(BUILDINGS.map((q) => [q.id, q]));
 export const buildingById = (id: string): Building => {
-  const f = BUILDINGS.find((q) => q.id === id);
+  const f = BY_ID.get(id);
   if (!f) throw new Error('Unknown building ' + id);
   return f;
 };
@@ -126,14 +137,30 @@ export const FURN: Partial<Record<BKind, Furn[]>> = {
   hall: [f('longtable', -2.6, -1, 1.2, 5, 0.8), f('longtable', 2.6, -1, 1.2, 5, 0.8), f('stove', 5.4, -3.6, 1, 1, 1.6)],
   barracks: [f('bed', -7.4, -2.6, 1.2, 2.3, 0.5), f('bed', -4.8, -2.6, 1.2, 2.3, 0.5), f('bed', 4.8, -2.6, 1.2, 2.3, 0.5), f('bed', 7.4, -2.6, 1.2, 2.3, 0.5), f('stove', 0, -3.4, 0.9, 0.9, 1.5)],
   mine: [f('post', -2.6, -7, 0.4, 0.4, 3.2), f('post', 2.6, -7, 0.4, 0.4, 3.2), f('post', -2.6, 0, 0.4, 0.4, 3.2), f('post', 2.6, 0, 0.4, 0.4, 3.2), f('post', -2.6, 7, 0.4, 0.4, 3.2), f('post', 2.6, 7, 0.4, 0.4, 3.2), f('crates', -2.1, 3.4, 1.6, 1.8, 1.6), f('ore', 2.2, -4, 1.4, 2, 1)],
+  // Added in 1.2
+  home: [...part(-0.8, -5, 5, -1), f('bed', -3.9, -2.6, 1.4, 2.3, 0.6), f('wardrobe', 4.3, -2.4, 0.7, 1.3, 1.9), f('washstand', 1.6, -3.4, 0.8, 0.6, 0.9), f('stove', 4.1, 0.4, 0.9, 0.9, 1.5), f('table', -2.6, 1.6, 1.3, 1.3, 0.8), c(-2.6, 0.5, 0), c(-2.6, 2.7, Math.PI), c(-3.8, 1.6, Math.PI / 2), f('shelf', 4.4, 2.6, 0.5, 1.6, 1.8), soft('rug', 1, 1.8, 2.2, 1.8, 0.02)],
+  cafe: [f('counter', 0, -1.7, 5.4, 0.8, 1.1), f('shelf', -1, -3.6, 4, 0.5, 2.1), f('stove', 3.4, -3.3, 1, 1, 1.6), f('table', -3.6, 1.4, 1.3, 1.3, 0.8), f('table', 3.6, 1.4, 1.3, 1.3, 0.8), c(-3.6, 0.3, 0), c(-3.6, 2.5, Math.PI), c(-4.8, 1.4, Math.PI / 2), c(3.6, 0.3, 0), c(3.6, 2.5, Math.PI), c(4.8, 1.4, -Math.PI / 2)],
+  bakery: [f('counter', 0.4, -0.4, 5, 0.8, 1.1), f('oven', -3.4, -2.9, 1.8, 1.5, 1.9), f('workbench', 0.8, -3.4, 2.6, 0.8, 0.95), f('shelf', 4.4, -1.6, 0.5, 2.6, 2.1), f('sacks', 3.9, 2.9, 1.2, 1, 0.8), f('table', -3.6, 1.9, 1.1, 1.1, 0.8), c(-3.6, 0.9, 0), c(-3.6, 2.9, Math.PI)],
+  tailor: [f('counter', -1, -1, 4.4, 0.8, 1.05), f('bolts', 0, -3.5, 6, 0.5, 2.2), f('dummy', 3.2, 1.6, 0.5, 0.5, 1.7), f('dummy', 3.4, -0.2, 0.5, 0.5, 1.7), f('mirror', -4.1, 1.4, 0.3, 1, 2), soft('rug', -1.2, 2, 2.2, 1.6, 0.02)],
+  barber: [f('barberchair', -1.6, -0.8, 0.8, 0.9, 1.2), f('barberchair', 1.2, -0.8, 0.8, 0.9, 1.2), f('mirror', -1.6, -3.5, 1.2, 0.3, 2.1), f('mirror', 1.2, -3.5, 1.2, 0.3, 2.1), f('shelf', 4, -1.4, 0.5, 2.4, 1.9), c(-3.8, 1.4, Math.PI / 2), c(-3.8, 2.4, Math.PI / 2), f('washstand', -3.8, -2.6, 0.8, 0.6, 0.9)],
+  court: [f('bench_high', 0, -4.6, 4, 1, 1.5), f('desk', -4, -2.6, 2, 0.9, 0.9), f('desk', 4, -2.6, 2, 0.9, 0.9), f('rail', -3.6, -0.7, 4.6, 0.14, 0.95), f('rail', 3.6, -0.7, 4.6, 0.14, 0.95), f('pew', -3.6, 1.2, 4, 0.6, 0.9), f('pew', 3.6, 1.2, 4, 0.6, 0.9), f('pew', -3.6, 3.2, 4, 0.6, 0.9), f('pew', 3.6, 3.2, 4, 0.6, 0.9), f('flagstand', -6.2, -5.1, 0.4, 0.4, 2.6), f('shelf', 6.4, -4.2, 0.5, 2.4, 2.4)],
+  press: [f('press', -2.6, -1.4, 1.8, 1.5, 2), f('desk', 2.4, -2.2, 2.2, 1, 0.9), f('shelf', 0.4, -3.6, 3, 0.5, 2.2), f('counter', 2.6, 1.2, 3, 0.7, 1.05), f('crate', -4.1, 2.6, 0.9, 0.9, 0.9), f('papers', -4.2, 0.9, 0.9, 1.2, 0.7)],
+  tavern: [f('counter', -1.6, -2.3, 6, 0.9, 1.1), f('bottles', -1.6, -4.6, 6, 0.5, 2.2), f('stove', 4.9, -3.9, 1, 1, 1.6), f('table', 3.8, -0.4, 1.4, 1.4, 0.8), f('table', -3.8, 2, 1.4, 1.4, 0.8), f('table', 3.8, 3, 1.4, 1.4, 0.8), c(3.8, -1.6, 0), c(5, -0.4, -Math.PI / 2), c(2.6, -0.4, Math.PI / 2), c(-3.8, 0.8, 0), c(-3.8, 3.2, Math.PI), c(-5, 2, Math.PI / 2), c(3.8, 1.8, 0), c(5, 3, -Math.PI / 2), c(2.6, 3, Math.PI / 2)],
+  school: [f('desk', 0, -3.2, 2.2, 0.9, 0.9), f('slate', 0, -4.7, 3.6, 0.2, 2.3), f('pew', -2.9, -0.4, 3, 0.6, 0.9), f('pew', 2.9, -0.4, 3, 0.6, 0.9), f('pew', -2.9, 1.6, 3, 0.6, 0.9), f('pew', 2.9, 1.6, 3, 0.6, 0.9), f('stove', 4.6, -3.8, 0.9, 0.9, 1.5), f('shelf', -5, -3, 0.5, 2.2, 2)],
+  depot: [f('counter', 4.6, -1.8, 5, 0.8, 1.1), f('shelf', 5, -4.6, 5, 0.5, 2.1), f('timetable', -1, -4.75, 2.6, 0.2, 2.2), f('pew', -5, -2, 4, 0.6, 0.9), f('pew', -5, 0.6, 4, 0.6, 0.9), f('crates', 6.4, 2.8, 1.8, 1.8, 1.4), f('stove', -7.1, -4.2, 0.9, 0.9, 1.5)],
+  telegraph: [f('counter', 0, -0.4, 5.6, 0.8, 1.1), f('telegraph', 1.4, -3, 2.2, 0.9, 0.95), f('shelf', -3, -3.6, 2.6, 0.5, 2.2), c(1.4, -1.9, Math.PI), c(-4.1, 2.4, Math.PI / 2)],
+  sawmill: [f('sawtable', 0, -1.6, 2, 5.4, 1), f('logpile', -5.6, -2, 2.6, 5, 1.6), f('planks', 5.4, -3, 2.4, 4, 1.4), f('planks', 5.8, 3.4, 2, 2, 1), f('workbench', -5.8, 3.6, 2.4, 0.9, 0.95)],
+  smithy: [f('forge', -2.6, -2.9, 2.2, 1.6, 1.3), f('anvil', 0.4, -1.2, 0.9, 0.5, 0.9), f('workbench', 4.4, -1, 0.9, 3, 0.95), f('trough', -4.4, 0.8, 0.8, 1.8, 0.7), f('shelf', 1.8, -4, 3, 0.5, 2.1), f('crate', 4.2, 2.9, 0.9, 0.9, 0.9)],
+  workshop: [f('workbench', -2.6, -3.3, 4, 0.9, 0.95), f('workbench', 4.4, -0.8, 0.9, 3.4, 0.95), f('planks', -4.3, 1.6, 1.6, 3, 1.1), f('shelf', 2.2, -4, 3, 0.5, 2.1), f('sawtable', 0.8, -0.4, 1.4, 2.4, 0.9)],
 };
 
-export type PropKind = 'barrel' | 'crate' | 'well' | 'watertower' | 'wagon' | 'hay' | 'lamp' | 'board' | 'campfire' | 'tent' | 'grave' | 'cart' | 'headframe' | 'pole' | 'log' | 'trough' | 'hitch' | 'signpost' | 'tower' | 'cratestack' | 'boat' | 'garden' | 'scaffold' | 'bench' | 'rainbarrel' | 'windmill' | 'appletree' | 'scarecrow' | 'stand' | 'beehive' | 'firewood' | 'outhouse' | 'laundry' | 'coop' | 'anvil' | 'sacks';
+export type PropKind = 'barrel' | 'crate' | 'well' | 'watertower' | 'wagon' | 'hay' | 'lamp' | 'board' | 'campfire' | 'tent' | 'grave' | 'cart' | 'headframe' | 'pole' | 'log' | 'trough' | 'hitch' | 'signpost' | 'tower' | 'cratestack' | 'boat' | 'garden' | 'scaffold' | 'bench' | 'rainbarrel' | 'windmill' | 'appletree' | 'scarecrow' | 'stand' | 'beehive' | 'firewood' | 'outhouse' | 'laundry' | 'coop' | 'anvil' | 'sacks' | 'streetsign' | 'planter' | 'tree' | 'pinetree' | 'logpile' | 'bollard' | 'railcar' | 'engine' | 'watertank' | 'crane' | 'stones' | 'ruin' | 'cairn' | 'notice';
 export interface Prop { k: PropKind; x: number; z: number; rot: number; s: number }
 /** r, visina kolizije */
 export const PROP_COL: Record<PropKind, [number, number]> = {
   barrel: [0.45, 1.1], crate: [0.65, 1.1], well: [1.2, 1.2], watertower: [1.9, 9], wagon: [1.5, 2.2], hay: [0.9, 1.2], lamp: [0.15, 3.4], board: [0.6, 2.2], campfire: [0.6, 0.5], tent: [1.5, 2.2], grave: [0.35, 1], cart: [0.9, 1.4], headframe: [2.4, 10], pole: [0.2, 7], log: [0.5, 0.6], trough: [0.8, 0.8], hitch: [0.5, 1.1], signpost: [0.2, 2.4], tower: [1.6, 8], cratestack: [1.05, 2], boat: [1, 0.8], garden: [0, 0], scaffold: [1.6, 5],
   bench: [0.45, 0.6], rainbarrel: [0.48, 1.2], windmill: [1.5, 9], appletree: [0.35, 4], scarecrow: [0.2, 2], stand: [1.2, 2.4], beehive: [0.4, 1.1], firewood: [0.8, 1], outhouse: [0.85, 2.4], laundry: [0.1, 1.9], coop: [1, 1.4], anvil: [0.4, 0.9], sacks: [0.6, 0.9],
+  streetsign: [0.12, 3], planter: [0.4, 0.8], tree: [0.35, 4], pinetree: [0.35, 5], logpile: [1.3, 1.3], bollard: [0.3, 1], railcar: [1.7, 3], engine: [1.7, 3.4], watertank: [1.6, 6], crane: [1.1, 6], stones: [1, 2.4], ruin: [1.4, 2.6], cairn: [0.7, 1.4], notice: [0.5, 2.2],
 };
 const P: Record<string, [PropKind, number, number, number?, number?][]> = {
   last_ember: [['well', 20, 47.5], ['watertower', 72, 58], ['wagon', 38, 45.5, 1.5], ['barrel', -23.4, 33.2], ['barrel', -2.6, 33], ['crate', 6.8, 33], ['barrel', 19.4, 33], ['crate', -41, 33], ['lamp', -44, 34], ['lamp', -26, 34], ['lamp', 0, 34], ['lamp', 22, 34], ['lamp', 42, 34], ['lamp', -36, 46.5], ['lamp', -5, 46.5], ['lamp', 14, 46.5], ['lamp', 38, 47], ['board', -46.4, 33.6, 0], ['trough', -65, 34], ['hitch', -59, 34], ['hay', -60.5, 48.5], ['hay', -62, 51], ['cart', 58, 47, 0.4], ['signpost', -78, 46], ['signpost', 78, 33], ['crate', -6, 60], ['barrel', -7, 61],
@@ -160,6 +187,7 @@ export const FENCES: [string, number, number, number, number, boolean, string?][
   ['gray_lantern', 565, -130, 565, -84, true], ['gray_lantern', 565, -76, 565, -30, true], ['gray_lantern', 565, -84, 565, -76, true, 'gate_main'],
   ['gray_lantern', 565, -130, 618, -130, true], ['gray_lantern', 622, -130, 665, -130, true], ['gray_lantern', 618, -130, 622, -130, true, 'gate_side'],
   ['gray_lantern', 665, -130, 665, -30, true], ['gray_lantern', 565, -30, 665, -30, true],
+  ...FARM_FENCES,
   ['crows_rest', -598, 54, -598, 78, false], ['crows_rest', -598, 78, -582, 78, false], ['crows_rest', -582, 58, -582, 78, false],
 ];
 /** Farm fields: drawn as instanced crops, always walkable. */
@@ -169,7 +197,8 @@ export const FIELDS: { poi: string; crop: 'corn' | 'wheat' | 'cabbage'; x0: numb
   { poi: 'bellweather', crop: 'cabbage', x0: 304, z0: -180, x1: 330, z1: -170 },
   { poi: 'tanner', crop: 'corn', x0: -34, z0: -152, x1: -16, z1: -138 },
   { poi: 'sweetwater', crop: 'cabbage', x0: 9, z0: 298, x1: 20, z1: 316 },
-  { poi: 'willow_crossing', crop: 'wheat', x0: -512, z0: -342, x1: -498, z1: -326 },
+  { poi: 'willow_crossing', crop: 'wheat', x0: -600, z0: -378, x1: -566, z1: -352 },
+  ...FARM_FIELDS,
 ];
 /** Livestock areas: bounds in which animals graze. */
 export const PENS: { poi: string; kind: 'cow' | 'hen' | 'sheep'; n: number; x0: number; z0: number; x1: number; z1: number }[] = [
@@ -180,5 +209,7 @@ export const PENS: { poi: string; kind: 'cow' | 'hen' | 'sheep'; n: number; x0: 
   { poi: 'bellweather', kind: 'sheep', n: 5, x0: 334, z0: -183, x1: 352, z1: -168 },
   { poi: 'sweetwater', kind: 'hen', n: 5, x0: -32, z0: 284, x1: -24, z1: 293 },
   { poi: 'mercy_station', kind: 'hen', n: 4, x0: -508, z0: 379, x1: -500, z1: 385 },
+  ...FARM_PENS,
 ];
-export const PROPS: Prop[] = Object.values(P).flatMap((l) => l.map(([k, x, z, rot, s]) => ({ k, x, z, rot: rot ?? 0, s: s ?? 1 })));
+const HAND_PROPS = [...Object.values(P).flat(), ...FARM_PROPS];
+export const PROPS: Prop[] = [HAND_PROPS, TOWN_PROPS(BUILDINGS, HAND_PROPS)].flatMap((l) => l.map(([k, x, z, rot, s]) => ({ k, x, z, rot: rot ?? 0, s: s ?? 1 })));

@@ -102,6 +102,7 @@ export class LifeSystem {
     this.budget = Math.min(2, this.budget + dt * 5);
     this.t -= dt; this.barkCd -= dt; this.travelCd -= dt;
     if (this.t <= 0) { this.t = 0.5; this.manage(); }
+    for (const p of POIS) if (this.near(p, 430) && !this.g.nav.warm(p, 6)) break;
   }
   private near(p: Poi, d: number) { const q = this.g.s.player.position; return dist2(p.x, p.z, q.x, q.z) < d; }
   private manage() {

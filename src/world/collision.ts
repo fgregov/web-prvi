@@ -11,7 +11,7 @@ const key = (i: number, j: number) => (i + 512) * 1024 + (j + 512);
 export class CollisionWorld {
   private boxes = new Map<number, Box[]>();
   private circs = new Map<number, Circ[]>();
-  private floors: Floor[] = [];
+  private floors = new Map<number, Floor[]>();
   readonly byId = new Map<string, Box>();
 
   private each(x0: number, z0: number, x1: number, z1: number, fn: (k: number) => void) {
@@ -25,9 +25,10 @@ export class CollisionWorld {
   addCirc(c: Circ) {
     this.each(c.x - c.r, c.z - c.r, c.x + c.r, c.z + c.r, (k) => { const l = this.circs.get(k); if (l) l.push(c); else this.circs.set(k, [c]); });
   }
-  addFloor(f: Floor) { this.floors.push(f); }
+  addFloor(f: Floor) { this.each(f.x0, f.z0, f.x1, f.z1, (k) => { const l = this.floors.get(k); if (l) l.push(f); else this.floors.set(k, [f]); }); }
   floorAt(x: number, z: number): number | undefined {
-    for (const f of this.floors) if (x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1) return f.y;
+    const l = this.floors.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (l) for (const f of l) if (x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1) return f.y;
     return undefined;
   }
   setOff(id: string, off: boolean) { const b = this.byId.get(id); if (b) b.off = off; }

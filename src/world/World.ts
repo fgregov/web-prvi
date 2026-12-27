@@ -1,14 +1,15 @@
 import { clamp, dist2 } from '../core/math';
-import { Rng, noise2 } from '../core/rng';
+import { Rng, hash2, noise2 } from '../core/rng';
 import { CollisionWorld } from './collision';
-import { BUILDINGS, FENCES, FURN, L, PROPS, PROP_COL, type Prop } from './layout';
+import { BUILDINGS, FENCES, FURN, L, PROPS, PROP_COL, type Building, type Prop } from './layout';
+import { COUNTY_ROADS } from './streets';
 import { Terrain } from './terrain';
 import { BRIDGES, FORD, POIS, ROADS, WORLD, type Poi } from './worldDefinition';
 
 export type PlantKind = 'pine' | 'oak' | 'cactus' | 'rock' | 'bush' | 'dead';
 export interface Plant { k: PlantKind; x: number; z: number; s: number; rot: number }
 
-const FLOOR = 0.14;
+const FLOOR = 0.14, NONE: readonly Building[] = [];
 
 /** Nepromjenjivi svijet + kolizije. Jedna instanca dijeli se između sesija; vrata/kapije se prekidaju zastavicama. */
 export class World {
@@ -21,6 +22,7 @@ export class World {
     this.terrain = new Terrain(seed);
     for (const br of BRIDGES) {
       this.col.addFloor({ x0: br.x0, z0: br.z0, x1: br.x1, z1: br.z1, y: br.y });
+      if (br.dock) continue;
       this.col.addBox({ x0: br.x0 + 5, x1: br.x1 - 5, z0: br.z0 - 0.3, z1: br.z0, y0: -3, y1: br.y + 1.2 });
       this.col.addBox({ x0: br.x0 + 5, x1: br.x1 - 5, z0: br.z1, z1: br.z1 + 0.3, y0: -3, y1: br.y + 1.2 });
     }
@@ -58,7 +60,7 @@ export class World {
   }
   /** Telegrafski stupovi uz glavne ceste. */
   private poles() {
-    for (const r of [ROADS[1]!, ROADS[2]!, ROADS[5]!]) {
+    for (const r of [ROADS[1]!, ROADS[2]!, ROADS[5]!, ...['Freight Corridor', 'Canyon Road', 'South River Road'].map((n) => COUNTY_ROADS.find((q) => q.name === n)!.pts)]) {
       let acc = 20;
       for (let i = 0; i < r.length - 1; i++) {
         const [ax, az] = r[i]!, [bx, bz] = r[i + 1]!, len = dist2(ax, az, bx, bz);
@@ -72,13 +74,20 @@ export class World {
     }
   }
   private scatter() {
-    const rng = new Rng(this.seed ^ 0x5bd1e995), step = 13;
-    for (let gx = -790; gx < 790; gx += step) for (let gz = -790; gz < 790; gz += step) {
-      const x = gx + rng.next() * step, z = gz + rng.next() * step, roll = rng.next(), s = 0.75 + rng.next() * 0.6, rot = rng.next() * 6.28;
+    const rng = new Rng(this.seed ^ 0x5bd1e995), step = 13, spots: [number, number, number, number, number][] = [];
+    // The old valley keeps its exact plants; the country added in 1.2 is hashed per cell
+    for (let gx = -790; gx < 790; gx += step) for (let gz = -790; gz < 790; gz += step) spots.push([gx + rng.next() * step, gz + rng.next() * step, rng.next(), 0.75 + rng.next() * 0.6, rng.next() * 6.28]);
+    const wide = 14.5, H = WORLD.half - 20;
+    for (let i = 0; i * wide < H * 2; i++) for (let j = 0; j * wide < H * 2; j++) {
+      const x = -H + (i + hash2(i, j, 71)) * wide, z = -H + (j + hash2(i, j, 72)) * wide;
+      if (Math.max(Math.abs(x), Math.abs(z)) < 796) continue;
+      spots.push([x, z, hash2(i, j, 73), 0.75 + hash2(i, j, 74) * 0.6, hash2(i, j, 75) * 6.28]);
+    }
+    for (const [x, z, roll, s, rot] of spots) {
       const rd = this.terrain.roadAt(x, z), rv = this.terrain.riverAt(x, z);
       if (rd < 6.5 || rv < 17 || this.poiAt(x, z, -4)) continue;
       const slope = this.terrain.slope(x, z);
-      const north = clamp((-z - 120) / 500, 0, 1), east = clamp((x - 60) / 420, 0, 1) * clamp((z + 330) / 260, 0, 1);
+      const north = clamp((-z - 120) / 500, 0, 1), east = clamp((x - 60) / 420, 0, 1) * clamp((z + 330) / 260, 0, 1) * (z > 790 ? clamp((x - 380) / 300, 0, 1) : 1);
       const wood = noise2(x / 120, z / 120, this.seed + 40);
       let k: PlantKind | undefined;
       if (slope > 0.75) { if (roll < 0.1) k = 'rock'; }
@@ -103,6 +112,10 @@ export class World {
     const p = this.poiAt(x, z, 20);
     if (p) return p.name;
     if (this.terrain.riverAt(x, z) < 45) return 'Black Willow River';
+    if (z < -820) return 'Juniper Highlands';
+    if (z > 800 && x < 420) return 'Southern Lowlands';
+    if (x > 700 && z < -100) return 'East Range';
+    if (x > 560 && z > 380) return 'Slatewater Flats';
     if (z < -300) return 'Northern Woods';
     if (x > 280) return 'Eastern Canyons';
     if (x < -280) return 'Western Meadows';
@@ -118,10 +131,16 @@ export class World {
     return Math.max(0, WORLD.waterY - this.ground(x, z));
   }
   buildingAt(x: number, z: number) {
-    return BUILDINGS.find((b) => {
+    return this.near(x, z).find((b) => {
       const s = b.door === 'e' || b.door === 'w', hw = (s ? b.d : b.w) / 2, hd = (s ? b.w : b.d) / 2;
       return b.enter && Math.abs(x - b.x) < hw && Math.abs(z - b.z) < hd;
     });
+  }
+  private hash = new Map<number, Building[]>();
+  /** Buildings around a point, from a 32 m grid. */
+  near(x: number, z: number): readonly Building[] {
+    if (!this.hash.size) for (const b of BUILDINGS) { const h = Math.max(b.w, b.d) / 2 + 3; for (let i = Math.floor((b.x - h) / 32); i <= Math.floor((b.x + h) / 32); i++) for (let j = Math.floor((b.z - h) / 32); j <= Math.floor((b.z + h) / 32); j++) { const k = i * 1000 + j, l = this.hash.get(k); if (l) l.push(b); else this.hash.set(k, [b]); } }
+    return this.hash.get(Math.floor(x / 32) * 1000 + Math.floor(z / 32)) ?? NONE;
   }
   inBounds(x: number, z: number) { return Math.max(Math.abs(x), Math.abs(z)) < WORLD.playable; }
   walkable(x: number, z: number, r = 0.45): boolean {

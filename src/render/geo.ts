@@ -63,6 +63,16 @@ export class Geo {
   gable(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, t?: Tf) {
     this.add(base('gable', () => { const s = new THREE.Shape(); s.moveTo(-0.5, 0); s.lineTo(0.5, 0); s.lineTo(0, 1); s.closePath(); const g = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }); g.translate(0, 0, -0.5); return g; }), x, y, z, w, h, d, color, t); return this;
   }
+  /** Hipped roof over a w × d plan with the ridge along the longer side. */
+  hip(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, t?: Tf) {
+    const rx = Math.max(0, (w - d) / w / 2), rz = Math.max(0, (d - w) / d / 2);
+    this.add(base(`hip${rx.toFixed(2)}_${rz.toFixed(2)}`, () => {
+      const A = [[-0.5, 0, -0.5], [0.5, 0, -0.5], [0.5, 0, 0.5], [-0.5, 0, 0.5]], E = [[-rx, 1, -rz], [rx, 1, rz]], pos: number[] = [], tri = (...q: number[][]) => { for (const v of q) pos.push(...v); };
+      if (rx > 0) { tri(A[3]!, A[2]!, E[1]!, A[3]!, E[1]!, E[0]!); tri(A[1]!, A[0]!, E[0]!, A[1]!, E[0]!, E[1]!); tri(A[0]!, A[3]!, E[0]!); tri(A[2]!, A[1]!, E[1]!); }
+      else { tri(A[2]!, A[1]!, E[0]!, A[2]!, E[0]!, E[1]!); tri(A[0]!, A[3]!, E[1]!, A[0]!, E[1]!, E[0]!); tri(A[3]!, A[2]!, E[1]!); tri(A[1]!, A[0]!, E[0]!); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+    }), x, y, z, w, h, d, color, t); return this;
+  }
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));

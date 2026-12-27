@@ -80,7 +80,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     const ag = new Geo(); ag.box(0, 0.2, 0, 0.08, 0.3, 0.08, 0xe0562f).box(0, -0.05, 0, 0.08, 0.08, 0.08, 0xe0562f); this.alertGeo = ag.build();
   }
   setQuality(k: 'low' | 'medium' | 'high') {
-    this.q = QUALITY[k]; this.world.cropNear = { low: 13, medium: 20, high: 30 }[k];
+    this.q = QUALITY[k]; this.world.cropNear = { low: 13, medium: 20, high: 30 }[k]; this.world.streetRange = this.q.street;
     this.three.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.ratio));
     const on = this.q.shadows > 0;
     if (this.three.shadowMap.enabled !== on) { this.three.shadowMap.enabled = on; this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true; }); }

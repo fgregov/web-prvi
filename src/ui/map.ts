@@ -1,11 +1,11 @@
 import { QUESTS } from '../content/quests';
 import type { Sim } from '../systems/Sim';
 import { CATS, PLACES, type Place, type PlaceCat } from '../world/places';
-import { POIS } from '../world/worldDefinition';
+import { POIS, WORLD } from '../world/worldDefinition';
 import { PLACE_ICON, iconPath } from './dom';
 
-/** Osnovna slika karte: 800×800 px, 2 m po pikselu. */
-export const project = (x: number, z: number): [number, number] => [(x + 800) / 2, (z + 800) / 2];
+/** Base map image: 2 m per pixel. */
+export const project = (x: number, z: number): [number, number] => [(x + WORLD.half) / 2, (z + WORLD.half) / 2];
 export type Filters = Record<PlaceCat | 'main' | 'side' | 'names', boolean>;
 export const defaultFilters = (): Filters => ({ main: true, side: true, names: true, ...(Object.fromEntries(Object.keys(CATS).map((k) => [k, true])) as Record<PlaceCat, boolean>) });
 export interface MapOpts { S: number; H: number; cx: number; cz: number; ppm: number; clampEdge: boolean; filters: Filters; yaw: number; route?: { path: [number, number][]; road: boolean } | undefined; selected?: string | undefined }

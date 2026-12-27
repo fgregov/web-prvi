@@ -1,9 +1,11 @@
 import { dist2 } from '../core/math';
 import type { World } from './World';
+import { cross } from './streets';
 import { POIS, ROADS, type Poi } from './worldDefinition';
 
 export type Path = [number, number][];
-const HALF = 100, N = HALF * 2;
+/** Half size of a settlement's walking grid in metres. */
+export const halfOf = (p: Poi) => Math.max(100, Math.ceil(p.r) + 14);
 
 class Heap {
   private a: number[] = []; private p: number[] = [];
@@ -35,7 +37,13 @@ export class Nav {
       this.nodes.push({ x, z, e: [] });
       return this.nodes.length - 1;
     };
-    for (const r of ROADS) for (let i = 0; i < r.length - 1; i++) {
+    // Roads and streets are joined wherever they cross or touch, so the network has real junctions
+    const lines = ROADS.map((r) => r.map((q): [number, number] => [q[0], q[1]]));
+    const cuts = lines.map((r) => r.map(() => [] as [number, number][]));
+    for (let a = 0; a < lines.length; a++) for (let b = a + 1; b < lines.length; b++) for (let i = 0; i < lines[a]!.length - 1; i++) for (let j = 0; j < lines[b]!.length - 1; j++) {
+      const h = cross(lines[a]![i]!, lines[a]![i + 1]!, lines[b]![j]!, lines[b]![j + 1]!); if (h) { cuts[a]![i]!.push(h); cuts[b]![j]!.push(h); }
+    }
+    for (const r of lines.map((l, a) => l.flatMap((q, i) => { const n = l[i + 1], c = cuts[a]![i]!; return n ? [q, ...c.filter((h) => dist2(h[0], h[1], q[0], q[1]) > 1 && dist2(h[0], h[1], n[0], n[1]) > 1).sort((h, k) => dist2(h[0], h[1], q[0], q[1]) - dist2(k[0], k[1], q[0], q[1]))] : [q]; }))) for (let i = 0; i < r.length - 1; i++) {
       const [ax, az] = r[i]!, [bx, bz] = r[i + 1]!, L = dist2(ax, az, bx, bz), n = Math.max(1, Math.round(L / 22));
       let prev = add(ax, az);
       for (let k = 1; k <= n; k++) {
@@ -46,21 +54,26 @@ export class Nav {
       }
     }
   }
-  invalidate(poi: string) { this.grids.delete(poi); }
+  invalidate(poi: string) { this.grids.delete(poi); this.half.delete(poi); }
   prebuild(id: string) { this.grid(POIS.find((p) => p.id === id)!); }
+  private half = new Map<string, { g: Uint8Array; row: number }>();
+  /** Works out a few rows of a town's grid ahead of time, so arriving there never stalls a frame. */
+  warm(p: Poi, rows: number): boolean {
+    if (this.grids.has(p.id)) return true;
+    const H = halfOf(p), N = H * 2, w = this.half.get(p.id) ?? { g: new Uint8Array(N * N), row: 0 }; this.half.set(p.id, w);
+    for (const end = Math.min(N, w.row + rows); w.row < end; w.row++) for (let i = 0; i < N; i++) if (this.w.walkable(p.x - H + i + 0.5, p.z - H + w.row + 0.5, 0.42)) w.g[w.row * N + i] = 1;
+    if (w.row < N) return false;
+    this.half.delete(p.id); this.grids.set(p.id, w.g); return true;
+  }
   private grid(p: Poi): Uint8Array {
     let g = this.grids.get(p.id);
-    if (!g) {
-      g = new Uint8Array(N * N);
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (this.w.walkable(p.x - HALF + i + 0.5, p.z - HALF + j + 0.5, 0.42)) g[j * N + i] = 1;
-      this.grids.set(p.id, g);
-    }
+    if (!g) { this.warm(p, 1e9); g = this.grids.get(p.id)!; }
     return g;
   }
   poiFor(x: number, z: number): Poi | undefined {
-    return POIS.find((p) => Math.max(Math.abs(x - p.x), Math.abs(z - p.z)) < HALF - 2);
+    return POIS.find((p) => Math.max(Math.abs(x - p.x), Math.abs(z - p.z)) < halfOf(p) - 2);
   }
-  private nearCell(g: Uint8Array, i: number, j: number): number {
+  private nearCell(g: Uint8Array, N: number, i: number, j: number): number {
     for (let r = 0; r < 6; r++) {
       let best = -1, bd = 1e9;
       for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
@@ -75,8 +88,8 @@ export class Nav {
     return -1;
   }
   local(p: Poi, ax: number, az: number, bx: number, bz: number): Path | undefined {
-    const g = this.grid(p), ox = p.x - HALF, oz = p.z - HALF;
-    const s = this.nearCell(g, Math.floor(ax - ox), Math.floor(az - oz)), t = this.nearCell(g, Math.floor(bx - ox), Math.floor(bz - oz));
+    const g = this.grid(p), HALF = halfOf(p), N = HALF * 2, ox = p.x - HALF, oz = p.z - HALF;
+    const s = this.nearCell(g, N, Math.floor(ax - ox), Math.floor(az - oz)), t = this.nearCell(g, N, Math.floor(bx - ox), Math.floor(bz - oz));
     if (s < 0 || t < 0) return undefined;
     const cost = new Float64Array(N * N).fill(1e9), from = new Int32Array(N * N).fill(-1), heap = new Heap();
     const tx = t % N, ty = Math.floor(t / N), closed = new Uint8Array(N * N);
@@ -106,13 +119,13 @@ export class Nav {
     const out: Path = []; let i = 0;
     while (i < pts.length - 1) {
       let j = Math.min(pts.length - 1, i + 30);
-      while (j > i + 1 && !this.clear(g, pts[i]!, pts[j]!, ox, oz)) j--;
+      while (j > i + 1 && !this.clear(g, N, pts[i]!, pts[j]!, ox, oz)) j--;
       out.push(pts[j]!); i = j;
     }
     if (this.w.walkable(bx, bz, 0.4)) out.push([bx, bz]);
     return out.length ? out : [[bx, bz]];
   }
-  private clear(g: Uint8Array, a: [number, number], b: [number, number], ox: number, oz: number): boolean {
+  private clear(g: Uint8Array, N: number, a: [number, number], b: [number, number], ox: number, oz: number): boolean {
     const d = dist2(a[0], a[1], b[0], b[1]), n = Math.ceil(d * 4), nx = (-(b[1] - a[1]) / (d || 1)) * 0.35, nz = ((b[0] - a[0]) / (d || 1)) * 0.35;
     for (let i = 0; i <= n; i++) {
       const x = a[0] + ((b[0] - a[0]) * i) / n - ox, z = a[1] + ((b[1] - a[1]) * i) / n - oz;

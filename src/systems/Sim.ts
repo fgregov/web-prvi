@@ -188,7 +188,7 @@ export class Sim {
   }
   /** Sets a waypoint on ground the player can reach; a click on water or a cliff moves it to the nearest bank. */
   setWaypoint(x: number, z: number): { x: number; z: number; moved: boolean } | undefined {
-    const E = 760, cx = Math.max(-E, Math.min(E, x)), cz = Math.max(-E, Math.min(E, z)), q = this.world.freeNear(cx, cz, 0.6, 60);
+    const E = WORLD.playable - 5, cx = Math.max(-E, Math.min(E, x)), cz = Math.max(-E, Math.min(E, z)), q = this.world.freeNear(cx, cz, 0.6, 60);
     if (!q) return undefined;
     this.s.waypoint = { x: q[0], z: q[1] };
     return { x: q[0], z: q[1], moved: dist2(q[0], q[1], x, z) > 3 };
@@ -538,7 +538,7 @@ export class Sim {
   private places(dt: number) {
     const p = this.s.player;
     this.safeT -= dt; this.boundT -= dt;
-    if (Math.max(Math.abs(p.position.x), Math.abs(p.position.z)) > WORLD.playable - 25 && this.boundT <= 0) { this.boundT = 12; this.toast('Impassable slopes lie ahead. The valley ends here, so turn back.', 'warn'); }
+    if (Math.max(Math.abs(p.position.x), Math.abs(p.position.z)) > WORLD.playable - 25 && this.boundT <= 0) { this.boundT = 12; this.toast('Impassable slopes lie ahead. The county ends here, so turn back.', 'warn'); }
     if (this.safeT > 0) return;
     this.safeT = 0.5;
     if (this.world.walkable(p.position.x, p.position.z, 0.4) && !this.inWater) Object.assign(p.lastSafePosition, p.position);

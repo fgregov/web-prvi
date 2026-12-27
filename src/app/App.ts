@@ -63,7 +63,7 @@ export class App {
     await phase('Drawing the map', 0.78); this.mapImage = paintMap(this.world);
     this.hud = new Hud(this.mapImage, () => this.settings, () => this.toggleTutorial(), () => this.action('map')); this.ui.prepend(this.hud.root);
     await phase('Opening saved games', 0.88); this.saves = new SaveManager(await openRepository());
-    await phase("Planning the townsfolk's routes", 0.94); for (const p of POIS) { this.nav.prebuild(p.id); await new Promise((r) => setTimeout(r)); }
+    await phase("Planning the townsfolk's routes", 0.94); for (const id of ['last_ember', 'tanner', 'sweetwater']) { this.nav.prebuild(id); await new Promise((r) => setTimeout(r)); }
     this.applySettings();
     await this.showMenu();
     requestAnimationFrame((t) => { this.lastT = t; this.loop(t); });

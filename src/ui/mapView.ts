@@ -1,7 +1,8 @@
 /** Pure pan/zoom arithmetic of the map. North (−Z) is up, east (+X) is right. */
-export const WORLD = 800;
+import { WORLD as W0 } from '../world/worldDefinition';
+export const WORLD = W0.half;
 export class MapView {
-  cx = 0; cz = 0; ppm = 0.4; W = 800; H = 600;
+  cx = 0; cz = 0; ppm = 0.2; W = 800; H = 600;
   get min() { return Math.min(this.W, this.H) / (WORLD * 2) || 0.1; }
   get max() { return 4; }
   resize(W: number, H: number) { this.W = W; this.H = H; this.clamp(); }
@@ -18,5 +19,5 @@ export class MapView {
   fit() { this.cx = this.cz = 0; this.ppm = this.min; this.clamp(); }
   center(x: number, z: number, ppm = Math.max(this.ppm, 2)) { this.cx = x; this.cz = z; this.ppm = ppm; this.clamp(); }
   /** A round distance whose bar is between 60 and 150 px long. */
-  scale(): { metres: number; px: number } { for (const m of [10, 20, 50, 100, 200, 500, 1000]) if (m * this.ppm >= 60) return { metres: m, px: m * this.ppm }; return { metres: 1000, px: 1000 * this.ppm }; }
+  scale(): { metres: number; px: number } { for (const m of [10, 20, 50, 100, 200, 500, 1000, 2000]) if (m * this.ppm >= 60) return { metres: m, px: m * this.ppm }; return { metres: 1000, px: 1000 * this.ppm }; }
 }
