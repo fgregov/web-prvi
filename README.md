@@ -4,6 +4,12 @@ An original single-player open-world western that runs in the browser and as a W
 
 Version 1.3, "The Immersive Frontier". It is an upgrade in place of 1.0 (*Prah i prisega: Dolina vranaca*), 1.1 and 1.2: the same campaign, the same places and the same saves, now with speech, closed interiors, living saloons and a county twice as wide.
 
+![The Hollow Bell saloon on an evening](docs/screenshots/evening.webp)
+
+![Looking up in the saloon: open sky in 1.2, a ceiling in 1.3](docs/screenshots/compare-saloon-up.webp)
+
+*Left 1.2, right 1.3, same place and hour. More in [docs/screenshots](docs/screenshots).*
+
 ## Run it
 
 Node.js 22 or newer is required.

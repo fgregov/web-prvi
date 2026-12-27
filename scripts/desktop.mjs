@@ -30,6 +30,7 @@ if (what === 'dev') { const r = spawnSync(require('electron'), [app, ...process.
 const { build, Platform, Arch } = require('electron-builder'), config = require('../desktop/builder.cjs'), { archive } = require('app-builder-lib/out/targets/archive');
 const work = path.join(out, 'out'), rel = path.join(out, 'release'), made = []; fs.rmSync(work, { recursive: true, force: true }); fs.mkdirSync(rel, { recursive: true });
 await build({ targets: Platform.WINDOWS.createTarget(['dir'], Arch.x64), projectDir: root, config, publish: 'never' });
+if (require('@electron/asar').listPackage(path.join(work, 'win-unpacked/resources/app.asar')).some((f) => /node_modules/.test(f))) throw new Error('Development packages do not belong in the program.');
 const dir = path.join(work, `DustAndOath-v${v}`); fs.renameSync(path.join(work, 'win-unpacked'), dir);
 const list = fs.readdirSync(dir, { recursive: true, withFileTypes: true }), rels = (f) => list.filter(f).map((e) => path.relative(dir, path.join(e.parentPath, e.name))).sort(), files = rels((e) => e.isFile()), dirs = rels((e) => e.isDirectory());
 if (files.some((f) => /\.(map|ts|log)$|\.env/.test(f))) throw new Error('Development files do not belong in the package.');

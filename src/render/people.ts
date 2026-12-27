@@ -3,7 +3,7 @@ import type { Look } from '../content/npcs';
 import { clamp, lerp, smooth } from '../core/math';
 import { hash2 } from '../core/rng';
 import { Geo, MAT } from './geo';
-import { fileUrl, light, loadImage, surfaceMaterial } from './material';
+import { fileBytes, fileUrl, light, loadImage, surfaceMaterial } from './material';
 
 /** Bones of the human rig: hands with fingers, feet, a jaw for speech and eyelids. */
 export const enum B { hips, chest, head, uaL, uaR, faL, faR, thL, thR, shL, shR, jaw, lid, ftL, ftR, hdL, hdR, fgL, fgR }
@@ -20,7 +20,7 @@ const tex = { value: null as THREE.DataArrayTexture | null }, reg = { value: nul
 export const LAYERS = 8;
 /** Loads the meshes and photographs baked by tools/people.py. */
 export async function loadPeople(size: 512 | 1024): Promise<void> {
-  if (!meta) { const [m, b] = await Promise.all([fetch(fileUrl('people/people.json')).then((r) => r.json()), fetch(fileUrl('people/people.bin')).then((r) => r.arrayBuffer())]); meta = m; D = new Int16Array(b); }
+  if (!meta) { const [m, b] = await Promise.all([fetch(fileUrl('people/people.json')).then((r) => r.json()), fileBytes('people/people.bin')]); meta = m; D = new Int16Array(b); }
   tex.value?.dispose(); tex.value = await stack('people/people.webp', size, LAYERS, true); reg.value ??= await stack('people/regions.png', 512, LAYERS, false);
 }
 export async function stack(file: string, size: number, layers: number, colour: boolean): Promise<THREE.DataArrayTexture> {

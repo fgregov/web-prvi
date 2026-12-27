@@ -78,4 +78,9 @@ export async function loadSurfaces(size: 256 | 512): Promise<void> {
 }
 /** Every file the game needs is local: resolved against the page, never against another host. */
 export const fileUrl = (p: string) => new URL(p, document.baseURI).href;
+/** Bytes of a bundled file. The one-file build carries what it cannot start without inside the page itself. */
+export async function fileBytes(p: string): Promise<ArrayBuffer> {
+  const own = document.querySelector(`script[data-file="${p}"]`)?.textContent; if (own) return Uint8Array.from(atob(own), (c) => c.charCodeAt(0)).buffer;
+  const r = await fetch(fileUrl(p)); if (!r.ok) throw new Error(`Missing game file: ${p}`); return r.arrayBuffer();
+}
 export async function loadImage(p: string): Promise<ImageBitmap> { const r = await fetch(fileUrl(p)); if (!r.ok) throw new Error(`Missing game file: ${p}`); return createImageBitmap(await r.blob()); }

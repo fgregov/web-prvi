@@ -28,7 +28,7 @@ Leave your antivirus program on. If it objects, do not run the file and report i
 |---|---|
 | System | Windows 10 or 11, 64-bit x64. The setup refuses older and 32-bit systems. There is no ARM64 build |
 | Graphics | A card or chip with Direct3D 11 and a current driver |
-| Disk | about 380 MB installed, 160 MB for the setup file |
+| Disk | about 360 MB installed; the setup is 155 MB, the portable zip 191 MB |
 | Memory | 8 GB recommended |
 
 These are the needs of the parts used and sizes measured on the build machine. **No Windows computer was available**, so no Windows version, graphics card or frame rate has been tested, and support for every Windows computer is not promised. Start with quality Medium and go to Low if the picture is slow.

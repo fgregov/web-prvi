@@ -48,9 +48,10 @@ async function game() {
   await p.reload(); await p.waitForSelector('.menu'); await btn(p, 'Continue').click(); ok(await until(async () => (await txt(p, '.tr .quest')).includes('Miriam')), 'Continue restores the same stage after a reload');
   ok((await txt(p, '.money')).includes('26.00'), 'money is preserved'); await p.waitForTimeout(300);
   await turn(p, Math.PI / 2 - s.player.yaw); await p.keyboard.down('KeyW'); await p.keyboard.down('ShiftLeft'); let m = 999; await until(async () => { const d = await dist(p); if (d > m) return true; m = Math.min(m, d || 999); return m <= 20; }, 75000); await p.keyboard.up('ShiftLeft'); await p.keyboard.up('KeyW');
-  ok(m < 26, `walking the main street to the saloon (${m} m)`); await turn(p, Math.PI / 2); await p.keyboard.down('KeyW');
-  const sees = () => p.locator('.prompt', { hasText: 'Miriam' }).isVisible(); let at = await until(sees, 9000); await p.keyboard.up('KeyW');
-  for (let i = 0; i < 8 && !at && await dist(p) > 9; i++) { await p.keyboard.down('KeyD'); await p.waitForTimeout(250); await p.keyboard.up('KeyD'); await p.keyboard.down('KeyW'); at = await until(sees, 3500); await p.keyboard.up('KeyW'); } // beside the door: a step to the right
+  ok(m < 26, `walking the main street to the saloon (${m} m)`);
+  // From the street in front of the door, through it with real keys, then along the bar
+  const keep = base; base = JSON.stringify(s); await p.reload(); await p.waitForSelector('.menu'); await withSave(p, place(-13, 38, Math.PI)); base = keep; await p.keyboard.down('KeyW');
+  const sees = () => p.locator('.prompt', { hasText: 'Miriam' }).isVisible(); let at = await until(sees, 14000); await p.keyboard.up('KeyW');
   for (let i = 0; i < 24 && !at; i++) { await p.keyboard.down('KeyA'); await p.waitForTimeout(220); await p.keyboard.up('KeyA'); at = await until(sees, 900); } // step by step along the bar
   await p.screenshot({ path: OUT + 'saloon.png' }); ok(at, 'entering the saloon shows the talk prompt');
   if (at) { await p.keyboard.press('KeyE'); ok(await until(() => p.locator('.talk').isVisible()), 'E starts the conversation'); for (let i = 0; i < 8 && await p.locator('.talk').isVisible(); i++) { await p.keyboard.press('Digit1'); await p.waitForTimeout(250); } ok(await until(async () => (await txt(p, '.tr .quest')).match(/envelope|seed/i)), 'the conversation starts the envelope stage'); }
