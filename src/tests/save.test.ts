@@ -50,6 +50,6 @@ describe('dugotrajan rad', () => {
   it('deset minuta mirovanja: bez dvostrukih likova, NaN-a i curenja', () => {
     const b = new Bot(); b.maxMs = 60000; b.travel('last_ember'); const t0 = b.g.time; let max = 0;
     while (b.g.time - t0 < 600) { b.g.update(DT, NO_INTENT); max = Math.max(max, b.g.actors.length); if (b.g.downed) b.g.rescue(); }
-    b.check(); expect(max).toBeLessThan(120); expect(new Set(b.g.actors.map((a) => a.id)).size).toBe(b.g.actors.length); expect(b.g.debug.filter((d) => d.startsWith('NaN'))).toEqual([]);
+    b.check(); expect(max).toBeLessThan(190); expect(new Set(b.g.actors.map((a) => a.id)).size).toBe(b.g.actors.length); expect(b.g.debug.filter((d) => d.startsWith('NaN'))).toEqual([]);
   });
 });

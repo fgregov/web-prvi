@@ -51,7 +51,8 @@ export const HORSES: Record<HorseType, HorseDef> = {
   dustrunner: { id: 'dustrunner', name: 'Dustrunner', price: 8500, speed: 13.5, stamina: 85, handling: 0.95, color: 0xb98a58, mane: 0xe8d9b8, desc: 'Fast, but tires sooner.' },
   ironhoof: { id: 'ironhoof', name: 'Ironhoof', price: 11000, speed: 11.5, stamina: 135, handling: 1.05, color: 0x4b4a4c, mane: 0x232225, desc: 'Tough and steady.' },
 };
-export interface ShopDef { id: string; name: string; keeper: string; open: number; close: number; sells: Record<string, number>; weapons?: string[]; buysGoods: boolean }
+export interface ShopDef { id: string; name: string; keeper: string; open: number; close: number; sells: Record<string, number>; weapons?: string[]; buysGoods: boolean;
+  /** Building it trades in, and its regional price level (0.94 to 1.08). */ building?: string; mul?: number; kind?: 'general' | 'guns' | 'medical' | 'food' }
 /** sells: početni dnevni stock. */
 export const SHOPS: Record<string, ShopDef> = {
   miller: { id: 'miller', name: "Miller's General Store", keeper: 'ada', open: 7, close: 20, sells: { ammo: 14, bandage: 8, meal: 8, tonic: 5, feed: 8, scarf_teal: 1, coat_dark: 1, hat_light: 1 }, weapons: ['copper_carbine', 'dust_twin'], buysGoods: true },
@@ -63,6 +64,24 @@ export const SHOPS: Record<string, ShopDef> = {
   stand_bw: { id: 'stand_bw', name: 'Bellweather Farm Stand', keeper: 'folk_bw1', open: 6, close: 20, sells: { bread_cheese: 5, packed_meal: 4, apple: 8, feed: 6 }, buysGoods: false },
   stand_sw: { id: 'stand_sw', name: 'Sweetwater Farm Stand', keeper: 'folk_sw1', open: 6, close: 20, sells: { apple: 10, bread_cheese: 4, feed: 4 }, buysGoods: false },
   peddler: { id: 'peddler', name: 'Traveling Peddler', keeper: 'enc_peddler', open: 0, close: 24, sells: { ammo: 6, bandage: 3, tonic: 2, feed: 3 }, buysGoods: true },
+  // Towns of the 1.2 county. Prices differ a little by place, never enough to buy in one town and sell at a profit in another.
+  bakery: { id: 'bakery', name: 'Ferro Bakery', keeper: 'folk_le_t2', open: 7, close: 20, sells: { bread_cheese: 10, packed_meal: 5, apple: 6 }, buysGoods: false, building: 'le_bakery', kind: 'food', mul: 0.96 },
+  kettle: { id: 'kettle', name: 'The Blue Kettle', keeper: 'folk_le_t4', open: 7, close: 21, sells: { bread_cheese: 6, packed_meal: 6 }, buysGoods: false, building: 'le_cafe', kind: 'food' },
+  tin_lamp: { id: 'tin_lamp', name: 'The Tin Lamp', keeper: 'folk_cb_t1', open: 7, close: 21, sells: { meal: 8, bread_cheese: 6 }, buysGoods: false, building: 'cb_tavern', kind: 'food' },
+  cb_aid: { id: 'cb_aid', name: 'Copper Bend Aid Station', keeper: 'tate', open: 0, close: 24, sells: { bandage: 6, tonic: 3 }, buysGoods: false, building: 'cb_clinic', kind: 'medical' },
+  farrow: { id: 'farrow', name: 'Farrow Farm Goods', keeper: 'whitfield', open: 6, close: 20, sells: { ammo: 6, bandage: 4, bread_cheese: 8, apple: 10, feed: 10, packed_meal: 4 }, buysGoods: true, building: 'wc_store', kind: 'general', mul: 0.95 },
+  wc_med: { id: 'wc_med', name: 'Willow Aid Station', keeper: 'doyle', open: 0, close: 24, sells: { bandage: 6, tonic: 3 }, buysGoods: false, building: 'wc_aid', kind: 'medical', mul: 0.97 },
+  common: { id: 'common', name: 'Mercy Common Store', keeper: 'blake', open: 7, close: 20, sells: { bandage: 6, bread_cheese: 8, apple: 8, feed: 5, packed_meal: 4 }, buysGoods: true, building: 'ms_store', kind: 'general', mul: 0.94 },
+  landing: { id: 'landing', name: 'Landing Provisions', keeper: 'monroe', open: 7, close: 21, sells: { ammo: 12, bandage: 8, meal: 8, tonic: 4, feed: 6, bread_cheese: 6, scarf_teal: 1 }, weapons: ['copper_carbine'], buysGoods: true, building: 'rm_store', kind: 'general', mul: 0.97 },
+  heron: { id: 'heron', name: "The Heron's Leg", keeper: 'folk_rm_t1', open: 7, close: 21, sells: { meal: 10, bread_cheese: 6 }, buysGoods: false, building: 'rm_tavern', kind: 'food' },
+  rm_med: { id: 'rm_med', name: 'Rivermark Clinic', keeper: 'arnaud', open: 0, close: 24, sells: { bandage: 8, tonic: 5 }, buysGoods: false, building: 'rm_clinic', kind: 'medical' },
+  trading: { id: 'trading', name: 'Juniper Trading Post', keeper: 'thorne', open: 7, close: 20, sells: { ammo: 12, bandage: 6, meal: 8, tonic: 3, feed: 8, coat_dark: 1 }, weapons: ['copper_carbine', 'dust_twin'], buysGoods: true, building: 'jr_store', kind: 'general', mul: 1.08 },
+  crosscut: { id: 'crosscut', name: 'The Crosscut', keeper: 'folk_jr_t1', open: 7, close: 21, sells: { meal: 8, packed_meal: 4 }, buysGoods: false, building: 'jr_tavern', kind: 'food', mul: 1.05 },
+  jr_med: { id: 'jr_med', name: 'Juniper Medical Station', keeper: 'linden', open: 0, close: 24, sells: { bandage: 6, tonic: 4 }, buysGoods: false, building: 'jr_clinic', kind: 'medical', mul: 1.05 },
+  mercantile: { id: 'mercantile', name: 'Junction Mercantile', keeper: 'yee', open: 7, close: 22, sells: { ammo: 14, bandage: 8, meal: 8, tonic: 6, feed: 6, hat_light: 1, coat_dark: 1, scarf_teal: 1 }, buysGoods: true, building: 'sj_store', kind: 'general', mul: 1.02 },
+  ward_guns: { id: 'ward_guns', name: 'Ward Gunsmith', keeper: 'rward', open: 8, close: 20, sells: { ammo: 24 }, weapons: ['trail_warden', 'copper_carbine', 'iron_creek', 'silver_ridge', 'black_mesa'], buysGoods: false, building: 'sj_gun', kind: 'guns', mul: 1.03 },
+  whistle: { id: 'whistle', name: 'The Last Whistle', keeper: 'folk_sj_t1', open: 7, close: 21, sells: { meal: 10, bread_cheese: 6 }, buysGoods: false, building: 'sj_saloon', kind: 'food', mul: 1.03 },
+  sj_med: { id: 'sj_med', name: 'Junction Clinic', keeper: 'sato', open: 0, close: 24, sells: { bandage: 8, tonic: 6 }, buysGoods: false, building: 'sj_clinic', kind: 'medical' },
 };
 export interface EvidenceDef { id: string; name: string; text: string }
 export const EVIDENCE: Record<string, EvidenceDef> = {
@@ -72,5 +91,12 @@ export const EVIDENCE: Record<string, EvidenceDef> = {
   E4: { id: 'E4', name: 'Copy of the Vane–Rusk Contract', text: 'Silas Vane personally approves "holding the workforce until further notice." At the foot of the page, Abel Rusk confirms: "Carried out. No record."' },
   E5: { id: 'E5', name: 'List and Testimonies of the Freed', text: "Amos's list of the missing, now with check marks. Beside each name is what that person allows to be published." },
   E6: { id: 'E6', name: 'Gray Lantern Master Ledger', text: "Leather-bound, the lock removed. Every dollar of the valley's prosperity has its match in the column marked \"unpaid.\" Eleanor was right: the ledger doesn't lie." },
+  A1: { id: 'A1', name: 'Disputed Trade Notice', text: 'A printed notice of "revised carrying terms" for three towns. Each copy names a different company, and all three companies share one post box in Slatewater Junction.' },
+  A2: { id: 'A2', name: 'Confirmed Cargo Record', text: 'Bennett Vale\'s own count of what crossed the Rivermark dock, signed and dated. It is higher than the count the farms were paid for, by the same amount every week.' },
+  A3: { id: 'A3', name: 'Farm and Market Testimony', text: 'Three price records given freely by the people who kept them: a farmer, a shopkeeper and a cart driver. Three handwritings, one missing tenth.' },
+  A4: { id: 'A4', name: 'Juniper Route Record', text: 'A permitted copy of the timber route book. Loads tagged at the yard arrive under a new name and a new fee. Malcolm Ash decided himself whether his name stands on it.' },
+  A5: { id: 'A5', name: 'Slatewater Station Records', text: 'Freight sheets released by the stationmaster and the telegraph office. The cars left on time. The papers for them were changed an hour later, on the account of A. Crane.' },
+  A6: { id: 'A6', name: 'Consented Statements', text: 'Statements from Copper Bend and Mercy. Every page says who may read it. Two pages say "nobody yet," and are not in this bundle.' },
+  A7: { id: 'A7', name: 'The Freight Dossier', text: 'All six records side by side, checked by an independent hand. One line runs through every one of them, and it ends at a warehouse on Depot Avenue.' },
 };
 export const SERVICES = { heal: 800, room: 500, drink: 100, rescue: 800 };

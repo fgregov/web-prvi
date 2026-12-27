@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { NO_INTENT } from '../systems/types';
-import { newGameState, type EndingId, type GameSave, type GameState } from '../state';
+import { newGameState, type EndingId, type ExpansionEndingId, type GameSave, type GameState } from '../state';
 import { Sim } from '../systems/Sim';
 import { SaveManager, openRepository, toState, type SlotId } from '../systems/SaveSystem';
 import { dist2 } from '../core/math';
@@ -94,7 +94,7 @@ export class App {
     g.life.density = this.settings.quality;
     g.bus.on('dialogue', () => { this.screens.dialogue(); this.modalChanged(); });
     g.bus.on('downed', () => { this.screens.closeAll(); this.screens.downed(); });
-    g.bus.on('ending', (e) => setTimeout(() => { if (this.sim === g) this.screens.ending(e.id as EndingId); }, 350));
+    g.bus.on('ending', (e) => setTimeout(() => { if (this.sim !== g) return; if (e.id.startsWith('x_')) this.screens.frontierEnding(e.id.slice(2) as ExpansionEndingId); else this.screens.ending(e.id as EndingId); }, 350));
     g.bus.on('fade', (e) => this.screens.fade(e.text));
     g.bus.on('safe', (e) => this.autosave(e.reason));
     this.mode = 'playing'; this.hud.root.hidden = false; this.modalChanged(); this.canvas.focus({ preventScroll: true });

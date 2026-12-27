@@ -2,6 +2,7 @@ import type { App } from '../app/App';
 import { dist2 } from '../core/math';
 import { CATS, PLACES, type PlaceCat } from '../world/places';
 import { POIS, WORLD } from '../world/worldDefinition';
+import { streetAt } from '../content/dialogues';
 import { PLACE_ICON, clear, h, icon } from './dom';
 import { drawFrame, drawMarkers, type Filters, type Hit } from './map';
 import { openState } from './hours';
@@ -29,7 +30,7 @@ export function mapBody(app: App, close: () => void): HTMLElement {
     clear(info); const s = sel, pl = s?.place, poi = s?.kind === 'poi' ? POIS.find((q) => 'poi_' + q.id === s.id) : undefined;
     if (s) {
       const d = dist2(s.x, s.z, p.x, p.z);
-      info.append(h('div', { class: 'mcard' }, h('h2', {}, pl ? pl.name : s.label), h('p', { class: 'dim' }, pl ? `${CATS[pl.cat].label} in ${POIS.find((q) => q.id === pl.poi)!.name}` : s.kind === 'quest' ? 'Quest objective' : s.kind === 'horse' ? 'Waiting for you' : poi!.desc),
+      info.append(h('div', { class: 'mcard' }, h('h2', {}, pl ? pl.name : s.label), h('p', { class: 'dim' }, pl ? `${CATS[pl.cat].label} in ${POIS.find((q) => q.id === pl.poi)!.name}${streetAt(pl.x, pl.z) ? ', ' + streetAt(pl.x, pl.z) : ''}` : s.kind === 'quest' ? 'Quest objective' : s.kind === 'horse' ? 'Waiting for you' : s.kind === 'landmark' ? 'A place you discovered' : poi!.desc),
         ...(pl ? [pl.note ? h('p', {}, pl.note) : false, pl.services.length ? h('ul', { class: 'svc' }, pl.services.map((t) => h('li', {}, t))) : false, pl.services.length ? h('p', {}, openState(pl.hours, g.hour())) : false].filter(Boolean) as Node[] : []),
         h('p', {}, `${metres(d)} away`), h('button', { class: 'pri', click: () => setWp(s.x, s.z) }, 'Set Waypoint')));
     } else info.append(h('p', { class: 'dim' }, 'Select a symbol for details, or click open ground to set a waypoint.'));
@@ -59,7 +60,7 @@ export function mapBody(app: App, close: () => void): HTMLElement {
   const chk = (k: keyof Filters, l: string, sym: Node) => h('label', { class: 'leg' }, h('input', { type: 'checkbox', checked: f[k], on: { change: (e) => { f[k] = (e.target as HTMLInputElement).checked; draw(); } } }), sym, l);
   const legend = h('div', { class: 'legend', hidden: !app.mapLegend },
     chk('main', 'Main story', h('i', { class: 'sym dia gold' })), chk('side', 'Side stories and jobs', h('i', { class: 'sym dia sky' })), chk('names', 'Place names', h('i', { class: 'sym nm' }, 'A')),
-    ...(Object.keys(CATS) as PlaceCat[]).filter((c) => PLACES.some((q) => q.cat === c)).map((c) => chk(c, CATS[c].label, h('i', { class: 'badge', style: `--b:${CATS[c].color}` }, icon(PLACE_ICON[c]!)))));
+    ...(Object.keys(CATS) as PlaceCat[]).filter((c) => c === 'discovery' || PLACES.some((q) => q.cat === c)).map((c) => chk(c, CATS[c].label, h('i', { class: 'badge', style: `--b:${CATS[c].color}` }, icon(PLACE_ICON[c]!)))));
   const lb: HTMLButtonElement = h('button', { 'aria-expanded': String(app.mapLegend), click: () => { app.mapLegend = !app.mapLegend; legend.hidden = !app.mapLegend; lb.textContent = app.mapLegend ? 'Hide Legend' : 'Show Legend'; lb.setAttribute('aria-expanded', String(app.mapLegend)); } }, app.mapLegend ? 'Hide Legend' : 'Show Legend');
   const travel = h('details', { class: 'travel' }, h('summary', { tabindex: '0' }, 'Fast Travel'), h('p', { class: block ? 'why' : 'dim' }, block ?? 'Available between places you have visited. Time passes.'), POIS.filter((q) => g.s.player.discoveredPoIs.includes(q.id)).map((q) => h('button', { disabled: !!block, title: q.desc, click: () => { const w = g.fastTravel(q.id); if (w) { note = 'There is a problem: ' + w; panel(); } else close(); } }, q.name)));
   const body = h('div', { class: 'mapwrap' }, h('div', { class: 'mapbox' }, cv, h('p', { class: 'here' }, 'You are in ', h('b', {}, g.world.region(p.x, p.z))),

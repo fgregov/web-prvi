@@ -1,5 +1,6 @@
 import type { Building, PropKind } from './layout';
 import { hash2 } from '../core/rng';
+import { COUNTY_SIGNS, LANDMARK_PROPS } from './landmarks';
 import { JUNCTIONS, STREETS } from './streets';
 
 export type PropRow = [PropKind, number, number, number?, number?];
@@ -64,5 +65,7 @@ export function TOWN_PROPS(buildings: readonly Building[], base: readonly (reado
       if (h(10) > 0.7) P('outhouse', (h(11) - 0.5) * b.w * 0.8, -hd - 2.6, 1);
     }
   }
+  for (const [k, x, z] of COUNTY_SIGNS) if (!buildings.some((b) => Math.hypot(b.x - x, b.z - z) < Math.hypot(b.w, b.d) / 2 + 2.5)) out.push([k, x, z, 0]);
+  for (const [k, x, z, rot] of LANDMARK_PROPS) out.push([k, x, z, rot ?? 0]);
   return out;
 }

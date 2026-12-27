@@ -28,7 +28,7 @@ export class ActorSystem {
     const h = this.g.hour();
     if (d.critical) return { s: d.leisure && h >= 20 && h < 23 ? d.leisure : (d.home ?? d.work), inside: false };
     if (h >= 22 || h < 6) {
-      const hs = BUILDINGS.filter((b) => b.poi === d.poi && b.kind === 'deco');
+      const own = BUILDINGS.find((b) => b.id === d.homeId), hs = own ? [own] : BUILDINGS.filter((b) => b.poi === d.poi && b.kind === 'deco');
       if (hs.length) { const b = hs[hashStr(d.id) % hs.length]!; const q = L(b, 0, b.d / 2 + 0.9); return { s: [q[0], q[1], 0], inside: true }; }
     }
     return { s: h >= 17 && d.leisure ? d.leisure : d.work, inside: false };
@@ -36,9 +36,9 @@ export class ActorSystem {
   private animals() {
     const g = this.g, r = g.rng;
     let n = 0;
-    for (let i = 0; i < 240 && n < 26; i++) {
-      const ridge = i % 2 === 0; // polovica divljači živi oko Pineglass Ridgea, da lov ne bude stvar sreće
-      const x = ridge ? r.range(-90, 260) : r.range(-700, 700), z = ridge ? r.range(-735, -490) : r.range(-700, 700);
+    for (let i = 0; i < 520 && n < 46; i++) {
+      const ridge = i % 3 === 0; // polovica divljači živi oko Pineglass Ridgea, da lov ne bude stvar sreće
+      const x = ridge ? r.range(-90, 260) : r.range(-1500, 1500), z = ridge ? r.range(-735, -490) : r.range(-1500, 1500);
       if (g.world.poiAt(x, z, ridge ? 8 : 60) || g.world.terrain.roadAt(x, z) < 25 || g.world.terrain.riverAt(x, z) < 24 || !g.world.walkable(x, z, 0.8) || dist2(x, z, g.s.player.position.x, g.s.player.position.z) < 60) continue;
       const deer = n % 3 !== 2;
       g.addActor({ id: 'wild' + n++, kind: deer ? 'deer' : 'rabbit', name: deer ? 'Deer' : 'Rabbit', faction: 'animal', x, z, yaw: r.next() * 6, hp: deer ? 45 : 15, hostile: false, range: 0, dmg: 0 }).st = 'graze';

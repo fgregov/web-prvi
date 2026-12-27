@@ -111,7 +111,7 @@ const f = (k: string, x: number, z: number, w: number, d: number, h: number): Fu
 const c = (x: number, z: number, rot = 0): Furn => ({ k: 'chair', x, z, w: 0.5, d: 0.5, h: 0.95, soft: true, rot });
 const soft = (k: string, x: number, z: number, w: number, d: number, h: number): Furn => ({ k, x, z, w, d, h, soft: true });
 /** Interior partition along local z with a 1.4 m opening centred on `gap`. */
-const part = (z: number, x0: number, x1: number, gap: number): Furn[] => [f('iwall', (x0 + gap - 0.7) / 2, z, gap - 0.7 - x0, 0.14, 3), f('iwall', (gap + 0.7 + x1) / 2, z, x1 - gap - 0.7, 0.14, 3)];
+const part = (z: number, x0: number, x1: number, gap: number): Furn[] => [f('iwall', (x0 + gap - 1) / 2, z, gap - 1 - x0, 0.14, 3), f('iwall', (gap + 1 + x1) / 2, z, x1 - gap - 1, 0.14, 3)];
 export const FURN: Partial<Record<BKind, Furn[]>> = {
   salon: [f('counter', -3.5, -4, 9, 0.9, 1.1), f('bottles', -3.5, -6.6, 8, 0.5, 2.2), f('table', 5.2, -1.6, 1.4, 1.4, 0.8), f('table', 5.2, 3.2, 1.4, 1.4, 0.8), f('table', -5.2, 1.8, 1.4, 1.4, 0.8), f('piano', -8.2, -1, 0.9, 2, 1.4), f('bed', 7.6, -5.2, 1.5, 2.5, 0.6), c(5.2, -2.9, 0), c(5.2, -0.3, Math.PI), c(3.7, -1.6, Math.PI / 2), c(6.7, -1.6, -Math.PI / 2), c(5.2, 1.9, 0), c(5.2, 4.5, Math.PI), c(3.7, 3.2, Math.PI / 2), c(6.7, 3.2, -Math.PI / 2), c(-5.2, 0.4, 0), c(-5.2, 3.2, Math.PI), c(-6.7, -1, -Math.PI / 2)],
   hotel: [
@@ -123,7 +123,7 @@ export const FURN: Partial<Record<BKind, Furn[]>> = {
   inn: [
     ...part(-1.1, -7.5, -2, -4.5), ...part(-1.1, -2, 3, 0.5), ...part(-1.1, 3, 7.5, 5.5), f('iwall', -2, -3.3, 0.14, 4.4, 3), f('iwall', 3, -3.3, 0.14, 4.4, 3),
     f('bed', -6.5, -4, 1.4, 2.3, 0.6), f('bed', -0.9, -4, 1.4, 2.3, 0.6), f('washstand', -2.7, -4.9, 0.8, 0.6, 0.9), f('washstand', 2.3, -4.9, 0.8, 0.6, 0.9), f('stove', 6.7, -4.6, 1, 1, 1.6), f('shelf', 4.1, -5, 1.6, 0.5, 2.1),
-    f('counter', 5, 1.4, 3.6, 0.8, 1.1), f('table', -4.4, 1.8, 1.4, 1.4, 0.8), c(-4.4, 0.6, 0), c(-4.4, 3, Math.PI), c(-5.8, 1.8, Math.PI / 2), c(-3, 1.8, -Math.PI / 2), soft('rug', 0, 3, 2.4, 2, 0.02),
+    f('counter', 4.4, 1.4, 2.4, 0.8, 1.1), f('table', -4.4, 1.8, 1.4, 1.4, 0.8), c(-4.4, 0.6, 0), c(-4.4, 3, Math.PI), c(-5.8, 1.8, Math.PI / 2), c(-3, 1.8, -Math.PI / 2), soft('rug', 0, 3, 2.4, 2, 0.02),
   ],
   gunsmith: [f('counter', 0, -0.9, 5.4, 0.9, 1.1), f('gunrack', 0, -4.1, 7, 0.4, 2.3), f('gunrack', -4.6, 0.6, 0.4, 3.4, 2.3), f('workbench', 3.9, 2.2, 1, 2.2, 0.95), f('crate', -3.8, 3.4, 0.9, 0.9, 0.9)],
   store: [f('counter', 0, -1.6, 6, 0.9, 1.1), f('shelf', -5.4, -0.6, 0.7, 6, 2.2), f('shelf', 5.4, -0.6, 0.7, 6, 2.2), f('shelf', 0, -4.5, 8, 0.5, 2.2), f('crate', 4, 3.4, 1, 1, 1)],
@@ -139,7 +139,7 @@ export const FURN: Partial<Record<BKind, Furn[]>> = {
   mine: [f('post', -2.6, -7, 0.4, 0.4, 3.2), f('post', 2.6, -7, 0.4, 0.4, 3.2), f('post', -2.6, 0, 0.4, 0.4, 3.2), f('post', 2.6, 0, 0.4, 0.4, 3.2), f('post', -2.6, 7, 0.4, 0.4, 3.2), f('post', 2.6, 7, 0.4, 0.4, 3.2), f('crates', -2.1, 3.4, 1.6, 1.8, 1.6), f('ore', 2.2, -4, 1.4, 2, 1)],
   // Added in 1.2
   home: [...part(-0.8, -5, 5, -1), f('bed', -3.9, -2.6, 1.4, 2.3, 0.6), f('wardrobe', 4.3, -2.4, 0.7, 1.3, 1.9), f('washstand', 1.6, -3.4, 0.8, 0.6, 0.9), f('stove', 4.1, 0.4, 0.9, 0.9, 1.5), f('table', -2.6, 1.6, 1.3, 1.3, 0.8), c(-2.6, 0.5, 0), c(-2.6, 2.7, Math.PI), c(-3.8, 1.6, Math.PI / 2), f('shelf', 4.4, 2.6, 0.5, 1.6, 1.8), soft('rug', 1, 1.8, 2.2, 1.8, 0.02)],
-  cafe: [f('counter', 0, -1.7, 5.4, 0.8, 1.1), f('shelf', -1, -3.6, 4, 0.5, 2.1), f('stove', 3.4, -3.3, 1, 1, 1.6), f('table', -3.6, 1.4, 1.3, 1.3, 0.8), f('table', 3.6, 1.4, 1.3, 1.3, 0.8), c(-3.6, 0.3, 0), c(-3.6, 2.5, Math.PI), c(-4.8, 1.4, Math.PI / 2), c(3.6, 0.3, 0), c(3.6, 2.5, Math.PI), c(4.8, 1.4, -Math.PI / 2)],
+  cafe: [f('counter', -0.7, -1.5, 4.2, 0.6, 1.1), f('shelf', -1, -3.78, 4, 0.4, 2.1), f('stove', 3.4, -3.3, 1, 1, 1.6), f('table', -3.6, 1.4, 1.3, 1.3, 0.8), f('table', 3.6, 1.4, 1.3, 1.3, 0.8), c(-3.6, 0.3, 0), c(-3.6, 2.5, Math.PI), c(-4.8, 1.4, Math.PI / 2), c(3.6, 0.3, 0), c(3.6, 2.5, Math.PI), c(4.8, 1.4, -Math.PI / 2)],
   bakery: [f('counter', 0.4, -0.4, 5, 0.8, 1.1), f('oven', -3.4, -2.9, 1.8, 1.5, 1.9), f('workbench', 0.8, -3.4, 2.6, 0.8, 0.95), f('shelf', 4.4, -1.6, 0.5, 2.6, 2.1), f('sacks', 3.9, 2.9, 1.2, 1, 0.8), f('table', -3.6, 1.9, 1.1, 1.1, 0.8), c(-3.6, 0.9, 0), c(-3.6, 2.9, Math.PI)],
   tailor: [f('counter', -1, -1, 4.4, 0.8, 1.05), f('bolts', 0, -3.5, 6, 0.5, 2.2), f('dummy', 3.2, 1.6, 0.5, 0.5, 1.7), f('dummy', 3.4, -0.2, 0.5, 0.5, 1.7), f('mirror', -4.1, 1.4, 0.3, 1, 2), soft('rug', -1.2, 2, 2.2, 1.6, 0.02)],
   barber: [f('barberchair', -1.6, -0.8, 0.8, 0.9, 1.2), f('barberchair', 1.2, -0.8, 0.8, 0.9, 1.2), f('mirror', -1.6, -3.5, 1.2, 0.3, 2.1), f('mirror', 1.2, -3.5, 1.2, 0.3, 2.1), f('shelf', 4, -1.4, 0.5, 2.4, 1.9), c(-3.8, 1.4, Math.PI / 2), c(-3.8, 2.4, Math.PI / 2), f('washstand', -3.8, -2.6, 0.8, 0.6, 0.9)],

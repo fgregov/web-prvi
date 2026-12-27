@@ -1,4 +1,9 @@
-import { L } from '../world/layout';
+import { hash2 } from '../core/rng';
+import { BUILDINGS, FIELDS, FURN, L, PENS, doorYaw, type Building } from '../world/layout';
+import { LOTS } from '../world/lots';
+import { STREETS } from '../world/streets';
+import { POIS } from '../world/worldDefinition';
+import type { World } from '../world/World';
 
 /** Visible activities; the renderer has a pose and the audio system a sound for the noisy ones. */
 export type Act = 'stand' | 'counter' | 'sit' | 'drink' | 'hoe' | 'feed' | 'chop' | 'sweep' | 'carry' | 'hammer' | 'wash' | 'write' | 'cook' | 'brush' | 'rest' | 'pick' | 'milk' | 'lean' | 'patrol' | 'chat';
@@ -51,7 +56,7 @@ st('mercy_station', 'bench', 'sit', -470, 356.4, S); st('mercy_station', 'bench'
 inb('ms_hall', 'mercy_station', 'meal', 'sit', -1.5, 0.4, W); inb('ms_hall', 'mercy_station', 'meal', 'sit', 3.7, -2, W); inb('ms_hall', 'mercy_station', 'meal', 'sit', 3.7, 0.6, W);
 
 // Willow Crossing
-st('willow_crossing', 'feed', 'feed', -466, -307.4, S); st('willow_crossing', 'feed', 'feed', -500, -340.4, W); st('willow_crossing', 'hoe', 'hoe', -505, -338, N, { pts: [[-509, -339], [-505, -335], [-501, -331]], dwell: 10 });
+st('willow_crossing', 'feed', 'feed', -466, -307.4, S); st('willow_crossing', 'feed', 'feed', -500, -340.4, W); st('willow_crossing', 'hoe', 'hoe', -583, -370, N, { pts: [[-587, -371], [-583, -367], [-579, -363]], dwell: 10 });
 st('willow_crossing', 'haul', 'carry', -472, -343, N, { pts: [[-472, -342.6], [-498, -339.6], [-464, -344.6]], dwell: 6, carry: true }); st('willow_crossing', 'chop', 'chop', -497, -352.6, W); st('willow_crossing', 'bench', 'sit', -489, -348.4, S); st('willow_crossing', 'repair', 'hammer', -465, -319.2, S);
 
 // Bellweather Farm
@@ -75,5 +80,86 @@ st('tanner', 'chop', 'chop', -36, -188.2, N); st('tanner', 'bench', 'sit', -29, 
 // Halfway Inn
 inb('inn', 'halfway', 'table', 'sit', -4.4, 0.6, S); inb('inn', 'halfway', 'table', 'drink', -5.8, 1.8, E); inb('inn', 'halfway', 'table', 'sit', -3, 1.8, W); inb('inn', 'halfway', 'cook', 'cook', 6.6, -3.4, N);
 st('halfway', 'bench', 'sit', 245, -23.2, S); st('halfway', 'bench', 'sit', 255, -23.2, S); st('halfway', 'chop', 'chop', 260.5, -31.2, N); st('halfway', 'feed', 'feed', 236, -18.2, N); st('halfway', 'haul', 'carry', 262, -20, E, { pts: [[262, -20.4], [242, -23.6]], dwell: 6, carry: true });
-export const STATIONS: readonly Station[] = list;
+
+export const STATIONS: Station[] = list;
 export const STATION: Record<string, Station> = Object.fromEntries(list.map((s) => [s.id, s]));
+/** Stations by settlement and activity. */
+const byTag = new Map<string, Station[]>();
+export const stationsFor = (poi: string, tag: string): readonly Station[] => byTag.get(poi + ':' + tag) ?? [];
+const HOMESTEADS = new Set(['redfern', 'drycreek', 'ambrose', 'larkspur', 'ellery', 'cutbank', 'calder', 'highmeadow', 'threepines']);
+let ready = false;
+/**
+ * Work, rest and meeting places of the 1.2 towns are read from the finished world: every counter, chair, workbench,
+ * bench, market stand, field and woodpile that exists becomes a place where exactly one person can be busy.
+ */
+/** Pockets between two walls that nobody can walk into. */
+const CLOSED = [[-55.7, -21.9], [-58.2, -21.6]] as const;
+export function prepareStations(w: World): void {
+  if (ready) return; ready = true;
+  const from = list.length;
+  for (const b of LOTS) if (b.enter && b.kind !== 'stable') indoorStations(b);
+  const free = (x: number, z: number) => w.walkable(x, z, 0.36) && !w.buildingAt(x, z);
+  for (const poi of POIS) {
+    const id = poi.id, farm = HOMESTEADS.has(id), old = !farm && ['last_ember', 'copper_bend', 'willow_crossing', 'mercy_station'].includes(id);
+    if (!farm && !old && !['rivermark', 'juniper', 'slatewater'].includes(id)) continue;
+    const used = list.filter((s) => s.poi === id), taken = (x: number, z: number) => used.some((s) => Math.abs(s.x - x) < 1 && Math.abs(s.z - z) < 1);
+    for (const p of w.props) {
+      if (Math.hypot(p.x - poi.x, p.z - poi.z) > poi.r + 8 || taken(p.x, p.z)) continue;
+      const near = (r: number, tag: string, act: Act, o: O = {}) => { for (let k = 0; k < 8; k++) { const a = p.rot + k * 0.785, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r; if (free(x, z)) { st(id, tag, act, x, z, a + Math.PI, o); return; } } };
+      if (p.k === 'bench') st(id, 'bench', 'sit', p.x, p.z, p.rot);
+      else if (p.k === 'stand') st(id, 'stall', 'counter', p.x - Math.sin(p.rot) * 1.5, p.z - Math.cos(p.rot) * 1.5, p.rot + Math.PI);
+      else if (p.k === 'firewood') near(1.7, 'chop', 'chop');
+      else if (p.k === 'well') near(1.7, 'water', 'wash');
+      else if (p.k === 'laundry') near(1.5, 'wash', 'wash');
+      else if (p.k === 'garden') near(1.9, 'hoe', 'hoe');
+      else if (p.k === 'coop' || p.k === 'trough' || p.k === 'hay') near(1.8, 'feed', 'feed');
+      else if (p.k === 'crane' || p.k === 'logpile') near(2.4, 'repair', 'hammer');
+      else if (p.k === 'notice' || p.k === 'board') near(1.5, 'read', 'stand');
+    }
+    // Goods are carried between working buildings; porches are swept; walls are mended
+    const open = BUILDINGS.filter((b) => b.poi === id && !b.home), at = (b: Building, x: number, z: number): [number, number] => L(b, x, z);
+    if (!old || id !== 'last_ember') for (let i = 0; i + 1 < open.length && !farm; i += 3) { const a = open[i]!, c = open[(i + 4) % open.length]!, p1 = at(a, 1.8, a.d / 2 + 3.4), p2 = at(c, -1.8, c.d / 2 + 3.4); if (a !== c && free(...p1) && free(...p2)) st(id, 'haul', 'carry', p1[0], p1[1], doorYaw[a.door], { pts: [p1, p2], dwell: 6, carry: true }); }
+    BUILDINGS.filter((b) => b.poi === id && b.district).forEach((b, i) => {
+      const [x, z] = at(b, -b.w * 0.3, b.d / 2 + 2.9), y = doorYaw[b.door];
+      if (i % 4 === 1 && free(x, z)) { const q = at(b, b.w * 0.2, b.d / 2 + 2.9); st(id, 'sweep', 'sweep', x, z, y, free(...q) ? { pts: [[x, z], q], dwell: 9 } : {}); }
+      else if (i % 4 === 2) { const q = at(b, b.w * 0.3, -b.d / 2 - 0.9); if (free(...q)) st(id, 'repair', 'hammer', q[0], q[1], y); }
+      else if (i % 4 === 3 && free(x, z)) st(id, 'lean', 'lean', x, z, y);
+    });
+    // Pairs of people talking at the roadside, and one patrol that follows the streets
+    const mine = STREETS.filter((s) => s.id.startsWith(id + '.'));
+    mine.forEach((s, i) => { const k = Math.floor((s.pts.length - 1) / 2), [ax, az] = s.pts[k]!, [bx, bz] = s.pts[k + 1]!, l = Math.hypot(bx - ax, bz - az), t = 0.35 + hash2(i, Math.round(ax), 5) * 0.3, nx = -(bz - az) / l, nz = (bx - ax) / l, x = ax + (bx - ax) * t + nx * 4.6, z = az + (bz - az) * t + nz * 4.6; if (free(x, z) && free(x + 1.3, z + 0.3) && !taken(x, z)) { st(id, 'chat', 'chat', x, z, E); st(id, 'chat', 'chat', x + 1.3, z + 0.3, W); } });
+    const beat = mine.slice(0, 3).flatMap((s) => s.pts.map(([x, z]): [number, number] => w.freeNear(x + 2, z + 2, 0.5, 5) ?? [x, z]));
+    if (!old && beat.length > 1) st(id, 'patrol', 'patrol', beat[0]![0], beat[0]![1], 0, { pts: beat.slice(0, 8), dwell: 6 });
+    if (farm) {
+      for (const f of FIELDS) if (f.poi === id) for (const k of [0.3, 0.7]) { const x = f.x0 + (f.x1 - f.x0) * k, z = f.z0 + 3; st(id, 'hoe', 'hoe', x, z, S, { pts: [[x, z], [x, z + 5], [x, z + 10]], dwell: 11 }); }
+      for (const p of PENS) if (p.poi === id) st(id, 'feed', 'feed', (p.x0 + p.x1) / 2, p.z0 + 2.2, S);
+      const barn = BUILDINGS.find((b) => b.id === id + '_barn'); if (barn) { const [x, z] = L(barn, 2.6, 2); st(id, 'shed', 'lean', x, z, S, { indoor: true }); }
+    }
+  }
+  // Anything a wall, fence or slope makes unusable is moved a step or dropped
+  for (let i = list.length - 1; i >= from; i--) {
+    const s = list[i]!; if (s.act === 'sit' || s.act === 'drink') continue;
+    if (!w.walkable(s.x, s.z, 0.3)) { const q = w.freeNear(s.x, s.z, 0.36, 2.2); if (q && (w.buildingAt(...q)?.id === w.buildingAt(s.x, s.z)?.id)) { s.x = q[0]; s.z = q[1]; } else { list.splice(i, 1); continue; } }
+    if (CLOSED.some(([x, z]) => Math.hypot(x - s.x, z - s.z) < 0.6)) { list.splice(i, 1); continue; }
+    if (s.pts) { s.pts = s.pts.filter(([x, z]) => w.walkable(x, z, 0.3)); if (!s.pts.length) delete s.pts; }
+  }
+  for (const s of list) { STATION[s.id] = s; const k = s.poi + ':' + s.tag, l = byTag.get(k); if (l) l.push(s); else byTag.set(k, [s]); }
+}
+/** Tag of the working place that belongs to one building. */
+export const jobTag = (building: string) => 'job_' + building;
+function indoorStations(b: Building) {
+  const f = FURN[b.kind] ?? [], y0 = doorYaw[b.door], add = (tag: string, act: Act, x: number, z: number, yaw: number) => { const [X, Z] = L(b, x, z); st(b.poi, tag, act, X, Z, yaw + y0, { indoor: true }); }, job = jobTag(b.id), guests = ['tavern'].includes(b.kind) ? 'saloon' : ['hotel', 'depot', 'barber'].includes(b.kind) ? 'lobby' : b.kind === 'home' ? 'family' : 'table';
+  for (const q of f) {
+    if (q.k === 'chair') add(guests, b.kind === 'tavern' ? 'drink' : 'sit', q.x, q.z, q.rot ?? 0);
+    else if (q.k === 'counter') { add(job, 'counter', q.x, q.z - q.d / 2 - 0.5, S); add('shopping', 'stand', q.x - 1, q.z + q.d / 2 + 0.75, N); if (b.kind === 'tavern') add('saloon', 'drink', q.x + 1.4, q.z + q.d / 2 + 0.55, N); }
+    else if (q.k === 'desk') add(job, 'write', q.x, q.z - q.d / 2 - 0.45, S);
+    else if (q.k === 'workbench') { if (q.w > q.d) add(job, 'hammer', q.x, q.z + q.d / 2 + 0.55, N); else add(job, 'hammer', q.x - Math.sign(q.x) * (q.w / 2 + 0.55), q.z, q.x > 0 ? E : W); }
+    else if (q.k === 'anvil') add(job, 'hammer', q.x, q.z + 0.85, N);
+    else if (q.k === 'press') add(job, 'write', q.x, q.z + q.d / 2 + 0.55, N);
+    else if (q.k === 'sawtable') add(job, 'chop', q.x + q.w / 2 + 0.55, q.z, W);
+    else if (q.k === 'stove' && ['cafe', 'inn', 'tavern', 'home'].includes(b.kind)) add(b.kind === 'home' ? 'family' : 'cook', 'cook', q.x - Math.sign(q.x) * 0.2, q.z + q.d / 2 + (b.kind === 'tavern' ? 0.85 : 0.55), N);
+    else if (q.k === 'oven') add(job, 'cook', q.x, q.z + q.d / 2 + 0.6, N);
+    else if (q.k === 'pew') for (const s of [-1, 1]) add(b.kind === 'depot' ? 'lobby' : 'meeting', 'sit', q.x + s * q.w * 0.25, q.z, N);
+    else if (q.k === 'longtable') for (const s of [-1, 1]) add('meeting', 'stand', q.x + Math.sign(q.x) * 1.2, q.z + s * 1.2, q.x > 0 ? W : E);
+  }
+}

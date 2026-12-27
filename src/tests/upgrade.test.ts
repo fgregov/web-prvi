@@ -59,10 +59,9 @@ describe('daily life', () => {
   });
   it('town and farm populations reach their targets at midday', () => {
     const count = (id: string) => { const b = mk(11); poiAt(b.g, id); run(b, 3); const p = POIS.find((q) => q.id === id)!; return b.g.actors.filter((a) => a.kind === 'human' && !a.hidden && !a.ride && !a.foe && Math.hypot(a.x - p.x, a.z - p.z) < p.r + 12).length; };
-    const n = Object.fromEntries(['last_ember', 'copper_bend', 'mercy_station', 'willow_crossing', 'bellweather', 'sweetwater', 'tanner', 'halfway'].map((id) => [id, count(id)]));
-    console.log('population', JSON.stringify(n));
-    expect(n['last_ember']).toBeGreaterThanOrEqual(24); expect(n['last_ember']).toBeLessThanOrEqual(36); expect(n['copper_bend']).toBeGreaterThanOrEqual(12); expect(n['copper_bend']).toBeLessThanOrEqual(20); expect(n['mercy_station']).toBeGreaterThanOrEqual(5); expect(n['mercy_station']).toBeLessThanOrEqual(10);
-    for (const f of ['willow_crossing', 'bellweather', 'sweetwater', 'tanner']) { expect(n[f], f).toBeGreaterThanOrEqual(3); expect(n[f], f).toBeLessThanOrEqual(7); }
+    const want: Record<string, [number, number]> = { last_ember: [45, 62], copper_bend: [28, 38], willow_crossing: [20, 28], mercy_station: [15, 24], rivermark: [30, 40], juniper: [22, 31], slatewater: [28, 38], bellweather: [3, 7], sweetwater: [3, 7], tanner: [3, 7], redfern: [2, 6], calder: [2, 6] };
+    const n = Object.fromEntries(Object.keys(want).map((id) => [id, count(id)])); console.log('population', JSON.stringify(n));
+    for (const [id, [lo, hi]] of Object.entries(want)) { expect(n[id], id).toBeGreaterThanOrEqual(lo); expect(n[id], id).toBeLessThanOrEqual(hi); }
   });
   it('a spot is never shared, over a whole simulated day', () => {
     const b = mk(5); poiAt(b.g, 'last_ember'); b.maxMs = 60000; let work = 0, peak = 0;
@@ -72,7 +71,7 @@ describe('daily life', () => {
       const held = b.g.actors.filter((a) => a.station).map((a) => a.station); expect(new Set(held).size).toBe(held.length); const s = b.g.life.stats(); work = Math.max(work, s.working); peak = Math.max(peak, b.g.actors.length);
       for (const [k, r] of b.g.life.reserved) expect(b.g.actor(r.by)?.station === k || b.g.time > 0).toBe(true);
     }
-    expect(work).toBeGreaterThan(8); expect(peak).toBeLessThan(130); expect(new Set(b.g.actors.map((a) => a.id)).size).toBe(b.g.actors.length);
+    expect(work).toBeGreaterThan(8); expect(peak).toBeLessThan(190); expect(new Set(b.g.actors.map((a) => a.id)).size).toBe(b.g.actors.length);
   }, 60000);
   it('two people asking for one spot: exactly one gets it, and leaving frees it', () => {
     const g = mk().g, l = g.life, id = STATIONS[0]!.id; expect(l.reserve(id, 'x1', 60)).toBe(true); expect(l.reserve(id, 'x2', 60)).toBe(false); l.release(id, 'x2'); expect(l.reserve(id, 'x2', 60)).toBe(false); l.releaseBy('x1'); expect(l.reserve(id, 'x2', 60)).toBe(true);

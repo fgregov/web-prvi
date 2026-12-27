@@ -41,9 +41,11 @@ export class EconomySystem {
     if (!st || st.day !== day) this.g.s.shops[shop] = st = { day, stock: { ...d.sells } };
     return st.stock;
   }
-  buyPrice(id: string): number {
+  /** Regional level of a shop, with a small lasting discount where small producers were given a fair deal. */
+  level(shop?: string): number { const d = shop ? SHOPS[shop] : undefined; return clamp((d?.mul ?? 1) * (d && d.kind !== 'guns' && this.g.flag('fair_trade') ? 0.95 : 1), 0.88, 1.1); }
+  buyPrice(id: string, shop?: string): number {
     const base = id === 'ammo' ? AMMO.buy : (ITEMS[id]?.buy ?? WEAPONS[id]?.buy ?? 0);
-    return Math.max(this.sellPrice(id) + 1, Math.round(base * priceMul(this.g.s.reputation.community)));
+    return Math.max(this.sellPrice(id) + 1, Math.round(base * this.level(shop) * priceMul(this.g.s.reputation.community)));
   }
   sellPrice(id: string): number { return id === 'ammo' ? AMMO.sell : (ITEMS[id]?.sell ?? 0); }
   buy(shop: string, id: string, qty = 1): Tx {
@@ -54,7 +56,7 @@ export class EconomySystem {
     if (WEAPONS[id]) {
       if (!d.weapons?.includes(id)) return no("This shop doesn't sell that.");
       if (p.weapons.includes(id)) return no('You already own that weapon.');
-      const cost = this.buyPrice(id);
+      const cost = this.buyPrice(id, shop);
       if (p.moneyCents < cost) return no('Insufficient funds.');
       p.moneyCents -= cost; p.weapons.push(id); p.weaponStates[id] = { currentAmmo: 0 };
       if (p.loadout.length < 3) p.loadout.push(id); // reachable by a quick key, but never drawn on its own
@@ -62,7 +64,7 @@ export class EconomySystem {
     }
     const st = this.stock(shop);
     if ((st[id] ?? 0) < qty) return no("The shop doesn't have that many in stock.");
-    const cost = this.buyPrice(id) * qty;
+    const cost = this.buyPrice(id, shop) * qty;
     if (p.moneyCents < cost) return no('Insufficient funds.');
     if (id === 'ammo') { if (p.reserveAmmo + AMMO.pack * qty > AMMO.max) return no("You can't carry more ammunition (120 at most)."); p.reserveAmmo += AMMO.pack * qty; }
     else if (!this.give(id, qty)) return no('Your inventory is full.');

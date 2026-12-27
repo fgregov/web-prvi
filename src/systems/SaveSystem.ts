@@ -1,15 +1,16 @@
 import { INNS } from '../content/inns';
 import { ITEMS, SHOPS, SLOT_LIMIT, WEAPONS } from '../content/items';
 import { LEGACY_TEXT } from '../content/legacy';
-import { QUESTS } from '../content/quests';
+import { MAIN_ORDER, QUESTS } from '../content/quests';
+import { EXPANSION_ORDER } from '../content/frontier';
 import { hashStr } from '../core/rng';
-import { APP_VERSION, SCHEMA_VERSION, WELLBEING_START, type GameSave, type GameState } from '../state';
+import { APP_VERSION, EXPANSION_START, SCHEMA_VERSION, WELLBEING_START, type GameSave, type GameState } from '../state';
 import { POIS, WORLD } from '../world/worldDefinition';
 
 export const SLOTS = ['auto', 'slot1', 'slot2', 'slot3'] as const;
 export type SlotId = (typeof SLOTS)[number];
-/** `slot:v1` keeps the untouched pre-migration record of a slot. */
-export type SaveKey = SlotId | `${SlotId}:v1`;
+/** `slot:v1` and `slot:v2` keep the untouched pre-migration record of a slot. */
+export type SaveKey = SlotId | `${SlotId}:v1` | `${SlotId}:v2`;
 export class SaveError extends Error {}
 
 const canon = (v: unknown): string => {
@@ -58,6 +59,16 @@ function v1to2(r: Rec): Rec {
   n['checksum'] = checksum(n as unknown as GameSave);
   return n;
 }
+/** Schema 2 (version 1.1) -> 3 (version 1.2): adds the regional story with neutral defaults. Nothing old is reinterpreted. */
+function v2to3(r: Rec): Rec {
+  if (checksum(r as unknown as GameSave) !== r['checksum']) fail('The integrity check failed. The file is damaged or has been altered.');
+  validateCore(r); validateV2(r);
+  const n = structuredClone(r);
+  n['expansion'] = EXPANSION_START(); n['met'] = []; n['topics'] = [];
+  n['schemaVersion'] = 3;
+  n['checksum'] = checksum(n as unknown as GameSave);
+  return n;
+}
 /** Brings an older record up to the current schema. Never modifies its argument. */
 export function migrateSave(raw: unknown): Rec {
   let r = rec(raw, 'root');
@@ -66,19 +77,29 @@ export function migrateSave(raw: unknown): Rec {
   if ((v as number) > SCHEMA_VERSION) fail(`This save is from a newer version (schema ${v}). Please update the game.`);
   if ((v as number) < 1) fail('Unsupported old version.');
   if (v === 1) r = v1to2(r);
+  if (r['schemaVersion'] === 2) r = v2to3(r);
   return r;
 }
 export function validateSave(raw: unknown): GameSave {
   const r = migrateSave(raw);
-  validateCore(r);
+  validateCore(r); validateV2(r);
+  const x = rec(r['expansion'], 'expansion');
+  strs(x['evidenceIds'], 'expansion evidence', 7, ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7']);
+  one(x, 'inquiry', ['', 'public', 'quiet']); one(x, 'trade', ['', 'collective', 'compromise', 'corroborate']); one(x, 'witness', ['', 'anonymous', 'public']); one(x, 'station', ['', 'open', 'audit']); one(x, 'sharing', ['', 'all', 'withheld']); one(x, 'review', ['', 'sheriff', 'civic']); one(x, 'escort', ['', 'law', 'community', 'route']);
+  one(x, 'outcome', ['', 'formalInquiry', 'publicExposure', 'negotiatedAccord', 'incompleteAccountability']); one(x, 'support', ['', 'markets', 'records', 'roads']); one(x, 'archive', ['', 'towns', 'mercy']); one(x, 'endingId', ['', 'fairer', 'accord', 'costly', 'long_road']);
+  bool(x, 'alliance'); bool(x, 'completed'); if (x['completed'] !== (x['endingId'] !== '')) fail('Invalid expansion record.');
+  strs(r['met'], 'met', 600); strs(r['topics'], 'topics', 100);
+  const s = r as unknown as GameSave;
+  if (checksum(s) !== s.checksum) fail('The integrity check failed. The file is damaged or has been altered.');
+  return structuredClone(s);
+}
+/** Rules added with schema 2. */
+function validateV2(r: Rec): void {
   const p = r['player'] as Rec, weapons = p['weapons'] as string[];
   num(p, 'nourishment', 0, 100); num(p, 'rest', 0, 100); num(p, 'mealBonusUntil', 0, 2e9);
   strs(p['loadout'], 'loadout', 3, weapons);
   if (!(p['loadout'] as string[]).includes(p['activeWeaponId'] as string)) fail('Invalid value: loadout.');
-  map(r['stays'], 'stays', 10, (x, k) => { const d = INNS[k]; if (!d) fail('Unknown inn.'); const o = rec(x, k); one(o, 'room', d!.rooms.map((q) => q.id)); num(o, 'until', 0, 2e9); num(o, 'paidCents', 0, 1e5, true); });
-  const s = r as unknown as GameSave;
-  if (checksum(s) !== s.checksum) fail('The integrity check failed. The file is damaged or has been altered.');
-  return structuredClone(s);
+  map(r['stays'], 'stays', 20, (x, k) => { const d = INNS[k]; if (!d) fail('Unknown inn.'); const o = rec(x, k); one(o, 'room', d!.rooms.map((q) => q.id)); num(o, 'until', 0, 2e9); num(o, 'paidCents', 0, 1e5, true); });
 }
 /** Rules shared by every schema version. */
 function validateCore(r: Rec): void {
@@ -96,8 +117,8 @@ function validateCore(r: Rec): void {
   const w = rec(r['world'], 'world');
   num(w, 'seed', 0, 2 ** 32, true); num(w, 'timeMinutes', 0, 1440); num(w, 'dayIndex', 0, 1e6, true); num(w, 'weatherLeft', -1e4, 1e4); num(w, 'rng', 0, 2 ** 32, true); num(w, 'playSeconds', 0, 1e9);
   one(w, 'weather', ['clear', 'dusty', 'overcast', 'rain']);
-  map(w['flags'], 'flags', 300, (x) => { if (typeof x !== 'boolean') fail('Invalid world flag.'); });
-  map(r['quests'], 'quests', 60, (x, k) => {
+  map(w['flags'], 'flags', 500, (x) => { if (typeof x !== 'boolean') fail('Invalid world flag.'); });
+  map(r['quests'], 'quests', 80, (x, k) => {
     const q = rec(x, k), d = QUESTS[k];
     if (!d) fail('Unknown quest: ' + k);
     one(q, 'id', [k]); str(q, 'instanceId'); one(q, 'status', ['locked', 'available', 'active', 'completed']); str(q, 'stageId'); bool(q, 'rewardClaimed');
@@ -117,7 +138,7 @@ function validateCore(r: Rec): void {
   const l = rec(r['law'], 'law'); num(l, 'wantedLevel', 0, 3, true); num(l, 'bountyCents', 0, 1e8, true); one(l, 'detection', ['none', 'seen', 'search']); num(l, 'pursuitTimer', 0, 1e4); num(l, 'spawnCd', -1e6, 1e4);
   const lc = rec(l['lastCrime'], 'lastCrime'); num(lc, 'x', -WORLD.half, WORLD.half); num(lc, 'z', -WORLD.half, WORLD.half);
   map(r['encounters'], 'encounters', 4000, (x, k) => { const e = rec(x, k); one(e, 'status', ['active', 'cleared']); strs(e['out'], 'out', 20); strs(e['looted'], 'looted', 4000); });
-  map(r['shops'], 'shops', 20, (x, k) => { if (!SHOPS[k]) fail('Unknown shop.'); const o = rec(x, k); num(o, 'day', 0, 1e6, true); map(o['stock'], 'stock', 30, (n) => { if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 999) fail('Invalid stock.'); }); });
+  map(r['shops'], 'shops', 40, (x, k) => { if (!SHOPS[k]) fail('Unknown shop.'); const o = rec(x, k); num(o, 'day', 0, 1e6, true); map(o['stock'], 'stock', 30, (n) => { if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 999) fail('Invalid stock.'); }); });
   if (r['mini'] !== null) { const m = rec(r['mini'], 'mini'); num(m, 'stakeCents', 0, 200, true); num(m, 'seed', 0, 2 ** 32, true); bool(m, 'swapped'); one(m, 'phase', ['choose', 'done']); one(m, 'result', ['', 'win', 'lose', 'draw']); for (const k of ['hand', 'foe']) { const a = arr(m[k], k, 3); if (a.length !== 3 || a.some((n) => typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 9)) fail('Invalid cards.'); } }
   strs(r['completedRewardKeys'], 'completedRewardKeys', 5000); strs(r['discoveries'], 'discoveries', 100);
   for (const x of arr(r['decisions'], 'decisions', 500)) { const o = rec(x, 'decision'); str(o, 't', 40); str(o, 'text', 300); }
@@ -184,8 +205,8 @@ export class SaveManager {
       const prev = await this.repo.get(slot).catch(() => undefined);
       const created = isRec(prev) && typeof prev['createdAt'] === 'string' ? prev['createdAt'] : undefined;
       const s = validateSave(serialize(snap, slot, created));
-      // First write over a schema-1 record: keep the original beside it.
-      if (isRec(prev) && prev['schemaVersion'] === 1) await this.repo.put(`${slot}:v1`, prev as unknown as GameSave);
+      // First write over an older record: keep the original beside it.
+      if (isRec(prev) && (prev['schemaVersion'] === 1 || prev['schemaVersion'] === 2)) await this.repo.put(`${slot}:v${prev['schemaVersion']}`, prev as unknown as GameSave);
       await this.repo.put(slot, s);
       return s;
     };
@@ -204,7 +225,8 @@ export class SaveManager {
 }
 export function summarize(slot: SlotId, s: GameSave): SaveSummary {
   const p = s.player.position, poi = POIS.find((q) => Math.hypot(q.x - p.x, q.z - p.z) < q.r + 20);
-  const main = Object.values(QUESTS).filter((q) => q.main), n = main.filter((q) => s.quests[q.id]?.status === 'completed').length, cur = main.find((q) => s.quests[q.id]?.status === 'active');
+  const part = s.campaign.campaignCompleted ? EXPANSION_ORDER : MAIN_ORDER, n = part.filter((q) => s.quests[q]?.status === 'completed').length, cur = part.find((q) => s.quests[q]?.status === 'active');
+  const progress = s.expansion.completed ? 'Frontier Accord complete' : s.campaign.campaignCompleted ? (s.quests['m10']?.status === 'active' || n ? `Accord ${n}/10 · ${QUESTS[cur ?? '']?.title ?? 'Free roam'}` : 'Campaign complete') : `${n}/9 · ${QUESTS[cur ?? '']?.title ?? ''}`;
   const m = Math.floor(s.world.timeMinutes);
-  return { slot, ok: true, place: poi?.name ?? 'Wilderness', progress: s.campaign.campaignCompleted ? 'Campaign complete' : `${n}/9 · ${cur?.title ?? ''}`, money: '$' + (s.player.moneyCents / 100).toFixed(2), day: s.world.dayIndex, time: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, updatedAt: s.updatedAt };
+  return { slot, ok: true, place: poi?.name ?? 'Wilderness', progress, money: '$' + (s.player.moneyCents / 100).toFixed(2), day: s.world.dayIndex, time: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, updatedAt: s.updatedAt };
 }

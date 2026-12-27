@@ -4,6 +4,8 @@ import { clamp, dist2, lerp, smooth } from '../core/math';
 import { BUILDINGS, FENCES, FIELDS, FURN, L, buildingById, doorYaw, type Building, type Furn, type Prop } from '../world/layout';
 import type { PlantKind, World } from '../world/World';
 import { BRIDGES, POIS, RAIL, RIVER, ROADS, WORLD } from '../world/worldDefinition';
+import { CHANGES, changeKey } from '../content/changes';
+import type { GameState } from '../state';
 import { COUNTY_ROADS, JUNCTIONS, STREETS, STREET_WIDTH } from '../world/streets';
 import { Geo, MAT, glowTexture, signTexture, surfaceMaterial } from './geo';
 
@@ -153,7 +155,7 @@ export class WorldView {
     const group = new THREE.Group(), wood = new Geo(), plain = new Geo(), glass = new Geo(), full = level === 2; plain.mat = MAT.plain;
     this.sink = c; this.into = group;
     for (const b of c.b) if (full) { this.building(b, wood, glass); if (b.sign) group.add(this.sign(b)); } else this.shell(b, wood, glass);
-    for (const q of c.p) if (full || BIG.has(q.k)) { wood.mat = MAT.plank; plain.mat = MAT.plain; this.prop(q, wood, plain, glass); if (full && q.k === 'streetsign') { const m = this.streetSign(q); if (m) group.add(m); } }
+    for (const q of c.p) if (full || BIG.has(q.k)) { wood.mat = MAT.plank; plain.mat = MAT.plain; this.prop(q, wood, plain, glass); if (full && (q.k === 'streetsign' || q.k === 'signpost')) group.add(q.k === 'signpost' ? this.wayPost(q) : this.streetSign(q));  }
     wood.mat = MAT.plank;
     for (const [, x0, z0, x1, z1, tall] of c.f) if (full || tall) this.fence(wood, x0, z0, x1, z1, tall, false);
     for (const b of c.bridges) this.bridge(wood, b);
@@ -211,20 +213,39 @@ export class WorldView {
   }
   private signTex = new Map<string, THREE.MeshLambertMaterial>();
   /** Corner post with the names of the two streets that meet there. */
-  private streetSign(p: Prop): THREE.Mesh | undefined {
-    const j = JUNCTIONS.reduce((a, b) => (dist2(b.x, b.z, p.x, p.z) < dist2(a.x, a.z, p.x, p.z) ? b : a)), two = j.streets.slice(0, 2), key = two.map((s) => s.name).join('|'); let mat = this.signTex.get(key);
+  private streetSign(p: Prop): THREE.Mesh {
+    const j = JUNCTIONS.reduce((a, b) => (dist2(b.x, b.z, p.x, p.z) < dist2(a.x, a.z, p.x, p.z) ? b : a));
+    return this.boards(p, j.streets.slice(0, 2).map((s): [string, number, number] => { let dx = 1, dz = 0, bd = 1e9; for (let k = 0; k < s.pts.length - 1; k++) { const [ax, az] = s.pts[k]!, [bx, bz] = s.pts[k + 1]!, l = dist2(ax, az, bx, bz), t = clamp(((j.x - ax) * (bx - ax) + (j.z - az) * (bz - az)) / (l * l), 0, 1), d = dist2(j.x, j.z, ax + (bx - ax) * t, az + (bz - az) * t); if (d < bd) { bd = d; dx = (bx - ax) / l; dz = (bz - az) / l; } } return [s.name, dx, dz]; }), 2.78, 0);
+  }
+  /** County signpost: the two nearest settlements, each board pointing the way. */
+  private wayPost(p: Prop): THREE.Mesh {
+    const l = POIS.filter((q) => dist2(q.x, q.z, p.x, p.z) > q.r + 4).sort((a, b) => (a.kind === 'wild' ? 500 : a.kind === 'farm' ? 150 : 0) + dist2(a.x, a.z, p.x, p.z) - (b.kind === 'wild' ? 500 : b.kind === 'farm' ? 150 : 0) - dist2(b.x, b.z, p.x, p.z)).slice(0, 2);
+    return this.boards(p, l.map((q): [string, number, number] => { const d = dist2(q.x, q.z, p.x, p.z); return [q.name, (q.x - p.x) / d, (q.z - p.z) / d]; }), 2.2, 0.55);
+  }
+  /** Lettered boards on a post, readable from both sides; `shift` slides a board toward where it points. */
+  private boards(p: Prop, two: [string, number, number][], top: number, shift: number): THREE.Mesh {
+    const key = two.map((s) => s[0]).join('|'); let mat = this.signTex.get(key);
     if (!mat) {
       const c = document.createElement('canvas'); c.width = 512; c.height = 192; const x = c.getContext('2d')!;
-      two.forEach((s, i) => { x.fillStyle = i ? '#2f4a45' : '#3a2a1e'; x.fillRect(0, i * 96, 512, 96); x.strokeStyle = '#e6d6b2'; x.lineWidth = 5; x.strokeRect(7, i * 96 + 7, 498, 82); x.fillStyle = '#f4e8c9'; x.textAlign = 'center'; x.textBaseline = 'middle'; let q = 58; do { x.font = `700 ${q}px "Zilla Slab", Georgia, serif`; q -= 3; } while (x.measureText(s.name).width > 460 && q > 20); x.fillText(s.name, 256, i * 96 + 51); });
+      two.forEach(([name], i) => { x.fillStyle = i ? '#2f4a45' : '#3a2a1e'; x.fillRect(0, i * 96, 512, 96); x.strokeStyle = '#e6d6b2'; x.lineWidth = 5; x.strokeRect(7, i * 96 + 7, 498, 82); x.fillStyle = '#f4e8c9'; x.textAlign = 'center'; x.textBaseline = 'middle'; let q = 58; do { x.font = `700 ${q}px "Zilla Slab", Georgia, serif`; q -= 3; } while (x.measureText(name).width > 460 && q > 20); x.fillText(name, 256, i * 96 + 51); });
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; mat = new THREE.MeshLambertMaterial({ map: t }); this.signTex.set(key, mat);
     }
     const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [], y = this.y(p.x, p.z);
-    two.forEach((s, i) => {
-      let dx = 1, dz = 0, bd = 1e9; for (let k = 0; k < s.pts.length - 1; k++) { const [ax, az] = s.pts[k]!, [bx, bz] = s.pts[k + 1]!, l = dist2(ax, az, bx, bz), t = clamp(((j.x - ax) * (bx - ax) + (j.z - az) * (bz - az)) / (l * l), 0, 1), d = dist2(j.x, j.z, ax + (bx - ax) * t, az + (bz - az) * t); if (d < bd) { bd = d; dx = (bx - ax) / l; dz = (bz - az) / l; } }
-      for (const f of [1, -1]) { const n = pos.length / 3, h = 2.78 - i * 0.36, W = 0.85, ux = dx * f, uz = dz * f, ox = -uz * 0.035, oz = ux * 0.035; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) { pos.push(p.x + ux * a * W + ox, y + h + b * 0.16, p.z + uz * a * W + oz); uv.push((a + 1) / 2, 1 - (i + (1 - b) / 2) / 2); nor.push(-uz, 0, ux); } idx.push(n, n + 1, n + 2, n, n + 2, n + 3); }
+    two.forEach(([, dx, dz], i) => {
+      for (const f of [1, -1]) { const n = pos.length / 3, h = top - i * 0.36, W = 0.85, ux = dx * f, uz = dz * f, ox = -uz * 0.075 + dx * shift, oz = ux * 0.075 + dz * shift; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) { pos.push(p.x + ux * a * W + ox, y + h + b * 0.16, p.z + uz * a * W + oz); uv.push((a + 1) / 2, 1 - (i + (1 - b) / 2) / 2); nor.push(-uz, 0, ux); } idx.push(n, n + 1, n + 2, n, n + 2, n + 3); }
     });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
     return new THREE.Mesh(g, mat);
+  }
+  private changes = ''; private added = new Set<Prop>();
+  /** Props that exist because of the story: only the blocks they stand in are rebuilt, and only when something changed. */
+  setChanges(s: GameState) {
+    const key = changeKey(s); if (key === this.changes) return; this.changes = key;
+    const S = 64, touched = new Set<Cell>();
+    for (const c of this.cells) if (c.p.some((p) => this.added.has(p))) { c.p = c.p.filter((p) => !this.added.has(p)); touched.add(c); }
+    this.added.clear();
+    for (const q of CHANGES) { if (!q.if(s)) continue; const p: Prop = { k: q.k, x: q.x, z: q.z, rot: q.rot ?? 0, s: q.s ?? 1 }, x = (Math.floor(p.x / S) + 0.5) * S, z = (Math.floor(p.z / S) + 0.5) * S; let c = this.cells.find((o) => o.x === x && o.z === z); if (!c) this.cells.push((c = { x, z, b: [], p: [], f: [], bridges: [], level: 0, lamps: [], fires: [], chimneys: [], vanes: [] })); c.p.push(p); this.added.add(p); touched.add(c); }
+    for (const c of touched) if (c.level) this.clearCell(c);
   }
   /** The railway: sleepers and rails follow the levelled bed. */
   private rails() {
@@ -447,7 +468,7 @@ export class WorldView {
       case 'log': g.cyl(0, 0.28, 0, 0.28, 0.3, 2, 0x6f5237, { rz: Math.PI / 2, ry: 0.5 }, 8); break;
       case 'trough': g.bx(0, 0.15, 0, 2, 0.55, 0.7, D).bx(0, 0.62, 0, 1.8, 0.04, 0.55, 0x4a7a80); break;
       case 'hitch': g.bx(-1.1, 0, 0, 0.13, 1.1, 0.13, D).bx(1.1, 0, 0, 0.13, 1.1, 0.13, D).box(0, 1, 0, 2.5, 0.11, 0.11, W); break;
-      case 'signpost': g.bx(0, 0, 0, 0.13, 2.4, 0.13, D).box(0.35, 2.1, 0.02, 1.1, 0.26, 0.06, 0xcbb78c, { rz: 0.04 }).box(-0.3, 1.72, 0.02, 1, 0.24, 0.06, 0xbda87c, { rz: -0.05 }); break;
+      case 'signpost': g.bx(0, 0, 0, 0.14, 2.5, 0.14, D).box(0, 2.54, 0, 0.22, 0.08, 0.22, W); break;
       case 'tower': for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) g.bx(a * 1.1, 0, b * 1.1, 0.24, 7.6, 0.24, D); g.bx(0, 5, 0, 3, 0.16, 3, W); for (const s of [-1, 1]) g.bx(s * 1.45, 5.1, 0, 0.1, 1, 3, W).bx(0, 5.1, s * 1.45, 3, 1, 0.1, W); g.cyl(0, 8.1, 0, 0.1, 2.4, 1.1, 0x4a4f50, { ry: Math.PI / 4 }, 4); gl.cyl(0, 7, 0, 0.18, 0.14, 0.4, 0xffffff); this.sink.lamps.push(new THREE.Vector3(p.x, y + 6.9, p.z)); break;
       case 'boat': g.ell(0, 0.4, 0, 0.75, 0.42, 1.9, W, {}, 8).box(0, 0.8, 0, 0.12, 0.1, 3.5, D); break;
       case 'garden': for (let i = 0; i < 4; i++) { r.bx(-2.4 + i * 1.6, 0, 0, 1, 0.12, 5.4, 0x5b3f2a); for (let k = 0; k < 6; k++) r.ico(-2.4 + i * 1.6, 0.26, -2.3 + k * 0.92, 0.26, 0.24, 0.26, i % 2 ? 0x6a8a3a : 0x84953f, { ry: k }).ico(-2.2 + i * 1.6, 0.2, -2.1 + k * 0.92, 0.12, 0.11, 0.12, i % 2 ? 0xc96a2a : 0x7a9a4a); } break;

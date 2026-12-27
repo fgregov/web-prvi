@@ -1,10 +1,14 @@
 import type { Sim } from '../systems/Sim';
 import { bedAt } from '../systems/LodgingSystem';
 import { L } from '../world/layout';
+import { LANDMARKS } from '../world/landmarks';
+import { NEW_OBJECTS } from './frontierKit';
+import './frontierSide';
 import { INNS } from './inns';
+import { STAGE_STOPS } from './travel';
 import { NPC } from './npcs';
 
-export interface ObjDef { id: string; name: string; prompt: string; x: number; z: number; y?: number; model: 'paper' | 'book' | 'crate' | 'track' | 'lever' | 'bed' | 'fire' | 'board' | 'cash' | 'saddle' | 'spark' | 'none' | 'herb'; if?: (g: Sim) => boolean; use: (g: Sim) => void; main?: boolean }
+export interface ObjDef { id: string; name: string; prompt: string; x: number; z: number; y?: number; model: 'paper' | 'book' | 'crate' | 'track' | 'lever' | 'bed' | 'fire' | 'board' | 'cash' | 'saddle' | 'spark' | 'none' | 'herb' | 'calf'; if?: (g: Sim) => boolean; use: (g: Sim) => void; main?: boolean }
 const at = (b: string, x: number, z: number): { x: number; z: number } => { const [a, c] = L(b, x, z); return { x: a, z: c }; };
 const read = (n: string) => (g: Sim) => g.openNode(n);
 const quest = (id: string, q: string, s: string, name: string, x: number, z: number, model: ObjDef['model'], prompt = 'Examine'): ObjDef => ({ id, name, prompt, x, z, model, if: (g) => g.stage(q, s) && !g.objDone(q, id), use: read('o_' + id) });
@@ -33,7 +37,7 @@ export const OBJECTS: ObjDef[] = [
   // Usluge svijeta
   { id: 'room', name: 'Saloon Room', prompt: 'Rent a Room', ...at('saloon', 7.6, -5.2), y: 0.6, model: 'none', use: (g) => g.ui('lodging', 'saloon') },
   // Beds of the hotel and the inn: usable once the room is rented
-  ...([['hotel', 'h1'], ['hotel', 'h2'], ['hotel', 'h3'], ['inn', 'i1'], ['inn', 'i2']] as const).flatMap(([inn, room]): ObjDef[] => {
+  ...Object.values(INNS).filter((i) => i.id !== 'saloon').flatMap((i) => i.rooms.map((r) => [i.id, r.id] as const)).flatMap(([inn, room]): ObjDef[] => {
     const b = bedAt(room), name = INNS[inn]!.rooms.find((r) => r.id === room)!.name;
     return [{ id: 'bed_' + room, name, prompt: 'Sleep', x: b.x, z: b.z, y: 0.6, model: 'none', if: (g) => g.lodge.stay(inn)?.room === room, use: (g) => g.ui('lodging', inn) }, { id: 'nobed_' + room, name, prompt: 'Rent at the front desk', x: b.x, z: b.z, y: 0.6, model: 'none', if: (g) => g.lodge.stay(inn)?.room !== room, use: (g) => g.toast(g.lodge.occupied(inn, room) ? 'Room Unavailable' : `Room Available. Ask ${NPC[INNS[inn]!.keeper]!.name} at the desk.`, 'info') }];
   }),
@@ -42,8 +46,11 @@ export const OBJECTS: ObjDef[] = [
   { id: 'board', name: 'Notice Board', prompt: 'Read', x: -46.4, z: 33.6, y: 1.4, model: 'none', use: read('board') },
   { id: 'board2', name: 'Notice Board', prompt: 'Read', x: 383, z: -362, y: 1.4, model: 'none', use: read('board') },
   ...([['f_pg', 74, -650], ['f_wf', -166, 616], ['f_ms', -442, 380]] as [string, number, number][]).map(([id, x, z]): ObjDef => ({ id, name: 'Campfire', prompt: 'Rest', x, z, model: 'none', use: read('rest_camp') })),
+  ...Object.values(STAGE_STOPS).map((t): ObjDef => ({ id: 'stage_' + t.poi, name: t.name, prompt: 'Read the timetable', x: t.x, z: t.z, y: 1.4, model: 'none', use: read('stage:' + t.poi) })),
   { id: 'cash', name: 'Store Cashbox (theft)', prompt: 'Steal', ...at('store', 2.2, -1.6), y: 1.15, model: 'cash', if: (g) => g.cooldownReady('cash'), use: (g) => g.steal('cash', 600) },
   { id: 'cash2', name: 'Company Strongbox (theft)', prompt: 'Steal', ...at('cb_office', 3.9, -3), y: 1.2, model: 'cash', if: (g) => g.cooldownReady('cash2'), use: (g) => g.steal('cash2', 900) },
   // Otkrića
   ...([['vista_pg', 'Overlook', 80, -668], ['vista_af', 'Carved Names', 540, 322], ['vista_wf', 'Rock Inscription', -196, 640], ['vista_cr', 'Chapel', -603, 58], ['vista_wc', 'Bridge Plaque', -422, -336], ['vista_le', 'Bell', 28, 46.6]] as [string, string, number, number][]).map(([id, name, x, z]): ObjDef => ({ id, name, prompt: 'Look closer', x, z, model: 'spark', if: (g) => !g.s.discoveries.includes(id), use: read('o_' + id) })),
+  ...LANDMARKS.map((l): ObjDef => ({ id: l.id, name: l.name, prompt: 'Look closer', x: l.x, z: l.z + (l.k === 'railcar' ? 1.8 : 0), model: 'none', use: read('landmark:' + l.id) })),
+  ...NEW_OBJECTS,
 ];

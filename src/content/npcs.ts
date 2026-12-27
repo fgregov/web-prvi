@@ -1,6 +1,7 @@
 import type { Sim } from '../systems/Sim';
 import { L } from '../world/layout';
 import { POIS } from '../world/worldDefinition';
+import { CAST } from './cast';
 import type { Act } from './stations';
 
 export type Spot = [number, number, number?]; // x, z, yaw
@@ -15,6 +16,8 @@ export interface NpcDef {
   if?: (g: Sim) => boolean; place?: (g: Sim) => Spot | undefined; seat?: boolean;
   /** Body language while at work or at leisure. */
   act?: Act; actOff?: Act;
+  /** Permanent home, workplace and a short portrait (1.2). */
+  homeId?: string; workId?: string; profile?: string;
 }
 const at = (b: string, x: number, z: number, yaw?: number): Spot => { const [a, c] = L(b, x, z); return [a, c, yaw ?? 0]; };
 const S = 0, N = Math.PI, E = Math.PI / 2, W = -Math.PI / 2;
@@ -78,6 +81,7 @@ export const NPCS: NpcDef[] = [
     lines: [['I built this door. I know how it gives, too.', 'These days I build doors that lock from the inside.'], ['We count the steps to the fence. Two hundred and twelve.', "I'm weaving again. My own pattern."], ['We learn our letters at night. We started with our own names.', "I've got seven pupils and one book. That's a good start."], ["We'll share our last loaf, but not our names.", "I cook at Mercy now. First time anybody's asked for seconds."]][i]!,
     place: (g) => (rescued(g) ? ([[-446, 366, W], [-478, 380, E], [-466, 364, S], [-456, 384, W]] as Spot[])[i] : undefined),
   })),
+  ...CAST,
 ];
 export const NPC: Record<string, NpcDef> = Object.fromEntries(NPCS.map((n) => [n.id, n]));
 /** POI u kojem se točka nalazi (za premještanja). */

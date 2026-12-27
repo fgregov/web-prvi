@@ -1,16 +1,19 @@
 import { HORSES, ITEMS, SERVICES, SHOPS } from '../content/items';
-import { NODES, hub, type Node } from '../content/dialogues';
+import { NODES, dynamicNode, type Node } from '../content/dialogues';
 import { computeEnding, ENDINGS } from '../content/endings';
+import { EXPANSION_ENDINGS, expansionEnding } from '../content/expansionEndings';
+import { BOAT_STOPS, STAGE_STOPS, fare } from '../content/travel';
 import { EVIDENCE } from '../content/items';
+import { CHANGES } from '../content/changes';
 import { OBJECTS, type ObjDef } from '../content/objects';
 import { ESCORT, QUESTS } from '../content/quests';
 import { clamp, dist2, lerp, turnTo, wrapAngle, yawOf } from '../core/math';
 import { EventBus } from '../core/events';
 import { Rng } from '../core/rng';
-import type { EvidenceId, GameState, HorseState, RepScale, WeatherKind } from '../state';
+import type { EvidenceId, RecordId, GameState, HorseState, RepScale, WeatherKind } from '../state';
 import type { World } from '../world/World';
 import type { Nav } from '../world/nav';
-import { BUILDINGS, doorPoint } from '../world/layout';
+import { BUILDINGS, FURN, L, doorPoint, doorYaw, type Building, type Prop } from '../world/layout';
 import { POIS, WORLD, poiById } from '../world/worldDefinition';
 import { ActorSystem } from './ActorSystem';
 import { CombatSystem } from './CombatSystem';
@@ -30,8 +33,10 @@ export const STRIDE: Record<Gait, number> = { idle: 1, walk: 1.9, trot: 2.9, can
 export const gaitFor = (v: number): Gait => (v < 0.15 ? 'idle' : v < 2.6 ? 'walk' : v < 5.4 ? 'trot' : v < 9 ? 'canter' : 'gallop');
 export type Target = { kind: 'talk'; actor: Actor; label: string; prompt: string } | { kind: 'loot'; actor: Actor; label: string; prompt: string } | { kind: 'obj'; obj: ObjDef; label: string; prompt: string };
 const WEATHER_HR: Record<WeatherKind, string> = { clear: 'Clear', dusty: 'Dusty', overcast: 'Cloudy', rain: 'Rain' };
+const CLINICS: [string, string][] = [['doctor', 'Dr. Vale'], ['cb_clinic', 'Nurse Tate'], ['wc_aid', 'Willow Aid Station'], ['ms_clinic', 'Ruth Carter'], ['rm_clinic', 'Dr. Arnaud'], ['jr_clinic', 'Dr. Linden'], ['sj_clinic', 'Dr. Sato']];
 export const SAGE: [number, number][] = [];
 
+type Wayside = { k: 'sit' | 'door' | 'sign' | 'notice'; x: number; z: number; yaw: number; r: number; b?: Building; p?: Prop; on?: (s: GameState) => boolean };
 /** Fasada domenske simulacije. Bez DOM-a i THREE-a; cijela igra može se odigrati u testu. */
 export class Sim {
   readonly bus = new EventBus<SimEvents>();
@@ -47,6 +52,9 @@ export class Sim {
   private amap = new Map<string, Actor>();
   dialogue: { node: Node; id: string; actor: string } | null = null;
   lastTalk: Actor | undefined;
+  /** Recently spoken lines, so that neighbours do not repeat one another. */
+  heard: string[] = []; lastHub: { id: string; text: string } | null = null;
+  hear(t: string) { this.heard.push(t); if (this.heard.length > 14) this.heard.shift(); return t; }
   downed = false;
   time = 0;
   playerSpeed = 0; horseSpeed = 0; inWater = false;
@@ -64,7 +72,7 @@ export class Sim {
     this.enc = new EncounterSystem(this); this.act = new ActorSystem(this); this.life = new LifeSystem(this); this.well = new WellbeingSystem(this); this.lodge = new LodgingSystem(this); this.cards = new MiniGame(this);
     for (const id of ['gate_main', 'gate_side']) world.col.setOff(id, !!s.world.flags[id]);
     nav.invalidate('gray_lantern');
-    if (!SAGE.length) { const r = new Rng(77); for (let i = 0; i < 3000 && SAGE.length < 34; i++) { const x = r.range(-700, 700), z = r.range(-700, 700), rv = world.terrain.riverAt(x, z); if (rv > 18 && rv < 60 && world.walkable(x, z, 0.6) && !world.poiAt(x, z)) SAGE.push([x, z]); } }
+    if (!SAGE.length) { const r = new Rng(77); for (let i = 0; i < 3000 && SAGE.length < 34; i++) { const x = r.range(-700, 700), z = r.range(-700, 700), rv = world.terrain.riverAt(x, z); if (rv > 18 && rv < 60 && world.walkable(x, z, 0.6) && !world.poiAt(x, z)) SAGE.push([x, z]); } const q = new Rng(78); for (let i = 0; i < 9000 && SAGE.length < 74; i++) { const x = q.range(-1500, 1500), z = q.range(-1500, 1500), rv = world.terrain.riverAt(x, z); if (Math.max(Math.abs(x), Math.abs(z)) > 760 && rv > 14 && rv < 90 && world.walkable(x, z, 0.6) && !world.poiAt(x, z)) SAGE.push([x, z]); } }
     if (s.mini) this.cards.close();
     const p = s.player;
     if (!world.walkable(p.position.x, p.position.z, 0.4)) { const q = world.freeNear(p.position.x, p.position.z, 0.5) ?? [p.lastSafePosition.x, p.lastSafePosition.z]; p.position.x = q[0]!; p.position.z = q[1]!; }
@@ -87,7 +95,7 @@ export class Sim {
   fmt(c: number) { return '$' + (c / 100).toFixed(2); }
   flag(k: string) { return !!this.s.world.flags[k]; }
   setFlag(k: string, v = true) { if (v) this.s.world.flags[k] = true; else delete this.s.world.flags[k]; }
-  has(e: string) { return this.s.campaign.evidenceIds.includes(e as EvidenceId); }
+  has(e: string) { return this.s.campaign.evidenceIds.includes(e as EvidenceId) || this.s.expansion.evidenceIds.includes(e as RecordId); }
   active(q: string) { return this.s.quests[q]?.status === 'active'; }
   done(q: string) { return this.s.quests[q]?.status === 'completed'; }
   stage(q: string, st: string) { return this.active(q) && this.s.quests[q]!.stageId === st; }
@@ -114,8 +122,9 @@ export class Sim {
     this.s.reputation[k] = v;
     if (v !== o) this.toast(`${{ community: 'Community', law: 'Law', company: 'Company' }[k]} ${d > 0 ? '+' : '−'}${Math.abs(v - o)} · ${why}`, 'rep');
   }
-  evidence(id: EvidenceId) {
-    if (!this.has(id)) { this.s.campaign.evidenceIds.push(id); this.toast('New evidence: ' + EVIDENCE[id]!.name, 'quest'); this.sfx('paper'); if (id !== 'E2' && id !== 'E5') this.rep('company', -15, 'Evidence on the company'); }
+  evidence(id: EvidenceId | RecordId) {
+    if (id[0] === 'A') { if (!this.has(id)) { this.s.expansion.evidenceIds.push(id as RecordId); this.toast('New record: ' + EVIDENCE[id]!.name, 'quest'); this.sfx('paper'); } this.emit('ev:' + id); return; }
+    if (!this.has(id)) { this.s.campaign.evidenceIds.push(id as EvidenceId); this.toast('New evidence: ' + EVIDENCE[id]!.name, 'quest'); this.sfx('paper'); if (id !== 'E2' && id !== 'E5') this.rep('company', -15, 'Evidence on the company'); }
     this.emit('ev:' + id);
   }
   log(q: string, text: string) { const p = this.s.quests[q]; if (p && !p.choiceIds.includes(text)) p.choiceIds.push(text); this.s.decisions.push({ t: `Day ${this.s.world.dayIndex}`, text }); }
@@ -124,6 +133,8 @@ export class Sim {
   openGate(id: string) { this.setFlag(id); this.world.col.setOff(id, true); this.nav.invalidate('gray_lantern'); this.sfx('gate'); }
   clearEncounter(id: string, leave = false) { this.enc.clear(id, leave); }
   provoke(id: string) { this.enc.provoke(id); }
+  /** A standing notice can be served again: the group starts over as if never met. */
+  resetEncounter(id: string) { delete this.s.encounters[id]; for (const a of this.actors.filter((q) => q.enc === id)) this.remove(a.id); }
   endDyn() { this.enc.endDyn(); }
   payFine() { this.law.payFine(); }
   steal(key: string, cents: number) { this.s.cooldowns[key] = this.minutes() + 2880; this.money(cents, 'Stolen'); if (!this.law.crime('theft')) this.toast('Nobody saw.', 'info'); }
@@ -149,6 +160,17 @@ export class Sim {
     c.campaignCompleted = true;
     this.log('m09', 'Ending: ' + ENDINGS[c.endingId].title);
     this.bus.emit('ending', { id: c.endingId });
+  }
+
+  /** End of the Frontier Accord. Runs once; the original ending stays exactly as it was. */
+  finishExpansion() {
+    const x = this.s.expansion;
+    if (x.completed) return;
+    x.endingId = expansionEnding(x); x.completed = true;
+    if (x.endingId === 'fairer') this.setFlag('fair_trade');
+    if (x.endingId === 'accord') this.setFlag('rail_pass');
+    this.log('m19', 'Frontier ending: ' + EXPANSION_ENDINGS[x.endingId].title);
+    this.bus.emit('ending', { id: 'x_' + x.endingId });
   }
 
   /* ── Vrijeme, odmor, putovanje ── */
@@ -209,7 +231,55 @@ export class Sim {
     this.bus.emit('fade', { text: `Trip: ${q.name}, ${this.clock()}` });
     return undefined;
   }
-  teleport(x: number, z: number) { const q = this.world.freeNear(x, z, 0.5) ?? [x, z], p = this.s.player; p.position.x = q[0]!; p.position.z = q[1]!; p.position.y = this.world.ground(q[0]!, q[1]!); this.syncPrev(); }
+  /** Why no coach or boat will take the player right now. */
+  canRide(): string | undefined {
+    const p = this.s.player.position;
+    if (this.downed || this.inCombat() || this.actors.some((a) => a.hostile && a.st !== 'defeated' && dist2(a.x, a.z, p.x, p.z) < 40)) return 'Nobody leaves while there is trouble nearby.';
+    return this.canFastTravel() ?? (this.storyBusy() ? 'Your current business cannot wait for a coach.' : undefined);
+  }
+  coachFare(from: string, to: string) { return fare(from, to, this.flag('rail_pass')); }
+  /** One transaction: pay, travel and arrive together, or nothing at all. The horse is led behind the coach. */
+  coach(from: string, to: string): string | undefined {
+    const a = STAGE_STOPS[from], b = STAGE_STOPS[to]; if (!a || !b || from === to) return 'There is no such connection.';
+    const f = this.coachFare(from, to); return this.carry(a.poi, b.poi, b.out, f.cents, f.minutes, 'Stage fare', 'Stagecoach to ');
+  }
+  boat(from: string, to: string): string | undefined {
+    const b = BOAT_STOPS[to]; if (!b || !BOAT_STOPS[from] || from === to || !this.flag('boat_pass')) return 'There is no boat waiting.';
+    return this.carry(from, to, b.out, 50, 70, 'Boat fare', "Samuel Pike's boat to ");
+  }
+  private carry(from: string, to: string, out: [number, number], cents: number, minutes: number, why: string, label: string): string | undefined {
+    const p = this.s.player, no = this.canRide(); if (no) return no;
+    if (dist2(p.position.x, p.position.z, poiById(from).x, poiById(from).z) > poiById(from).r + 20) return 'You are not at the stop.';
+    if (p.moneyCents < cents) return `The fare is ${this.fmt(cents)}.`;
+    const spot = this.world.freeNear(out[0], out[1], 0.6, 14); if (!spot) return 'The road at the other end is blocked today.';
+    this.closeDialogue(); this.dismountForce(); this.money(-cents, why); this.teleport(spot[0], spot[1]); this.bringHorse(); this.advance(minutes); this.well.drain(minutes, 0.5); this.settleNamed(); this.life.resettle();
+    this.bus.emit('fade', { text: `${label}${poiById(to).name}. ${this.clock()}.` }); this.bus.emit('safe', { reason: 'travel' });
+    return undefined;
+  }
+  /** Puts a used job back on the road, once per instance. */
+  abandon(id: string) { return this.quests.abandon(id); }
+  /* ── Seats, doors and signs ── */
+  /** The seat the player is resting on. Not saved; any movement stands the player up. */
+  seat: { x: number; z: number; yaw: number } | null = null;
+  sit(x: number, z: number, yaw: number) { const p = this.s.player; this.seat = { x: p.position.x, z: p.position.z, yaw }; p.position.x = x; p.position.z = z; p.position.y = this.world.ground(x, z); p.yaw = this.moveYaw = yaw; p.weaponDrawn = false; this.playerSpeed = 0; this.syncPrev(); }
+  stand() { const q = this.seat, p = this.s.player; if (!q) return; this.seat = null; const f = this.world.walkable(q.x, q.z, 0.36) ? [q.x, q.z] : this.world.freeNear(p.position.x, p.position.z, 0.4, 4) ?? [q.x, q.z]; p.position.x = f[0]!; p.position.z = f[1]!; p.position.y = this.world.ground(f[0]!, f[1]!); this.syncPrev(); }
+  private static way: Map<string, Wayside[]> | null = null;
+  private wayside(x: number, z: number): Target | undefined {
+    if (!Sim.way) {
+      const m = (Sim.way = new Map<string, Wayside[]>()), add = (w: Wayside) => { const k = Math.floor(w.x / 8) + ':' + Math.floor(w.z / 8), l = m.get(k); if (l) l.push(w); else m.set(k, [w]); };
+      for (const p of this.world.props) if (p.k === 'bench') add({ k: 'sit', x: p.x, z: p.z, yaw: p.rot, r: 1.7 }); else if (p.k === 'signpost') add({ k: 'sign', x: p.x, z: p.z, yaw: 0, r: 2.2, p }); else if (p.k === 'notice') add({ k: 'notice', x: p.x, z: p.z, yaw: 0, r: 2.2, p });
+      for (const c of CHANGES) if (c.k === 'bench') add({ k: 'sit', x: c.x, z: c.z, yaw: c.rot ?? 0, r: 1.7, on: c.if }); else if (c.k === 'notice') add({ k: 'notice', x: c.x, z: c.z, yaw: 0, r: 2.2, on: c.if });
+      for (const b of BUILDINGS) if (!b.enter && ['home', 'deco'].includes(b.kind)) { const [dx, dz] = doorPoint(b.id, 0.3); add({ k: 'door', x: dx, z: dz, yaw: 0, r: 2, b }); } else if (b.enter) for (const f of FURN[b.kind] ?? []) if (f.k === 'chair') { const [cx, cz] = L(b, f.x, f.z); add({ k: 'sit', x: cx, z: cz, yaw: (f.rot ?? 0) + doorYaw[b.door], r: 1.2 }); }
+    }
+    const i = Math.floor(x / 8), j = Math.floor(z / 8); let best: Wayside | undefined, bd = 9;
+    for (let a = i - 1; a <= i + 1; a++) for (let c = j - 1; c <= j + 1; c++) for (const w of Sim.way.get(a + ':' + c) ?? []) { const d = dist2(w.x, w.z, x, z); if (d < w.r && d < bd && (!w.on || w.on(this.s)) && !(w.k === 'sit' && this.actors.some((q) => !q.hidden && dist2(q.x, q.z, w.x, w.z) < 0.7))) { best = w; bd = d; } }
+    if (!best) return undefined;
+    const w = best, mk = (id: string, name: string, prompt: string, use: (g: Sim) => void): Target => ({ kind: 'obj', label: name, prompt, obj: { id, name, prompt, x: w.x, z: w.z, model: 'none', use } });
+    if (w.k === 'sit') return mk('seat', this.world.buildingAt(w.x, w.z) ? 'Chair' : 'Bench', 'Sit down', (g) => g.sit(w.x, w.z, w.yaw));
+    if (w.k === 'door') return mk('door', w.b!.name || 'House', 'Knock', (g) => { g.sfx('hammer'); g.openNode('door:' + w.b!.id); });
+    return w.k === 'sign' ? mk('sign', 'Signpost', 'Read', (g) => g.openNode(`sign:${w.x}:${w.z}`)) : mk('notice', 'Notice Board', 'Read', (g) => g.openNode(`notice:${this.world.poiAt(w.x, w.z)?.id ?? 'last_ember'}`));
+  }
+  teleport(x: number, z: number) { this.seat = null; const q = this.world.freeNear(x, z, 0.5) ?? [x, z], p = this.s.player; p.position.x = q[0]!; p.position.z = q[1]!; p.position.y = this.world.ground(q[0]!, q[1]!); this.syncPrev(); }
   nearHitch(): [number, number] {
     const p = this.s.player.position;
     const poi = [...POIS].sort((a, b) => dist2(p.x, p.z, a.x, a.z) - dist2(p.x, p.z, b.x, b.z))[0]!;
@@ -223,9 +293,9 @@ export class Sim {
     p.moneyCents -= pay; p.hp = 60; p.stamina = 100; this.transition = null; p.weaponDrawn = false; this.downed = false;
     this.law.clearPursuit();
     for (const a of this.actors.filter((q) => q.foe)) this.remove(a.id);
-    const [x, z] = doorPoint('doctor', 2.6);
+    const c = CLINICS.map(([b, n]) => ({ n, at: doorPoint(b, 2.6) })).sort((a, b) => dist2(a.at[0], a.at[1], p.position.x, p.position.z) - dist2(b.at[0], b.at[1], p.position.x, p.position.z))[0]!, [x, z] = c.at;
     this.teleport(x, z); this.bringHorse(); this.jump(3);
-    this.bus.emit('fade', { text: pay ? `Dr. Vale: "You got lucky." Charged ${this.fmt(pay)}.` : 'Dr. Vale: "Pay me when you can." Emergency care was free.' });
+    this.bus.emit('fade', { text: pay ? `${c.n}: "You got lucky." Charged ${this.fmt(pay)}.` : `${c.n}: "Pay me when you can." Emergency care was free.` });
     this.bus.emit('safe', { reason: 'rescue' });
   }
 
@@ -265,7 +335,7 @@ export class Sim {
   talkCount(id: string) { return this.talks.get(id) ?? 0; }
   dialogueWith(id: string) { return this.dialogue?.actor === id; }
   openNode(id: string, actor = '') {
-    const node = id.startsWith('hub:') ? hub(this, id.slice(4)) : NODES[id];
+    const node = dynamicNode(this, id) ?? NODES[id];
     if (!node) { this.closeDialogue(); return; }
     this.dialogue = { node, id, actor: actor || this.dialogue?.actor || '' };
     node.onEnter?.(this);
@@ -293,7 +363,7 @@ export class Sim {
   /* ── Interakcija ── */
   target(): Target | undefined {
     const pl = this.s.player, p = pl.position;
-    if (pl.mounted || this.transition || this.downed || this.dialogue) return undefined;
+    if (pl.mounted || this.transition || this.downed || this.dialogue || this.seat) return undefined;
     let best: Target | undefined, bs = 1e9;
     const facing = (x: number, z: number, d: number) => { const a = Math.abs(wrapAngle(yawOf(x - p.x, z - p.z) - pl.yaw)); return d < 1.6 || a < 2 ? a * 0.5 : 99; };
     const here = this.world.buildingAt(p.x, p.z)?.id;
@@ -319,9 +389,10 @@ export class Sim {
       const [x, z] = SAGE[i]!;
       if (dist2(x, z, p.x, p.z) < 2 && this.cooldownReady('sage' + i)) best = { kind: 'obj', label: 'Valley Sage', prompt: 'Gather', obj: { id: 'sage' + i, name: 'Sage', prompt: 'Gather', x, z, model: 'herb', use: (g) => { if (g.give('sage', 1)) g.s.cooldowns['sage' + i] = g.minutes() + 1440; } } };
     }
-    return best;
+    return best ?? this.wayside(p.x, p.z);
   }
   interact(): boolean {
+    if (this.seat) { this.stand(); return true; }
     const t = this.target();
     if (!t) return false;
     if (t.kind === 'loot') { this.enc.loot(t.actor); return true; }
@@ -460,7 +531,8 @@ export class Sim {
     this.combat.update(dt);
     this.updateHorse(dt);
     this.well.update(dt);
-    if (this.transition) this.transit(dt); else if (p.mounted) this.ride(dt, it); else this.onFoot(dt, it);
+    if (this.seat) { if (Math.hypot(it.mx, it.mz) > 0.15 || it.aim) this.stand(); else { this.playerSpeed = 0; p.stamina = Math.min(100, p.stamina + 22 * dt); } }
+    if (this.transition) this.transit(dt); else if (this.seat) this.playerSpeed = 0; else if (p.mounted) this.ride(dt, it); else this.onFoot(dt, it);
     p.position.y = this.world.ground(p.position.x, p.position.z);
     if (!Number.isFinite(p.position.x + p.position.z)) { Object.assign(p.position, p.lastSafePosition); this.debug.push('NaN position corrected'); }
     this.act.update(dt); this.life.update(dt);
@@ -542,7 +614,7 @@ export class Sim {
     if (this.safeT > 0) return;
     this.safeT = 0.5;
     if (this.world.walkable(p.position.x, p.position.z, 0.4) && !this.inWater) Object.assign(p.lastSafePosition, p.position);
-    for (const q of POIS) if (dist2(p.position.x, p.position.z, q.x, q.z) < q.r * 0.95) {
+    for (const q of POIS) if (dist2(p.position.x, p.position.z, q.x, q.z) < q.r * 0.95 || (q.kind === 'farm' && dist2(p.position.x, p.position.z, q.safe[0], q.safe[1]) < 12)) {
       if (!p.discoveredPoIs.includes(q.id)) { p.discoveredPoIs.push(q.id); this.toast('Discovered: ' + q.name, 'quest'); this.moneyOnce('poi:' + q.id, 100, 'Exploration'); this.requestCheckpoint('poi:' + q.id); }
       this.emit('loc:' + q.id);
     }

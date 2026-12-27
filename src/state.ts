@@ -5,6 +5,8 @@ export type QuestId = string;
 export type ItemId = string;
 export type RepScale = 'community' | 'law' | 'company';
 export type EvidenceId = 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6';
+export type RecordId = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7';
+export type ExpansionEndingId = 'fairer' | 'accord' | 'costly' | 'long_road';
 export type EndingId = 'zora' | 'zakon' | 'bez_mira' | 'vlastiti_put';
 export type HorseType = 'cinder' | 'dustrunner' | 'ironhoof';
 export type WeatherKind = 'clear' | 'dusty' | 'overcast' | 'rain';
@@ -21,6 +23,16 @@ export interface CampaignFlags {
   campaignCompleted: boolean;
   endingId: EndingId | '';
 }
+/** Decisions of the Frontier Accord (schema 3). Kept apart from the original campaign, which it never alters. */
+export interface ExpansionState {
+  evidenceIds: RecordId[];
+  inquiry: '' | 'public' | 'quiet'; trade: '' | 'collective' | 'compromise' | 'corroborate'; witness: '' | 'anonymous' | 'public';
+  station: '' | 'open' | 'audit'; sharing: '' | 'all' | 'withheld'; review: '' | 'sheriff' | 'civic'; escort: '' | 'law' | 'community' | 'route';
+  outcome: '' | 'formalInquiry' | 'publicExposure' | 'negotiatedAccord' | 'incompleteAccountability';
+  support: '' | 'markets' | 'records' | 'roads'; archive: '' | 'towns' | 'mercy';
+  alliance: boolean; completed: boolean; endingId: ExpansionEndingId | '';
+}
+export const EXPANSION_START = (): ExpansionState => ({ evidenceIds: [], inquiry: '', trade: '', witness: '', station: '', sharing: '', review: '', escort: '', outcome: '', support: '', archive: '', alliance: false, completed: false, endingId: '' });
 export interface PlayerState {
   position: Vec3; lastSafePosition: Vec3; yaw: number; hp: number; stamina: number; moneyCents: number;
   mounted: boolean; activeWeaponId: string; weaponDrawn: boolean;
@@ -64,12 +76,15 @@ export interface GameState {
   waypoint: { x: number; z: number } | null; cooldowns: Record<string, number>; discoveries: string[];
   /** Current paid rooms by inn ID (schema 2). */
   stays: Record<string, Stay>;
+  expansion: ExpansionState;
+  /** People who have introduced themselves, and town topics already asked about (schema 3). */
+  met: string[]; topics: string[];
 }
 export interface GameSave extends GameState {
   schemaVersion: number; appVersion: string; slotId: string; createdAt: string; updatedAt: string; checksum: string;
 }
-export const SCHEMA_VERSION = 2;
-export const APP_VERSION = '1.1.0';
+export const SCHEMA_VERSION = 3;
+export const APP_VERSION = '1.2.0';
 
 export const WELLBEING_START = { nourishment: 85, rest: 85, mealBonusUntil: 0 };
 
@@ -89,6 +104,6 @@ export function newGameState(seed: number): GameState {
     horses: { active: 'cinder', owned: [{ type: 'cinder', hp: 100, stamina: 100, bond: 20, x: -146, z: 160, yaw: 2.4, mode: 'idle' }] },
     reputation: { community: 0, law: 0, company: 0 },
     law: { wantedLevel: 0, bountyCents: 0, detection: 'none', pursuitTimer: 0, lastCrime: { x: 0, z: 0 }, spawnCd: 0 },
-    encounters: {}, shops: {}, mini: null, completedRewardKeys: [], decisions: [], escort: {}, waypoint: null, cooldowns: {}, discoveries: [], stays: {},
+    encounters: {}, shops: {}, mini: null, completedRewardKeys: [], decisions: [], escort: {}, waypoint: null, cooldowns: {}, discoveries: [], stays: {}, expansion: EXPANSION_START(), met: [], topics: [],
   };
 }

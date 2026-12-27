@@ -2,10 +2,11 @@ import type { App } from '../app/App';
 import { ACTIONS, defaultKeys, keyName, rebind, type Action } from '../app/Settings';
 import { AMMO, EVIDENCE, HORSES, ITEMS, SHOPS, WEAPONS, type ItemCat } from '../content/items';
 import { NPC } from '../content/npcs';
-import { QUESTS } from '../content/quests';
+import { QUESTS, STORY_ORDER } from '../content/quests';
 import { ENDINGS } from '../content/endings';
+import { EXPANSION_ENDINGS } from '../content/expansionEndings';
 import { QUEST_ITEMS } from '../content/dialogues';
-import type { EndingId } from '../state';
+import type { EndingId, ExpansionEndingId } from '../state';
 import type { Tx } from '../systems/EconomySystem';
 import { SLOTS, parseSave, serialize, type SaveSummary, type SlotId } from '../systems/SaveSystem';
 import { clear, h, icon, kbd } from './dom';
@@ -180,21 +181,28 @@ export class Screens {
       h('p', {}, `Stamina recovers at ${reg} % of the normal rate${g.well.bonusActive() ? ', helped by a good meal' : ''}. Hunger and fatigue slow you down, but they never injure you or stop the story.`), ...stays];
   }
   private evidence(): Node[] {
-    const g = this.app.sim!, e = g.s.campaign.evidenceIds;
-    return [h('p', { class: 'dim' }, `Collected ${e.length} of 6.`), ...[...e].sort().map((id) => h('article', { class: 'ev' }, h('h3', {}, EVIDENCE[id]!.name), h('p', {}, EVIDENCE[id]!.text))), ...(e.length ? [] : [h('p', { class: 'dim empty' }, 'Evidence will appear here as you find it.')])];
+    const g = this.app.sim!, e = [...g.s.campaign.evidenceIds].sort(), r = [...g.s.expansion.evidenceIds].sort(), card = (id: string) => h('article', { class: 'ev' }, h('h3', {}, EVIDENCE[id]!.name), h('p', {}, EVIDENCE[id]!.text)), region = g.done('m09') || r.length > 0;
+    return [...(region ? [h('h2', {}, 'Regional Records'), h('p', { class: 'dim' }, `Collected ${r.length} of 7.`), ...r.map(card), h('h2', {}, 'The Gray Lantern File')] : []), h('p', { class: 'dim' }, `Collected ${e.length} of 6.`), ...e.map(card), ...(e.length ? [] : [h('p', { class: 'dim empty' }, 'Evidence will appear here as you find it.')])];
+  }
+  /** The whole story so far in a few lines, written from what actually happened. */
+  private story(): Node[] {
+    const g = this.app.sim!, c = g.s.campaign, x = g.s.expansion, done = STORY_ORDER.filter((q) => g.done(q)), pick = (o: Record<string, string>, k: string) => o[k] ?? '';
+    const l = [c.endingId ? `The Gray Lantern affair ended as "${ENDINGS[c.endingId].title}". ${ENDINGS[c.endingId].world}` : '', pick({ public: 'You asked about the missing freight in the open.', quiet: 'You gathered evidence before you said a word.' }, x.inquiry), pick({ collective: 'Small farms now sell together.', compromise: 'Buyers and growers met in the middle at the Exchange.', corroborate: 'You made both sides wait for one more honest book.' }, x.trade), pick({ anonymous: "Malcolm Ash's name stayed out of the record, as he wished.", public: 'Malcolm Ash chose to speak under his own name.' }, x.witness), pick({ open: 'The station records were requested over the counter.', audit: 'The auditor requested the station records.' }, x.station), pick({ all: 'Consented statements travel with their names.', withheld: 'Doubtful names stay folded.' }, x.sharing), pick({ sheriff: 'Sheriff Flint opened a formal review.', civic: 'The seven towns stand behind the dossier.' }, x.review), x.alliance ? 'Everyone who wanted to speak reached Slatewater safely.' : '', x.endingId ? `The accord ended as "${EXPANSION_ENDINGS[x.endingId].title}".` : ''].filter(Boolean);
+    return [l.length ? h('ul', { class: 'obj' }, l.map((t) => h('li', {}, t))) : h('p', { class: 'dim empty' }, 'Your story has only just begun.'), done.length > 0 && h('h2', {}, 'Chapters'), done.length > 0 && h('ol', { class: 'dec' }, done.map((q) => h('li', {}, h('span', {}, QUESTS[q]!.title), QUESTS[q]!.desc)))].filter(Boolean) as Node[];
   }
 
   /* ── Dnevnik ── */
   journal() {
     const g = this.app.sim!;
     const quest = (id: string) => { const q = g.s.quests[id]!, d = QUESTS[id]!, s = g.quests.stage(q), tr = g.s.trackedQuest === id;
-      return h('article', { class: 'jq' + (d.main ? ' main' : '') }, h('div', { class: 'row sp' }, h('h3', {}, d.title), q.status === 'active' && h('button', { 'aria-pressed': String(tr), click: () => { g.s.trackedQuest = tr ? '' : id; this.journal(); } }, tr ? 'Stop Tracking' : 'Track')), h('p', {}, d.desc), q.status === 'active' && s && h('p', { class: 'dim' }, s.text), q.status === 'active' && s && h('ul', { class: 'obj' }, s.objectives.map((o) => h('li', { class: g.quests.isDone(q, o) ? 'done' : '' }, (o.optional ? 'Optional: ' : '') + o.desc, (o.n ?? 1) > 1 ? ` (${q.objectiveProgress[o.id] ?? 0}/${o.n})` : ''))), h('p', { class: 'dim' }, 'Reward: ' + g.fmt(d.reward.money) + (d.reward.text ? ', ' + d.reward.text : ''))); };
+      return h('article', { class: 'jq' + (d.main ? ' main' : '') }, h('div', { class: 'row sp' }, h('h3', {}, d.title), q.status === 'active' && h('button', { 'aria-pressed': String(tr), click: () => { g.s.trackedQuest = tr ? '' : id; this.journal(); } }, tr ? 'Stop Tracking' : 'Track')), h('p', {}, d.desc), q.status === 'active' && s && h('p', { class: 'dim' }, s.text), q.status === 'active' && s && h('ul', { class: 'obj' }, s.objectives.map((o) => h('li', { class: g.quests.isDone(q, o) ? 'done' : '' }, (o.optional ? 'Optional: ' : '') + o.desc, (o.n ?? 1) > 1 ? ` (${q.objectiveProgress[o.id] ?? 0}/${o.n})` : ''))), g.quests.canAbandon(id) && h('p', {}, h('button', { click: () => this.confirm('Put this job down?', `${d.title} goes back to the person who offered it. You can accept it again, from the start.`, 'Put It Down', () => { g.abandon(id); this.journal(); }) }, 'Abandon Job')), h('p', { class: 'dim' }, 'Reward: ' + g.fmt(d.reward.money) + (d.reward.text ? ', ' + d.reward.text : ''))); };
     const by = (st: string) => Object.keys(QUESTS).filter((i) => g.s.quests[i]?.status === st);
-    this.open('journal', 'Journal', [this.tabs('journal', [['aktivno', 'Active'], ['dovrseno', 'Completed'], ['odluke', 'Decisions'], ['dokazi', 'Evidence']], (t) => {
+    this.open('journal', 'Journal', [this.tabs('journal', [['aktivno', 'Active'], ['dovrseno', 'Completed'], ['prica', 'Story So Far'], ['odluke', 'Decisions'], ['dokazi', 'Evidence']], (t) => {
       if (t === 'dokazi') return this.evidence();
+      if (t === 'prica') return this.story();
       if (t === 'odluke') { const r = g.s.reputation, bar = (l: string, v: number) => h('div', { class: 'rep' }, h('span', {}, l), h('div', { class: 'rbar' }, h('i', { style: `left:${50 + Math.min(0, v) / 2}%;width:${Math.abs(v) / 2}%` })), h('b', {}, (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v))); return [h('div', { class: 'reps' }, bar('Community', r.community), bar('Law', r.law), bar('Company', r.company)), g.s.decisions.length ? h('ol', { class: 'dec' }, g.s.decisions.map((d) => h('li', {}, h('span', {}, d.t), d.text))) : h('p', { class: 'dim empty' }, 'Decisions that change something will be written here.')]; }
       const l = by(t === 'aktivno' ? 'active' : 'completed').sort((a, b) => Number(QUESTS[b]!.main) - Number(QUESTS[a]!.main));
-      return l.length ? l.map(quest) : [h('p', { class: 'dim empty' }, t === 'aktivno' ? 'No active jobs. Check the notice board in Last Ember.' : 'Nothing completed yet.')];
+      return l.length ? l.map(quest) : [h('p', { class: 'dim empty' }, t === 'aktivno' ? 'No active jobs. Read a notice board in any town, or ask people about work.' : 'Nothing completed yet.')];
     })], {});
   }
 
@@ -203,7 +211,7 @@ export class Screens {
 
   /* ── Trgovina, staja, karte ── */
   shop(id: string) {
-    if (id === 'gunsmith') { this.gunsmith(); return; }
+    if (id === 'gunsmith' || SHOPS[id]?.kind === 'guns') { this.gunsmith(id); return; }
     const g = this.app.sim!, d = SHOPS[id]!, msg = h('p', { class: 'why', role: 'status' }), qty = new Map<string, number>(), L = h('div'), R = h('div'), purse = h('b');
     const draw = (focus?: string) => {
       clear(L); clear(R); purse.textContent = g.fmt(g.s.player.moneyCents);
@@ -214,8 +222,8 @@ export class Screens {
           h('button', { class: 'pri buy', data: { f: k }, disabled: max < 1, click: () => { const r = act(single ? 1 : n); msg.className = r.ok ? 'okmsg' : 'why'; msg.textContent = r.ok ? `${side === 'b' ? 'Bought' : 'Sold'}: ${name}${single ? '' : ' ×' + n}.` : r.why; draw(k); } }, `${side === 'b' ? 'Buy' : 'Sell'} ${g.fmt(price * n)}`));
       };
       const st = g.eco.stock(id);
-      L.append(h('ul', { class: 'items' }, Object.keys(d.sells).map((i) => { const it = ITEMS[i]; return i === 'ammo' ? line('b', i, 'ammo', AMMO.name, `In stock: ${st[i] ?? 0}. You have ${g.s.player.reserveAmmo}.`, g.eco.buyPrice(i), st[i] ?? 0, (n) => g.eco.buy(id, i, n)) : line('b', i, it!.icon, it!.name, `${it!.desc} In stock: ${st[i] ?? 0}.`, g.eco.buyPrice(i), st[i] ?? 0, (n) => g.eco.buy(id, i, n)); }),
-        (d.weapons ?? []).map((w) => { const x = WEAPONS[w]!, own = g.s.player.weapons.includes(w); return line('b', w, 'carbine', x.name, own ? 'Owned.' : `${x.desc} Damage ${x.damage}, range ${x.range} m.`, g.eco.buyPrice(w), own ? 0 : 1, () => g.eco.buy(id, w, 1), true); })));
+      L.append(h('ul', { class: 'items' }, Object.keys(d.sells).map((i) => { const it = ITEMS[i]; return i === 'ammo' ? line('b', i, 'ammo', AMMO.name, `In stock: ${st[i] ?? 0}. You have ${g.s.player.reserveAmmo}.`, g.eco.buyPrice(i, id), st[i] ?? 0, (n) => g.eco.buy(id, i, n)) : line('b', i, it!.icon, it!.name, `${it!.desc} In stock: ${st[i] ?? 0}.`, g.eco.buyPrice(i, id), st[i] ?? 0, (n) => g.eco.buy(id, i, n)); }),
+        (d.weapons ?? []).map((w) => { const x = WEAPONS[w]!, own = g.s.player.weapons.includes(w); return line('b', w, 'carbine', x.name, own ? 'Owned.' : `${x.desc} Damage ${x.damage}, range ${x.range} m.`, g.eco.buyPrice(w, id), own ? 0 : 1, () => g.eco.buy(id, w, 1), true); })));
       const mine = [...new Set(g.s.player.inventory.map((i) => i.itemId))].filter((i) => g.eco.sellPrice(i) > 0);
       if (!d.buysGoods) R.append(h('p', { class: 'dim empty' }, "They don't buy goods here."));
       else if (!mine.length && g.s.player.reserveAmmo < AMMO.pack) R.append(h('p', { class: 'dim empty' }, 'You have nothing to sell.'));
@@ -223,23 +231,23 @@ export class Screens {
       if (focus) { const e = this.top?.el.querySelector<HTMLButtonElement>(`[data-f="${focus}"]`); (e && !e.disabled ? e : this.top?.el.querySelector<HTMLElement>(`[data-f="${focus.replace(/[+-]$/, '')}"]`))?.focus(); }
     };
     draw();
-    this.open('shop', d.name, [h('div', { class: 'row sp' }, h('p', { class: 'dim' }, `Served by ${NPC[d.keeper]?.name ?? 'a traveling peddler'}. Stock is refilled every morning.`), h('p', {}, 'You have ', purse)), msg, h('div', { class: 'cols' }, h('div', {}, h('h2', {}, 'For Sale'), L), h('div', {}, h('h2', {}, 'Your Goods'), R))], { cls: 'wide', onClose: () => this.app.autosave('shop') });
+    this.open('shop', d.name, [h('div', { class: 'row sp' }, h('p', { class: 'dim' }, `Served by ${NPC[d.keeper]?.name ?? g.actor(d.keeper)?.def?.name ?? 'a traveling peddler'}. Stock is refilled every morning.`), h('p', {}, 'You have ', purse)), msg, h('div', { class: 'cols' }, h('div', {}, h('h2', {}, 'For Sale'), L), h('div', {}, h('h2', {}, 'Your Goods'), R))], { cls: 'wide', onClose: () => this.app.autosave('shop') });
   }
   /** Weapons at the gunsmith: every number is compared with the weapon in hand. */
-  gunsmith() {
-    const g = this.app.sim!, id = 'gunsmith', d = SHOPS[id]!, msg = h('p', { class: 'why', role: 'status' }), L = h('div', { class: 'guns' }), A = h('div'), purse = h('b');
+  gunsmith(id = 'gunsmith') {
+    const g = this.app.sim!, d = SHOPS[id]!, msg = h('p', { class: 'why', role: 'status' }), L = h('div', { class: 'guns' }), A = h('div'), purse = h('b');
     const draw = (focus?: string) => {
       clear(L); clear(A); const p = g.s.player, cur = WEAPONS[p.activeWeaponId]!; purse.textContent = g.fmt(p.moneyCents);
       const say = (t: string, ok: boolean) => { msg.className = ok ? 'okmsg' : 'why'; msg.textContent = t; };
       const rows: [string, (w: typeof cur) => number, (n: number) => string, number, boolean][] = [['Damage', (w) => w.damage, String, 62, true], ['Range', (w) => w.range, (n) => n + ' m', 80, true], ['Capacity', (w) => w.cap, String, 10, true], ['Shots per second', (w) => 1 / w.cd, (n) => n.toFixed(1), 3, true], ['Accuracy', (w) => Math.round(100 - w.spread * 2000), (n) => n + ' %', 100, true], ['Reload', (w) => w.reload, (n) => n.toFixed(1) + ' s', 3.5, false]];
       for (const wid of Object.keys(WEAPONS)) {
-        const w = WEAPONS[wid]!, own = p.weapons.includes(wid), on = p.activeWeaponId === wid, price = w.buy ? g.eco.buyPrice(wid) : 0; if (!own && !d.weapons!.includes(wid)) continue;
+        const w = WEAPONS[wid]!, own = p.weapons.includes(wid), on = p.activeWeaponId === wid, price = w.buy ? g.eco.buyPrice(wid, id) : 0; if (!own && !d.weapons!.includes(wid)) continue;
         L.append(h('article', { class: 'gcard' + (on ? ' on' : ''), data: { w: wid } }, h('div', { class: 'row sp' }, h('h3', {}, w.name), h('span', { class: 'tag' }, on ? 'Equipped' : own ? 'Owned' : g.fmt(price))), h('p', { class: 'dim' }, w.desc),
           h('table', {}, h('tbody', {}, rows.map(([l, val, fmt, max, up]) => { const a = val(w), b = val(cur), diff = a - b, good = up ? diff > 0 : diff < 0; return h('tr', {}, h('th', { scope: 'row' }, l), h('td', {}, h('div', { class: 'bar st' }, h('i', { style: `transform:scaleX(${Math.min(1, a / max)})` }))), h('td', {}, fmt(a)), h('td', { class: Math.abs(diff) < 1e-6 ? 'dim' : good ? 'up' : 'dn' }, on ? '' : Math.abs(diff) < 1e-6 ? 'same' : good ? 'better' : 'worse')); }))),
           on ? h('button', { disabled: true, data: { f: wid } }, 'Equipped') : own ? h('button', { data: { f: wid }, click: () => { g.combat.equip(wid); say(`${w.name} is now in hand.`, true); draw(wid); } }, 'Equip')
             : h('button', { class: 'pri', data: { f: wid }, disabled: p.moneyCents < price, click: () => { const r = g.eco.buy(id, wid, 1); say(r.ok ? `You bought the ${w.name}.` : r.why, r.ok); draw(wid); } }, p.moneyCents < price ? 'Insufficient Funds' : 'Buy Weapon')));
       }
-      const st = g.eco.stock(id)['ammo'] ?? 0, buy = (n: number) => { const c = g.eco.buyPrice('ammo') * n, full = p.reserveAmmo + AMMO.pack * n > AMMO.max; return h('button', { data: { f: 'ammo' + n }, disabled: st < n || full || p.moneyCents < c, click: () => { const r = g.eco.buy(id, 'ammo', n); say(r.ok ? `Bought ${n * AMMO.pack} rounds.` : r.why, r.ok); draw('ammo' + n); } }, `${n * AMMO.pack} rounds for ${g.fmt(c)}`); };
+      const st = g.eco.stock(id)['ammo'] ?? 0, buy = (n: number) => { const c = g.eco.buyPrice('ammo', id) * n, full = p.reserveAmmo + AMMO.pack * n > AMMO.max; return h('button', { data: { f: 'ammo' + n }, disabled: st < n || full || p.moneyCents < c, click: () => { const r = g.eco.buy(id, 'ammo', n); say(r.ok ? `Bought ${n * AMMO.pack} rounds.` : r.why, r.ok); draw('ammo' + n); } }, `${n * AMMO.pack} rounds for ${g.fmt(c)}`); };
       A.append(h('h2', {}, 'Ammunition'), h('p', { class: 'dim' }, `You carry ${p.reserveAmmo} of ${AMMO.max} rounds. In stock: ${st * AMMO.pack}.`), h('div', { class: 'row' }, buy(1), buy(3), buy(5)));
       if (focus) this.top?.el.querySelector<HTMLElement>(`[data-f="${focus}"]:not(:disabled)`)?.focus();
     };
@@ -297,7 +305,12 @@ export class Screens {
   /* ── Poraz i kraj ── */
   downed() {
     const a = this.app, g = a.sim!;
-    this.open('downed', 'Downed', [h('p', {}, 'Your legs gave out before your will did. Someone will find you, or you can go back to the moment before the fight.'), h('div', { class: 'stackb' }, h('button', { class: 'pri', autofocus: true, click: () => void a.loadCheckpoint() }, 'Load Checkpoint'), h('button', { click: () => { this.close('downed'); g.rescue(); a.input.reset(); } }, 'Wake Up at the Clinic'), h('p', { class: 'dim' }, 'Dr. Vale charges $8 if you have it. Your quests continue.'))], { cls: 'small danger', closable: false });
+    this.open('downed', 'Downed', [h('p', {}, 'Your legs gave out before your will did. Someone will find you, or you can go back to the moment before the fight.'), h('div', { class: 'stackb' }, h('button', { class: 'pri', autofocus: true, click: () => void a.loadCheckpoint() }, 'Load Checkpoint'), h('button', { click: () => { this.close('downed'); g.rescue(); a.input.reset(); } }, 'Wake Up at the Clinic'), h('p', { class: 'dim' }, 'The nearest clinic charges $8 if you have it. Your quests continue.'))], { cls: 'small danger', closable: false });
+  }
+  /** Closing scene of the Frontier Accord. The county stays open afterwards. */
+  frontierEnding(id: ExpansionEndingId) {
+    const g = this.app.sim!, e = EXPANSION_ENDINGS[id], x = g.s.expansion;
+    this.open('ending', e.title, [h('div', { class: 'epi' }, e.scene.map((t, i) => h('p', { class: 'lead', style: `animation-delay:${i * 1.1}s` }, t))), h('h2', {}, 'What Changed in the County'), h('ul', { class: 'obj' }, [...e.changes, { markets: 'Shared stalls opened in Copper Bend, Willow Crossing and Juniper Reach.', records: 'Public reading desks opened in Last Ember and Rivermark Landing.', roads: 'Lamps, water and benches appeared along the county roads.' }[x.support || 'markets'], x.archive === 'mercy' ? 'Mercy Station keeps the permitted records.' : 'Every town keeps a copy of the permitted records.'].map((t) => h('li', {}, t))), h('h2', {}, 'How It Came to This'), ...this.story().slice(0, 1), h('p', { class: 'dim' }, `Regional records: ${x.evidenceIds.length} of 7. Community ${g.s.reputation.community}, Law ${g.s.reputation.law}, Company ${g.s.reputation.company}.`)], { cls: 'paper', closable: false, foot: [h('button', { class: 'pri', autofocus: true, click: () => { this.close('ending'); this.app.autosave('ending'); } }, 'Keep Exploring Ravenwash County'), h('button', { click: () => void this.app.toMenu(true) }, 'Main Menu')] });
   }
   ending(id: EndingId) {
     const g = this.app.sim!, e = ENDINGS[id], c = g.s.campaign;

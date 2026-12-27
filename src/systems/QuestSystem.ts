@@ -1,4 +1,6 @@
-import { MAIN_ORDER, QUESTS, ROUTE_TARGETS, type Marker, type Objective, type Stage } from '../content/quests';
+import { QUEST_FLAGS } from '../content/frontierKit';
+import { STORY_ORDER, QUESTS, ROUTE_TARGETS, type Marker, type Objective, type Stage } from '../content/quests';
+import { SIDE_IDS } from '../content/frontierSide';
 import { NPC } from '../content/npcs';
 import { OBJECTS } from '../content/objects';
 import { ENCOUNTERS } from '../content/encounters';
@@ -20,6 +22,7 @@ export class QuestSystem {
       const p = this.q[d.id]!;
       if (p.status !== 'locked' || !d.prereq.every((x) => this.q[x]?.status === 'completed')) continue;
       p.status = 'available';
+      if (d.main && !d.auto) this.g.toast(`Story continues: ${NPC[d.giver]!.name} would like a word.`, 'quest');
       if (d.auto) this.start(d.id);
     }
   }
@@ -73,7 +76,7 @@ export class QuestSystem {
     const s = this.stage(p);
     if (!s || p.status !== 'active') return;
     for (const o of s.objectives) if (o.done?.(this.g)) p.objectiveProgress[o.id] = o.n ?? 1;
-    if (!s.objectives.every((o) => o.optional || this.isDone(p, o))) return;
+    if (s.any ? !s.objectives.some((o) => !o.optional && this.isDone(p, o)) : !s.objectives.every((o) => o.optional || this.isDone(p, o))) return;
     s.onComplete?.(this.g);
     const nx = typeof s.next === 'function' ? s.next(this.g) : s.next;
     const ns = nx ? QUESTS[p.id]!.stages.find((q) => q.id === nx) : undefined;
@@ -91,7 +94,7 @@ export class QuestSystem {
     }
     if (this.g.s.trackedQuest === p.id) this.g.s.trackedQuest = '';
     this.unlock();
-    if (!this.g.s.trackedQuest) this.g.s.trackedQuest = [...MAIN_ORDER, ...Object.keys(this.q)].find((x) => this.q[x]?.status === 'active') ?? '';
+    if (!this.g.s.trackedQuest) this.g.s.trackedQuest = [...STORY_ORDER, ...Object.keys(this.q)].find((x) => this.q[x]?.status === 'active') ?? '';
     this.g.bus.emit('sfx', { id: 'done' });
     this.g.bus.emit('quest', { id: p.id });
     this.g.requestCheckpoint(p.id + ':done');
@@ -99,6 +102,18 @@ export class QuestSystem {
   routeTarget(): string {
     const n = Number(this.q['r1']?.instanceId.split('#')[1] ?? 1);
     return ROUTE_TARGETS[(n + this.g.s.world.seed) % ROUTE_TARGETS.length]!;
+  }
+  /** Whether one objective of the current stage is finished. */
+  goalDone(q: string, id: string): boolean { const p = this.q[q], o = p && this.stage(p)?.objectives.find((x) => x.id === id); return !p || !o || this.isDone(p, o); }
+  /** Side stories and jobs may be put down again; they start over from the beginning and pay only when finished. */
+  canAbandon(id: string): boolean { return this.q[id]?.status === 'active' && !QUESTS[id]!.main && (id === 'r1' || id in QUEST_FLAGS || !!QUESTS[id]!.repeatable || SIDE_IDS.includes(id)); }
+  abandon(id: string): boolean {
+    const p = this.q[id]; if (!p || !this.canAbandon(id)) return false;
+    for (const f of id === 'r1' ? ['qi_mail'] : QUEST_FLAGS[id] ?? []) this.g.setFlag(f, false);
+    Object.assign(p, { status: 'available', stageId: '', objectiveProgress: {} });
+    if (this.g.s.trackedQuest === id) this.g.s.trackedQuest = STORY_ORDER.find((x) => this.q[x]?.status === 'active') ?? '';
+    this.g.toast('Job put down: ' + QUESTS[id]!.title + '. You can accept it again later.', 'info'); this.g.bus.emit('quest', { id });
+    return true;
   }
   objDone(q: string, objId: string): boolean {
     const p = this.q[q], s = p && this.stage(p);

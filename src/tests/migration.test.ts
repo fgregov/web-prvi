@@ -31,7 +31,7 @@ describe('schema 1 → 2 migration on genuine v1.0 saves', () => {
   it('the untouched original is kept as a backup when a slot is first rewritten', async () => {
     const r = new MemRepo(), m = new SaveManager(r), a = raw('campaign-done') as GameSave; await r.put('slot1', a);
     const s = (await m.load('slot1'))!; expect(await r.get('slot1')).toEqual(a);
-    await m.save('slot1', toState(s)); expect(((await r.get('slot1')) as GameSave).schemaVersion).toBe(2); expect(await r.get('slot1:v1')).toEqual(a); expect(((await r.get('slot1')) as GameSave).createdAt).toBe(a.createdAt);
+    await m.save('slot1', toState(s)); expect(((await r.get('slot1')) as GameSave).schemaVersion).toBe(SCHEMA_VERSION); expect(await r.get('slot1:v1')).toEqual(a); expect(((await r.get('slot1')) as GameSave).createdAt).toBe(a.createdAt);
     await m.save('slot1', newGameState(1)); expect(await r.get('slot1:v1')).toEqual(a);
   });
   it('export and import of a migrated save round-trips', () => { const s = parseSave(text('campaign-done')); expect(toState(parseSave(JSON.stringify(serialize(toState(s), 'slot2'))))).toEqual(toState(s)); });

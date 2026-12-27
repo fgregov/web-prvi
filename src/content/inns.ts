@@ -21,4 +21,16 @@ export const INNS: Record<string, InnDef> = {
     id: 'saloon', name: 'Hollow Bell Saloon', keeper: 'miriam', building: 'saloon', meals: ['stew', 'bread', 'coffee'],
     rooms: [{ id: 's1', name: 'Saloon Room', tier: 'standard', priceCents: 500, bed: 's1' }],
   },
+  ...Object.fromEntries((([
+    ['board', 'Shaw Boarding House', 'shaw', 'le_board', 450, ['breakfast', 'stew', 'coffee']],
+    ['cbboard', 'Ward Boarding House', 'award', 'cb_board', 400, ['stew', 'bread', 'coffee']],
+    ['plough', 'The Plough Inn', 'lunt', 'wc_inn', 400, ['breakfast', 'stew', 'packed']],
+    ['rest', "Travelers' Rest", 'ecole', 'ms_inn', 300, ['stew', 'bread', 'coffee']],
+    ['pearl', 'Pearl River Hotel', 'crewe', 'rm_hotel', 600, ['breakfast', 'stew', 'roast', 'coffee']],
+    ['lantern', 'The High Lantern Inn', 'awren', 'jr_inn', 500, ['breakfast', 'stew', 'roast', 'packed', 'coffee']],
+    ['grand', 'Grand Junction Hotel', 'pward', 'sj_hotel', 700, ['breakfast', 'roast', 'packed', 'coffee']],
+  ] as [string, string, string, string, number, string[]][]).map(([id, name, keeper, building, cents, meals]): [string, InnDef] => {
+    const hotel = id === 'pearl' || id === 'grand', names = hotel ? ['Room 1', 'Room 2', 'Corner Room'] : ['Room 1', 'Room 2'];
+    return [id, { id, name, keeper, building, meals, rooms: names.map((n, i): RoomDef => ({ id: `${id}${i + 1}`, name: n, tier: i === 2 ? 'better' : 'standard', priceCents: cents + (i === 2 ? 300 : 0), bed: `${id}${i + 1}` })) }];
+  }))),
 };

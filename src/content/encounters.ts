@@ -21,4 +21,10 @@ export const ENCOUNTERS: Record<string, EncounterDef> = Object.fromEntries(([
     foes: [{ id: 'crane', name: 'Dusty Crane', x: 474, z: 344, hp: 90, dmg: 8, range: 26, look: thug(0x8a6a3a, 0x9a7a4a, 0xe0b08c), parley: 'crane' }, { id: 'crane2', name: "Crane's Partner", x: 480, z: 348, hp: 50, dmg: 6, range: 22, look: thug(0x5a4a3a) }] },
   { id: 'bounty_mabel', name: "Mabel's camp", x: 118, z: -612, sight: 26, law: 'outlaw', if: (g: Sim) => g.stage('b2', 's1'),
     foes: [{ id: 'mabel', name: 'Mabel Quick', x: 118, z: -612, hp: 80, dmg: 7, range: 28, look: { skin: 0xe0b08c, coat: 0x6a3a5a, pants: 0x2e2430, hat: 0x3a2430, hair: 0xb05a2a }, parley: 'mabel' }] },
+  { id: 'm13_watchers', name: 'Men watching the timber road', x: 272, z: -1052, sight: 24, law: 'company', if: (g: Sim) => g.active('m13') && g.flag('m13_watch'),
+    foes: [{ id: 'mw1', name: 'Man by the Road', x: 270, z: -1054, hp: 60, dmg: 6, range: 24, look: thug(0x3f4a52), parley: 'm13_parley' }, { id: 'mw2', name: 'Second Man', x: 276, z: -1051, hp: 55, dmg: 6, range: 24, look: thug(0x5a4634, 0x1a1816, 0x8a5a3c) }] },
+  { id: 'toll_men', name: 'Toll men', x: 384, z: 1066, sight: 24, law: 'outlaw', if: (g: Sim) => g.stage('notice', 'a'),
+    foes: [{ id: 'tm1', name: 'Toll Collector', x: 382, z: 1068, hp: 60, dmg: 6, range: 24, look: thug(0x6a5a3a, 0x4a3a2a, 0xe0b08c), parley: 'toll_talk' }, { id: 'tm2', name: 'Dell', x: 388, z: 1064, hp: 55, dmg: 6, range: 22, look: thug(0x4a5a4a) }] },
+  { id: 'river_camp', name: 'Smugglers’ camp', x: 28, z: 944, sight: 24, law: 'outlaw', if: (g: Sim) => g.stage('j_bounty', 'a'),
+    foes: [{ id: 'rc1', name: 'Smuggler', x: 26, z: 946, hp: 60, dmg: 6, range: 24, look: thug(0x7a4a3a), parley: 'river_talk' }, { id: 'rc2', name: 'Lookout', x: 32, z: 941, hp: 50, dmg: 6, range: 22, look: thug(0x5a5a3a, 0x6a5238, 0x8a5a3c) }] },
 ] as EncounterDef[]).map((e) => [e.id, e]));

@@ -1,5 +1,8 @@
 import type { Sim } from '../systems/Sim';
 import { L } from '../world/layout';
+import { EXPANSION_ORDER } from './frontier';
+import { NEW_QUESTS } from './frontierKit';
+import './frontierSide';
 
 export type Marker = { npc: string } | { obj: string } | { poi: string } | { pos: [number, number] } | { enc: string };
 export interface Objective {
@@ -7,7 +10,7 @@ export interface Objective {
   /** Provjera trajnog stanja: priznaje ono što je pronađeno prije etape. */
   done?: (g: Sim) => boolean;
 }
-export interface Stage { id: string; text: string; objectives: Objective[]; next?: string | ((g: Sim) => string); onEnter?: (g: Sim) => void; onComplete?: (g: Sim) => void; checkpoint?: boolean }
+export interface Stage { id: string; text: string; objectives: Objective[]; /** One finished objective is enough: the others are alternatives. */ any?: boolean; next?: string | ((g: Sim) => string); onEnter?: (g: Sim) => void; onComplete?: (g: Sim) => void; checkpoint?: boolean }
 export interface QuestDef {
   id: string; title: string; main: boolean; desc: string; giver: string; prereq: string[]; auto?: boolean; stages: Stage[];
   reward: { money: number; text: string; fx?: (g: Sim) => void }; repeatable?: boolean; cooldown?: number;
@@ -168,6 +171,9 @@ export const QUESTS: Record<string, QuestDef> = Object.fromEntries(([
     stages: [{ id: 's1', text: 'Take the mailbag to the recipient marked on the map.', objectives: [o('del', 'talk:route:any', 'Deliver the mail to the recipient', undefined)] }],
     reward: { money: 900, text: '+1 community', fx: (g) => g.rep('community', 1, 'Mail') },
   },
+  ...NEW_QUESTS,
 ] satisfies QuestDef[]).map((q) => [q.id, q as QuestDef]));
 export const MAIN_ORDER = ['m01', 'm02', 'm03', 'm04', 'm05', 'm06', 'm07', 'm08', 'm09'];
+/** Every main chapter in order of play. */
+export const STORY_ORDER = [...MAIN_ORDER, ...EXPANSION_ORDER];
 export const ROUTE_TARGETS = ['hollis', 'wade', 'ezra', 'june', 'ines', 'amos'];

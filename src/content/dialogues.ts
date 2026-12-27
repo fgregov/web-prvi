@@ -2,7 +2,18 @@ import type { Sim } from '../systems/Sim';
 import { INNS } from './inns';
 import { SERVICES, SHOPS } from './items';
 import { NPC } from './npcs';
-import { ROUTE_TARGETS } from './quests';
+import { HEARING } from './frontier';
+import { JOB_IDS } from './frontierSide';
+import { NEW_ITEMS, NEW_NODES, NEW_TOPICS } from './frontierKit';
+import { QUESTS, ROUTE_TARGETS } from './quests';
+import { CONCERNS, ENDING_TALK, FREIGHT_AFTER, FREIGHT_TALK, TOWN_TALK } from './townTalk';
+import { BOAT_STOPS, STAGE_STOPS } from './travel';
+import { clamp, dist2 } from '../core/math';
+import { buildingById } from '../world/layout';
+import { LANDMARKS } from '../world/landmarks';
+import { CATS, PLACES, nearestPlace, type PlaceCat } from '../world/places';
+import { STREETS } from '../world/streets';
+import { POIS, poiById } from '../world/worldDefinition';
 
 export interface Choice { t: string; to?: string; fx?: (g: Sim) => void; if?: (g: Sim) => boolean; /** Razlog zašto izbor trenutačno nije dostupan. */ need?: (g: Sim) => string | undefined }
 export interface Node { who: string; text: string | ((g: Sim) => string); choices: Choice[]; onEnter?: (g: Sim) => void }
@@ -211,9 +222,10 @@ for (const id of ROUTE_TARGETS) n('r1_' + id, id, "Mail, and the same day? Samue
 
 /* ── Usluge ──────────────────────────────────────── */
 const shop = (npc: string, id: string, label = 'Show me your goods.') => topic(npc, label, (g) => g.shopRefusal(id) === undefined, 'shop_' + id);
-for (const [npc, id] of [['ada', 'miller'], ['hollis', 'hollis'], ['vale', 'vale'], ['ruth', 'mercy'], ['calloway', 'gunsmith']] as const) { shop(npc, id); }
-for (const id of ['miller', 'hollis', 'vale', 'mercy', 'bar', 'peddler', 'gunsmith', 'stand_bw', 'stand_sw']) n('shop_' + id, 'x', '', [], (g) => g.ui('shop', id));
-for (const [npc, id] of [['ada', 'miller'], ['hollis', 'hollis'], ['calloway', 'gunsmith']] as const) {
+const COUNTERS = Object.values(SHOPS).filter((d) => !['bar', 'peddler', 'stand_bw', 'stand_sw'].includes(d.id));
+for (const d of COUNTERS) shop(d.keeper, d.id, d.kind === 'food' ? 'What do you have to eat?' : 'Show me your goods.');
+for (const id of Object.keys(SHOPS)) n('shop_' + id, 'x', '', [], (g) => g.ui('shop', id));
+for (const { keeper: npc, id } of COUNTERS.filter((d) => d.close - d.open < 24)) {
   topic(npc, (g) => 'Are you trading? (' + (g.shopRefusal(id) ?? '') + ')', (g) => g.shopRefusal(id) !== undefined, 'closed_' + id);
   n('closed_' + id, npc, (g) => (g.s.law.wantedLevel >= 2 ? "Not while you're wanted. Settle it with Nora, then come back." : `We're closed. I open at ${SHOPS[id]!.open} in the morning. You're welcome to wait on the porch.`), [{ t: 'Wait until opening.', if: (g) => g.s.law.wantedLevel < 2, fx: (g) => g.waitUntil(SHOPS[id]!.open) }, { t: "I'll be back." }]);
 }
@@ -225,7 +237,7 @@ n('bar', 'miriam', 'Stew, wild sage lemonade, and something stronger for the car
   { t: 'Rent a Room ($5)', to: 'lodging_saloon' }, { t: 'Nothing, thanks.' }]);
 const restCh = (h: number, room: boolean): Choice => ({ t: h === 99 ? 'Until morning (8:00)' : h + ' hours', fx: (g) => g.rest(h === 99 ? g.hoursUntil(8) : h, room) });
 for (const id of Object.keys(INNS)) { n('lodging_' + id, 'x', '', [], (g) => g.ui('lodging', id)); n('meals_' + id, 'x', '', [], (g) => g.ui('meals', id)); }
-for (const [npc, id] of [['harriet', 'hotel'], ['gideon', 'inn']] as const) { topic(npc, 'I need a room.', () => true, 'lodging_' + id); topic(npc, 'What is cooking?', () => true, 'meals_' + id); }
+for (const { keeper: npc, id } of Object.values(INNS).filter((i) => i.id !== 'saloon')) { topic(npc, 'I need a room.', () => true, 'lodging_' + id); topic(npc, 'What is cooking?', () => true, 'meals_' + id); }
 topic('ruth', 'Could you spare a bowl of soup?', (g) => g.s.player.moneyCents < 200 && g.s.player.nourishment < 45, 'soup');
 n('soup', 'ruth', 'Nobody leaves Mercy hungry. Sit. You can owe me a kindness, not a debt.', [{ t: 'Thank you, Ruth.', fx: (g) => { const r = g.well.charity(); if (!r.ok) g.toast(r.why, 'warn'); } }]);
 /* Farm produce: collected at the farm, carried to a buyer, paid once per load. */
@@ -237,12 +249,13 @@ for (const [farm, npc, name] of [['bw', 'folk_bw2', 'Bellweather'], ['sw', 'folk
   void npc;
 }
 n('rest_camp', 'Campfire', 'You can rest by the fire for free, but it restores only part of your health.', [restCh(6, false), restCh(12, false), restCh(99, false), { t: 'Not now.' }]);
-for (const [npc, id] of [['vale', 'heal_vale'], ['ruth', 'heal_ruth']] as const) {
+for (const [npc, id] of ['vale', 'ruth', 'tate', 'doyle', 'arnaud', 'linden', 'sato'].map((d) => [d, 'heal_' + d] as const)) {
   topic(npc, 'I need treatment ($8).', (g) => g.s.player.hp < 100, id);
   n(id, npc, "Sit down. This will sting, and then it won't.", [{ t: 'Pay $8.', need: (g) => (g.s.player.moneyCents < SERVICES.heal ? "You don't have $8." : undefined), fx: (g) => { g.money(-SERVICES.heal, 'Treatment'); g.s.player.hp = 100; g.sfx('heal'); } }, { t: 'On second thought, no.' }]);
 }
 topic('ben', 'Show me your horses.', (g) => g.s.law.wantedLevel < 2, 'stable');
 topic('wade', 'Can I use the stable?', (g) => g.s.law.wantedLevel < 2, 'stable');
+for (const id of ['vega', 'north', 'delaney']) if (NPC[id]) topic(id, 'I need the stable.', (g) => g.s.law.wantedLevel < 2, 'stable');
 n('stable', 'x', '', [], (g) => g.ui('stable', ''));
 topic('otis', 'Three Bells?', () => true, 'cards');
 topic('jonah', 'A hand of Three Bells?', (g) => !g.active('m05'), 'cards');
@@ -273,26 +286,150 @@ n('dyn_debt', 'Woman with a Paper in Hand', "A collector wants four dollars for 
   { t: 'Pay the $4 to quiet them.', need: (g) => (g.s.player.moneyCents < 400 ? "You don't have $4." : undefined), fx: (g) => { g.money(-400, "Someone else's debt"); g.rep('community', 2, "Paid someone else's debt"); dynEnd(g); } }, { t: 'Not my business.', fx: dynEnd }]);
 n('dyn_peddler', 'Traveling Peddler', "Everything you need and a few things you don't! The dust is free.", [{ t: 'Show me your goods.', to: 'shop_peddler' }, { t: 'Safe travels.' }]);
 
+/* ── Letters and memories of the first campaign ─────
+   Optional conversations. They look back, never change what was decided, and pay nothing. */
+const memory = (npc: string, id: string, label: string, cond: (g: Sim) => boolean, text: Node['text'], a: string, b: string) => {
+  topic(npc, label, (g) => cond(g) && !g.flag('mem_' + id), 'mem_' + id);
+  n('mem_' + id, npc, text, [{ t: a, fx: (g) => g.setFlag('mem_' + id) }, { t: b, fx: (g) => g.setFlag('mem_' + id) }]);
+};
+memory('miriam', 'miriam', 'Why did you help Eleanor?', (g) => g.done('m02'), "Because she paid for her coffee, every day, and never once asked me to pick a side. I had a sister too. Her name is in one of those ledgers, on a page that somebody tore out. I kept the saloon open so there'd be a door for her to walk through.", 'I hope she does.', 'Then I am glad the lamp stays lit.');
+memory('amos', 'amos', 'How long have you kept the list?', (g) => g.done('m03'), "Six years. I started it the day my brother's boots came home without him. I don't look for him anymore. I look for the next one. It's the same work, only with better odds.", 'What was his name?', 'I will look with you.');
+memory('lottie', 'lottie', 'You counted the steps to the fence.', (g) => g.done('m04'), "Two hundred and twelve. You count so there's one thing in the day that belongs to you. I still count. It's a hundred and nine from my door to the garden, and I can walk it slow.", 'A hundred and nine is a good number.', 'I will not ask you for more.');
+memory('clara', 'clara', 'What made you start copying?', (g) => g.done('m02') && g.actor('clara') !== undefined, "A mistake. I wrote a man's debt down wrong, a dollar too low, and nobody noticed for a month. He had a dollar's worth of extra flour. That was when I understood what a pen was.", 'You used it well.', 'Do you still write?');
+memory('ruth', 'ruth', 'Do you ever rest, Ruth?', (g) => g.done('m03'), "I trained in a hospital with forty beds and one window. Here I have six beds and all the windows I want. I rest when I open them in the morning. All of them. It takes a while.", 'I will bring more bandages.', 'You should let someone else do the windows.');
+memory('nora', 'nora', 'Were you ever on their payroll?', (g) => g.done('m06'), "The buckles, the coats and the roof of this office. Gray Lantern paid, and I told myself that the badge was mine. It was, that is the trouble. I never had to be bought. I only had to be busy. I'm not that busy anymore.", 'You are here now.', 'People will remember both.');
+memory('eleanor', 'eleanor', 'Do you have any of your old letters?', (g) => g.s.campaign.campaignCompleted, "One. The first I ever wrote you, from this valley. \"Dear Elias, the coffee is bad and the people are good, and somebody here is lying in very neat handwriting.\" You wrote back: \"Come home.\" I'm glad neither of us listened.", 'I still have my copy.', 'So am I.');
+topic('eleanor', 'Let us go over what happened.', (g) => g.s.campaign.campaignCompleted, 'recap');
+n('recap', 'eleanor', (g) => { const c = g.s.campaign; return [`We got ${c.evidenceIds.length} of the six pieces.`, c.protectedWitness ? 'Lottie was protected to the end.' : 'Lottie spoke without the protection she wanted. I think about that.', { arrest: 'Vane left in irons.', exposed: 'Vane lost his name before he lost anything else.', revenge: 'Vane is dead to this valley, and it cost more than I like to print.', none: '' }[c.confrontationOutcome], g.s.expansion.completed ? 'And then there was the matter of the missing tenth, which took seven towns and a very dull man with a very good pencil.' : 'And that was supposed to be the end of it.'].filter(Boolean).join(' '); }, [{ t: 'Write that down.' }]);
+T.push(HEARING);
+
+for (const [id, d] of Object.entries(NEW_NODES)) { if (D[id]) throw new Error('Duplicate node ' + id); D[id] = d; }
+T.push(...NEW_TOPICS);
 export const NODES = D;
 export const TOPICS = T;
 
-/** Ulazni čvor razgovora: pozdrav ovisi o reputaciji, vremenu i fazi priče. */
+/* ── Everyday conversation ───────────────────────── */
+const hashOf = (t: string) => [...t].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+const townOf = (g: Sim, id: string) => { const p = g.actor(id)?.def?.poi ?? NPC[id]?.poi ?? '', k = POIS.find((q) => q.id === p); return TOWN_TALK[p] ? p : k && k.kind === 'farm' ? 'farm' : k?.id === 'halfway' ? 'farm' : 'last_ember'; };
+/** A line nobody has said in the last few conversations. */
+const fresh = (g: Sim, key: string, pool: readonly string[], start: number): string => { const q = pool.length; for (let i = 0; i < q; i++) { const t = pool[(start + i) % q]!; if (!g.heard.includes(t)) return g.hear(t); } void key; return g.hear(pool[start % q]!); };
+const WINDS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
+export const bearing = (dx: number, dz: number) => WINDS[Math.round((Math.atan2(dx, -dz) / (Math.PI * 2)) * 8 + 8) % 8]!;
+const far = (d: number) => (d >= 950 ? `about ${(d / 1000).toFixed(1)} km` : `about ${Math.max(10, Math.round(d / 10) * 10)} meters`);
+/** The named street that runs closest to a point. */
+export function streetAt(x: number, z: number): string | undefined {
+  let best: string | undefined, bd = 26;
+  for (const s of STREETS) for (let i = 0; i < s.pts.length - 1; i++) { const [ax, az] = s.pts[i]!, [bx, bz] = s.pts[i + 1]!, dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1), d = dist2(x, z, ax + dx * t, az + dz * t); if (d < bd) { bd = d; best = s.name; } }
+  return best;
+}
+const ASK: [string, string, PlaceCat[]][] = [['bed', 'A bed for the night', ['hotel', 'inn']], ['food', 'Something to eat', ['food', 'saloon', 'hotel', 'inn']], ['store', 'A general store', ['store']], ['doc', 'A doctor', ['doctor']], ['horse', 'A stable', ['stable']], ['gun', 'A gunsmith', ['gunsmith']], ['law', 'The sheriff or the court', ['sheriff', 'law']], ['mail', 'The post office or the stage', ['post', 'transport']]];
+const speaker = (g: Sim, id: string) => { const d = NPC[id] ?? g.actor(id)?.def; return !d ? id : NPC[id] ? id : `${d.name} · ${d.role}`; };
+/** Available work whose giver belongs to this town. */
+const jobsIn = (g: Sim, poi: string) => Object.values(QUESTS).filter((d) => NPC[d.giver] && NPC[d.giver]!.poi === poi && g.available(d.id));
+function news(g: Sim, id: string): string {
+  const x = g.s.expansion, town = townOf(g, id), l: string[] = [];
+  if (x.completed && x.endingId) l.push(...ENDING_TALK[x.endingId]!); else if (x.outcome) l.push(FREIGHT_AFTER[x.outcome]!); else if (g.flag('regional_freight')) l.push(FREIGHT_TALK[town]!);
+  if (g.s.campaign.campaignCompleted && POST[g.s.campaign.endingId]) l.push(POST[g.s.campaign.endingId]!);
+  if (g.flag('courier_out')) l.push('The Courier came out on time. On time! People stood in the street and read it, to be sure.'); if (g.flag('porch_fixed')) l.push('Somebody mended that porch on Cedar Row. The owner has been seen smiling, but it has not been confirmed.');
+  if (g.flag('garden_bench')) l.push('Mercy has a bench in the garden now. The committee sat on it. All of them.'); if (g.flag('garden_beans')) l.push('Beans at Mercy, as far as you can see. The committee calls it a landslide.');
+  if (g.flag('harvest_wc')) l.push('The harvest stayed in Willow this year. There was pie for everybody.'); if (g.flag('harvest_le')) l.push('Willow flour in Last Ember again. You can taste that nobody lied about it.'); if (g.flag('boat_pass')) l.push("Samuel Pike's boat floats. There were bets.");
+  if (g.flag('lamp_b')) l.push('You can see three lanterns above Juniper again. My aunt counts them.'); if (g.flag('fair_scale')) l.push('There is a horseshoe nail hanging over the scale in Copper Bend. Nobody will say why, and everybody grins.');
+  if (g.s.world.weather === 'rain') l.push('Rain on the road. The coach will be late, and it will blame the horses.'); if (g.s.world.weather === 'dusty') l.push('Dust from the south. Shut the windows and count your hats.');
+  if (g.s.law.bountyCents > 0) l.push('They say somebody in a brown coat owes the county money. Nice coat you have there.');
+  if (l.length < 2) l.push('Nothing you could print. Which is news enough, these days.', 'They say Gray Lantern is hiring again. They also say nobody has gone.');
+  return fresh(g, 'news', l, hashOf(id) + g.s.world.dayIndex);
+}
+/** Everything a person can be asked besides their own topics. Every entry leads to a real answer or a real effect. */
+function social(g: Sim, id: string): Choice[] {
+  const def = NPC[id] ?? g.actor(id)?.def, town = townOf(g, id), c: Choice[] = [], poi = def?.poi ?? '';
+  if (!def) return c;
+  if (!g.s.met.includes(id)) c.push({ t: 'Introduce yourself.', to: 'intro:' + id });
+  c.push({ t: town === 'farm' ? 'What is it like out here?' : `Tell me about ${POIS.find((q) => q.id === poi)?.name ?? 'this town'}.`, to: 'town:' + id }, { t: 'Can you give me directions?', to: 'dir:' + id });
+  if (jobsIn(g, poi).length) c.push({ t: 'Is there any work around here?', to: 'work:' + id });
+  c.push({ t: 'Any news?', to: 'news:' + id });
+  if (def.faction === 'civil') c.push({ t: 'Is something troubling you?', to: 'worry:' + id });
+  if (g.s.reputation.community < 0 || g.s.law.bountyCents > 0) c.push({ t: 'I would like to make amends.', to: 'amend:' + id });
+  return c;
+}
+const LIFE_HELP = 2;
+/** Conversations that depend on the moment: built when opened, never stored. */
+export function dynamicNode(g: Sim, key: string): Node | undefined {
+  const i = key.indexOf(':'); if (i < 0) return undefined;
+  const kind = key.slice(0, i), rest = key.slice(i + 1), id = kind === 'dir' || kind === 'way' ? rest.split('|')[0]! : rest, who = speaker(g, id), back: Choice = { t: 'Something else.', to: 'hub:' + id }, bye: Choice = { t: 'Goodbye.' };
+  const def = NPC[id] ?? g.actor(id)?.def, town = townOf(g, id), seed = hashOf(id);
+  switch (kind) {
+    case 'hub': return hub(g, id);
+    case 'ask': return { who, text: 'Ask away.', choices: [...social(g, id), { t: 'Never mind.', to: 'hub:' + id }] };
+    case 'intro': { const p = def?.profile, first = def?.name.split(' ')[0] ?? 'friend'; return { who, text: fresh(g, 'intro', [`Elias Reed? The courier. I have heard the name. ${def?.name ?? ''}, ${(def?.role ?? 'neighbor').toLowerCase()}. Now we both know who to blame.`, `${def?.name ?? first}. ${def?.role ?? 'I live here'}. You can call me ${first}, everybody does.`, `Pleased to know you. ${def?.name ?? first}. If you need the ${(def?.role ?? 'neighbor').toLowerCase()}, that is me.`], seed), onEnter: (q) => { if (!q.s.met.includes(id)) { q.s.met.push(id); if (p) q.toast(`${def!.name}: ${p}`, 'info'); } }, choices: [back, bye] }; }
+    case 'town': return { who, text: fresh(g, 'town', TOWN_TALK[town]!, seed + g.talkCount(id)), onEnter: (q) => { if (!q.s.topics.includes('town_' + town)) q.s.topics.push('town_' + town); }, choices: [{ t: 'Where would I find the main streets?', if: () => town !== 'farm', to: 'streets:' + id }, back, bye] };
+    case 'streets': { const l = STREETS.filter((s) => s.town === town); return { who, text: `You will hear these names: ${l.slice(0, -1).map((s) => s.name).join(', ')} and ${l[l.length - 1]!.name}. The corner posts carry them, and so does your map when you look closely.`, choices: [back, bye] }; }
+    case 'news': return { who, text: news(g, id), choices: [back, bye] };
+    case 'dir': { const p = g.s.player.position; return { who, text: 'Where do you want to go?', choices: [...ASK.filter(([, , c]) => { const q = nearestPlace(p.x, p.z, (o) => c.includes(o.cat)); return !!q; }).map(([k, t]): Choice => ({ t, to: `way:${id}|${k}` })), { t: 'Never mind.', to: 'hub:' + id }] }; }
+    case 'way': {
+      const cats = ASK.find((a) => a[0] === rest.split('|')[1])?.[2] ?? [], p = g.s.player.position, q = nearestPlace(p.x, p.z, (o) => cats.includes(o.cat)); if (!q) return undefined;
+      const st = streetAt(q.x, q.z), d = dist2(p.x, p.z, q.x, q.z), here = POIS.find((o) => dist2(o.x, o.z, p.x, p.z) < o.r)?.id === q.poi;
+      return { who, text: d < 14 ? `${q.name}? You are standing in front of it.` : `${q.name}${here ? '' : ', over in ' + poiById(q.poi).name}${st ? ', on ' + st : ''}. That is ${far(d)} ${bearing(q.x - p.x, q.z - p.z)} from here.${q.hours ? ` They keep to ${q.hours[0]}:00 until ${q.hours[1]}:00.` : ''}`, choices: [{ t: 'Mark it on my map.', if: () => d >= 14, fx: (o) => { const w = o.setWaypoint(q.x, q.z); if (w) o.toast('Waypoint set: ' + q.name, 'info'); } }, { t: 'Where else?', to: 'dir:' + id }, bye] };
+    }
+    case 'work': { const l = jobsIn(g, def?.poi ?? '').slice(0, 5); return { who, text: l.length ? 'A few people have been asking for a pair of hands. Who should I point you to?' : 'Not today. Try again tomorrow, or read the notice board.', choices: [...l.map((q): Choice => { const w = NPC[q.giver]!; return { t: q.giver === id ? `${q.title}: tell me more.` : `${q.title}. Ask ${w.name}.`, ...(q.giver === id ? { to: 'hub:' + id } : { fx: (o: Sim) => { const a = o.actor(q.giver), s = a && !a.hidden ? [a.x, a.z] as const : [w.work[0], w.work[1]] as const; o.setWaypoint(s[0], s[1]); o.toast('Waypoint set: ' + w.name, 'info'); } }) }; }), back] }; }
+    case 'worry': {
+      const cd = 'worry_' + id, ready = g.cooldownReady(cd), used = g.s.cooldowns['kindness_n'] === g.s.world.dayIndex ? g.s.cooldowns['kindness_c'] ?? 0 : 0, reward = (q: Sim, n: number, why: string) => { q.s.cooldowns[cd] = q.minutes() + 4320; if (used < LIFE_HELP) { q.s.cooldowns['kindness_n'] = q.s.world.dayIndex; q.s.cooldowns['kindness_c'] = used + 1; q.rep('community', n, why); } else q.toast('They are grateful that you listened.', 'info'); };
+      return { who, text: ready ? fresh(g, 'worry', CONCERNS[town]!, seed) : 'It helped to say it out loud. Thank you for asking again.', choices: [{ t: 'Give me half an hour. I will lend a hand.', if: () => ready, fx: (q) => { q.advance(30); reward(q, 2, 'Lent a hand'); q.bus.emit('fade', { text: 'Half an hour later.' }); } }, { t: 'Share a ration.', if: () => ready, need: (q) => (q.count('meal') < 1 ? 'You have no rations.' : undefined), fx: (q) => { if (q.take('meal', 1)) reward(q, 2, 'Ration shared'); } }, { t: 'I hear you. That sounds hard.', if: () => ready, fx: (q) => reward(q, 1, 'A kind word') }, back, bye] };
+    }
+    case 'amend': { const k = 'amend_' + town, ready = g.cooldownReady(k), low = g.s.reputation.community < 0; return { who, text: ready ? 'Words are cheap, but they are where it starts. What did you have in mind?' : 'You said your piece. Now give people time to see whether you meant it.', choices: [
+      { t: 'I was wrong, and I am sorry.', if: () => ready && low, fx: (q) => { q.s.cooldowns[k] = q.minutes() + 4320; q.rep('community', Math.min(2, -q.s.reputation.community), 'An apology'); } },
+      { t: 'Put $3 in the relief box.', if: () => ready && low, need: (q) => (q.s.player.moneyCents < 300 ? "You don't have $3." : undefined), fx: (q) => { q.s.cooldowns[k] = q.minutes() + 4320; q.money(-300, 'Relief box'); q.rep('community', Math.min(4, -q.s.reputation.community), 'Relief box'); } },
+      { t: 'Where can I settle my fine?', if: (q) => q.s.law.bountyCents > 0, fx: (q) => { q.setWaypoint(NPC['nora']!.work[0], NPC['nora']!.work[1]); q.toast("Waypoint set: sheriff's office in Last Ember.", 'info'); } }, back, bye] }; }
+    case 'door': {
+      const b = buildingById(rest), home = g.actors.filter((a) => a.def?.homeId === rest), at = home.filter((a) => a.hidden || dist2(a.x, a.z, b.x, b.z) < 14), h = g.hour(), night = h >= 21.5 || h < 6, name = b.name || 'House', o = at[0], away = home.find((a) => !at.includes(a));
+      const text = o ? (night ? `A lamp moves behind the curtain. "${o.def!.name.split(' ')[0]} here. It is late. Is someone hurt? No? Then come back in the morning, please."` : `The door opens a hand's width. "${o.def!.name}. ${['Yes?', 'I was just about to go out.', 'If it is about the fence, talk to my neighbor.'][hashOf(rest) % 3]!}"`) : away ? `Nobody answers. A neighbor calls over: "${away.def!.name} is at work. ${away.def!.workId && /^[a-z]+_/.test(away.def!.workId) ? 'Try ' + (safeName(away.def!.workId) ?? 'somewhere around town') + '.' : 'Somewhere around town.'}"` : fresh(g, 'door', ['Nobody answers. Through the window you see a set table and a cat that does not care.', 'Footsteps, a pause, then nothing. Not everybody opens the door to a stranger.', 'A child\'s drawing hangs in the window: a horse, or possibly a table. Nobody is home.', 'A note is pinned to the door: "Back by supper. Eggs go under the bench."', 'You knock twice. Somewhere in the back a kettle whistles, and nobody comes.'], hashOf(rest));
+      return { who: name, text, choices: [{ t: 'Sorry to trouble you.' }] };
+    }
+    case 'sign': { const [x, z] = rest.split(':').map(Number) as [number, number], l = POIS.map((p) => [p, dist2(p.x, p.z, x, z)] as const).filter(([p, d]) => d > p.r + 4 && (p.kind !== 'wild' || d < 420)).sort((a, b) => a[1] - b[1]).slice(0, 5); return { who: 'Signpost', text: l.map(([p, d]) => `${p.name}: ${far(d)} ${bearing(p.x - x, p.z - z)}`).join('. ') + '.', choices: [...l.slice(0, 4).map(([p]): Choice => ({ t: `Head for ${p.name}.`, fx: (g2) => { g2.setWaypoint(p.safe[0], p.safe[1]); g2.toast('Waypoint set: ' + p.name, 'info'); } })), { t: 'Step back.' }] }; }
+    case 'notice': return notice(g, rest);
+    case 'stage': { const a = STAGE_STOPS[rest]; if (!a) return undefined; const no = g.canRide(); return { who: a.name, text: no ? 'The timetable hangs beside the door. Today somebody has written across it: "' + no + '"' : `Coaches leave when they are full, and today they are always full. Fares are paid at the step. Your horse walks behind and arrives when you do.${g.flag('rail_pass') ? ' Half fare for the bearer, by order of the stationmaster.' : ''}`, choices: [...Object.keys(STAGE_STOPS).filter((k) => k !== rest).map((k): Choice => { const f = g.coachFare(rest, k); return { t: `${poiById(k).name}: ${g.fmt(f.cents)}, about ${Math.round(f.minutes / 60 * 10) / 10} h`, need: (q) => q.canRide() ?? (q.s.player.moneyCents < f.cents ? 'Not enough money.' : undefined), fx: (q) => { const w = q.coach(rest, k); if (w) q.toast(w, 'warn'); } }; }), { t: 'Step back.' }] }; }
+    case 'landmark': { const l = LANDMARKS.find((q) => q.id === rest); return l && { who: l.name, text: l.text, choices: [{ t: g.s.discoveries.includes(l.id) ? 'Move on.' : 'Write it in the journal.', fx: (q) => q.discover(l.id) }] }; }
+    default: return undefined;
+  }
+}
+const safeName = (b: string) => { try { return buildingById(b).name || undefined; } catch { return undefined; } };
+/** Boards show what is true today: work, prices, and the state of the county. */
+function notice(g: Sim, poi: string): Node {
+  const x = g.s.expansion, p = poiById(poi), l: string[] = [];
+  if (x.endingId) l.push({ fairer: '"Scales checked on the first of the month. Anyone may watch."', accord: '"Common council of the seven towns: books open on Mondays."', costly: '"The tenants of Slate Row meet on Thursdays. Bring your own chair."', long_road: '"In the matter of the freight records: hearing adjourned to spring. All copies safe."' }[x.endingId]);
+  else if (x.outcome) l.push('"The Junction hearing has ended. Read the outcome in the Ember Courier."'); else if (g.flag('regional_freight')) l.push('"Short on a delivery? Write down what was sent and what arrived. Helen Price, Market Street."');
+  if (g.s.campaign.campaignCompleted) l.push('"Former Gray Lantern workers: back wages are heard every Friday."'); else l.push('A company notice, "Workers wanted, generous advance." Somebody has underlined "advance" and drawn a trap beside it.');
+  if (g.flag('courier_out')) l.push('The latest Ember Courier. The headline is small, and it is spelled correctly.');
+  const jobs = jobsIn(g, poi).slice(0, 5);
+  return { who: `Notice Board, ${p.name}`, text: l.slice(0, 2).join(' ') + (jobs.length ? ' Below it hang a few handwritten requests.' : ' Nobody has pinned up any work today.'), choices: [...jobs.map((q): Choice => ({ t: `${JOB_IDS.includes(q.id) ? 'Work' : 'Request'}: ${q.title}. See ${NPC[q.giver]!.name}.`, fx: (o) => { const w = NPC[q.giver]!; o.setWaypoint(w.work[0], w.work[1]); o.toast('Waypoint set: ' + w.name, 'info'); } })), { t: 'Step back.' }] };
+}
+topic('spike', "Can your boat take me to Widow's Ford?", (g) => g.flag('boat_pass'), 'boat_out');
+n('boat_out', 'spike', 'For fifty cents and your opinion of the plank. Sit in the middle.', [{ t: 'Cast off ($0.50).', need: (g) => g.canRide() ?? (g.s.player.moneyCents < 50 ? 'Not enough money.' : undefined), fx: (g) => { const w = g.boat('rivermark', 'widows_ford'); if (w) g.toast(w, 'warn'); } }, { t: 'Another day.' }]);
+topic('ines', 'Is Samuel here with the boat?', (g) => g.flag('boat_pass'), 'boat_back');
+n('boat_back', 'ines', 'He is asleep in it. Knock on the side, not on him.', [{ t: 'Wake him and go to Rivermark ($0.50).', need: (g) => g.canRide() ?? (g.s.player.moneyCents < 50 ? 'Not enough money.' : undefined), fx: (g) => { const w = g.boat('widows_ford', 'rivermark'); if (w) g.toast(w, 'warn'); } }, { t: 'Let him sleep.' }]);
+void BOAT_STOPS; void CATS; void PLACES;
+
+/** Opening of every conversation: the greeting depends on reputation, hour and story, the choices on who this is. */
 export function hub(g: Sim, id: string): Node {
   const def = NPC[id] ?? g.actor(id)?.def;
   if (!def) return { who: id, text: '…', choices: [{ t: 'Goodbye.' }] };
-  const h = g.hour(), rep = g.s.reputation.community, visits = g.talkCount(id);
+  const h = g.hour(), rep = g.s.reputation.community, visits = g.talkCount(id), x = g.s.expansion;
   let text: string;
-  if (g.s.law.wantedLevel >= 2 && def.faction !== 'company') text = "Not here. They're looking for you all over the county.";
+  if (g.dialogue?.actor === id && g.lastHub?.id === id) text = g.lastHub.text;
+  else if (g.s.law.wantedLevel >= 2 && def.faction !== 'company') text = "Not here. They're looking for you all over the county.";
   else if (rep <= -25 && def.faction === 'civil') text = 'Folks are saying all sorts about you. Say what you need and go.';
-  else if (g.s.campaign.campaignCompleted && visits % 2 === 0 && POST[g.s.campaign.endingId]) text = POST[g.s.campaign.endingId]!;
+  else if (x.completed && x.endingId && visits % 3 === 1 && def.faction === 'civil') text = fresh(g, 'end', ENDING_TALK[x.endingId]!.concat(def.lines), hashOf(id) % 2);
+  else if (g.s.campaign.campaignCompleted && !x.completed && visits % 3 === 0 && !g.actor(id)?.folk && !def.profile && POST[g.s.campaign.endingId] && !g.heard.includes(POST[g.s.campaign.endingId]!)) text = g.hear(POST[g.s.campaign.endingId]!);
   else if ((h >= 22 || h < 5) && def.night) text = def.night;
-  else if (rep >= 30 && def.faction === 'civil' && visits % 3 === 0) text = "Elias! You're always welcome here. " + def.lines[visits % def.lines.length];
-  else text = def.lines[visits % def.lines.length]!;
+  else { const line = fresh(g, 'hub', def.lines, visits); text = rep >= 30 && def.faction === 'civil' && visits % 3 === 0 && g.s.met.includes(id) ? "Elias! You're always welcome here. " + line : line; }
+  g.lastHub = { id, text };
   const list = TOPICS.filter((t) => t.npc === id && t.if(g)).sort((a, b) => Number(!!b.main) - Number(!!a.main));
   const choices: Choice[] = list.map((t) => ({ t: (t.main ? '◆ ' : '') + (typeof t.t === 'string' ? t.t : t.t(g)), to: t.to }));
+  if (g.actor(id)?.folk) for (const sid of ['stand_bw', 'stand_sw']) if (SHOPS[sid]!.keeper === id && !g.shopRefusal(sid)) choices.unshift({ t: 'Show me your goods.', to: 'shop_' + sid });
+  const more = social(g, id);
+  // A person with much to say keeps the everyday questions one step away, so the list stays readable.
+  if (choices.length + more.length > 6 && choices.length) choices.push({ t: 'Let me ask you something.', to: 'ask:' + id }); else choices.push(...more);
   choices.push({ t: 'Goodbye.' });
-  if (g.actor(id)?.folk && SHOPS['stand_bw']) for (const sid of ['stand_bw', 'stand_sw']) if (SHOPS[sid]!.keeper === id && !g.shopRefusal(sid)) choices.unshift({ t: 'Show me your goods.', to: 'shop_' + sid });
-  return { who: NPC[id] ? id : `${def.name} · ${def.role}`, text, choices };
+  return { who: speaker(g, id), text, choices };
 }
 const POST: Record<string, string> = {
   zora: "Read the papers? First time they've written about us and not in place of us.",
@@ -300,4 +437,4 @@ const POST: Record<string, string> = {
   bez_mira: "Vane's gone. And still, last night somebody was going door to door with new contracts.",
   vlastiti_put: 'We voted last night. Three hours of arguing. It was wonderful.',
 };
-export const QUEST_ITEMS: Record<string, [string, string]> = { load_bw: ['Bellweather Produce', 'Two crates for Ada Miller.'], load_sw: ['Sweetwater Produce', 'Two crates for Ada Miller.'], qi_saddle: ["Ben Cole's Saddle", 'To be returned to the Flint & Hoof stable.'], qi_package: ['Parcel for Mercy', 'Bandages for the clinic.'], qi_copper: ['Copper from Hollis', 'A shipment for Ada Miller.'], qi_letter: ['Letter with No Address', '"To the one who cleans the names."'], qi_mail: ['Mailbag', 'The daily mail for the recipient on the map.'] };
+export const QUEST_ITEMS: Record<string, [string, string]> = { load_bw: ['Bellweather Produce', 'Two crates for Ada Miller.'], load_sw: ['Sweetwater Produce', 'Two crates for Ada Miller.'], qi_saddle: ["Ben Cole's Saddle", 'To be returned to the Flint & Hoof stable.'], qi_package: ['Parcel for Mercy', 'Bandages for the clinic.'], qi_copper: ['Copper from Hollis', 'A shipment for Ada Miller.'], qi_letter: ['Letter with No Address', '"To the one who cleans the names."'], qi_mail: ['Mailbag', 'The daily mail for the recipient on the map.'], ...NEW_ITEMS };

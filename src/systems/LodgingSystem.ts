@@ -11,6 +11,7 @@ const no = (why: string): Tx => ({ ok: false, why });
 export type SleepChoice = 6 | 8 | 12 | 'morning';
 export interface SleepPreview { hours: number; now: string; wake: string; rest: number; hp: number }
 const BEDS: Record<string, [building: string, index: number]> = { h1: ['hotel', 0], h2: ['hotel', 1], h3: ['hotel', 2], i1: ['inn', 0], i2: ['inn', 1], s1: ['saloon', 0] };
+for (const n of Object.values(INNS)) n.rooms.forEach((r, i) => (BEDS[r.bed] ??= [n.building, i]));
 /** World position of a room's bed, read from the furniture so data and geometry cannot disagree. */
 export function bedAt(bed: string): { x: number; z: number; lx: number; lz: number; building: string } {
   const [b, i] = BEDS[bed]!, bd = buildingById(b), f = FURN[bd.kind]!.filter((q) => q.k === 'bed')[i]!, [x, z] = L(bd, f.x, f.z);

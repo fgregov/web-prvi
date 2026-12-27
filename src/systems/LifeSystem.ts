@@ -1,5 +1,5 @@
 import { BARKS, FOLK, type FolkDef } from '../content/folk';
-import { STATION, STATIONS, type Act, type Station } from '../content/stations';
+import { STATION, prepareStations, stationsFor, type Act, type Station } from '../content/stations';
 import { dist2, turnTo } from '../core/math';
 import { hashStr } from '../core/rng';
 import { BUILDINGS, L, PENS } from '../world/layout';
@@ -22,7 +22,8 @@ export class LifeSystem {
   density: Density = 'high';
   private t = 0; private budget = 2; private barkCd = 6; private n = 0; private travelCd = 4;
   private folkById = new Map(FOLK.map((f) => [f.id, f]));
-  constructor(private g: Sim) {}
+  private byPoi = new Map<string, FolkDef[]>();
+  constructor(private g: Sim) { prepareStations(g.world); for (const f of FOLK) { const l = this.byPoi.get(f.poi); if (l) l.push(f); else this.byPoi.set(f.poi, [f]); } }
 
   /* ── Reservations ── */
   reserve(station: string, by: string, minutes: number): boolean {
@@ -36,12 +37,13 @@ export class LifeSystem {
   releaseBy(by: string) { for (const [k, r] of this.reserved) if (r.by === by) this.reserved.delete(k); }
 
   /** Everyone who lives here at the current population setting. */
-  residents(poi: string): FolkDef[] { const l = FOLK.filter((f) => f.poi === poi); return l.slice(0, Math.max(Math.min(3, l.length), Math.round(l.length * SHARE[this.density]))); }
+  residents(poi: string): FolkDef[] { const l = this.byPoi.get(poi) ?? [], n = Math.max(Math.min(3, l.length), Math.round(l.length * SHARE[this.density])); return l.filter((f, i) => i < n || f.post); }
   private awake(f: FolkDef) { const h = this.g.hour(), j = ((f.seed >>> 4) % 40) / 60; return h >= f.life.from + j && h < f.life.to + j; }
   private block(f: FolkDef) { const len = 55 + (f.seed % 45); return Math.floor((this.g.minutes() + (f.seed % 97)) / len); }
   /** Preferred activities now: seeded, so two sessions on the same day agree. */
   private wishes(f: FolkDef): string[] {
-    const h = this.g.hour(), l = f.life, rain = this.g.s.world.weather === 'rain', base = l.primary === 'patrol' ? l.day : rain ? l.rain : h >= 18 ? l.evening : h >= 12 && h < 13 && l.primary !== 'stall' ? [...l.evening, ...l.day] : l.day;
+    const h = this.g.hour(), l = f.life; if (f.post && h >= 7 && h < 21) return [l.primary, l.primary];
+    const rain = this.g.s.world.weather === 'rain', base = l.primary === 'patrol' ? l.day : rain ? l.rain : h >= 18 ? l.evening : h >= 12 && h < 13 && l.primary !== 'stall' ? [...l.evening, ...l.day] : l.day;
     const k = hashStr(f.id + ':' + this.block(f) + ':' + this.g.s.world.dayIndex) % base.length;
     return [...base.slice(k), ...base.slice(0, k), ...l.day, 'bench', 'lean', 'stroll'];
   }
@@ -49,14 +51,14 @@ export class LifeSystem {
     const now = this.g.time;
     for (const tag of this.wishes(f)) {
       if (tag === 'stroll') return undefined;
-      const free = STATIONS.filter((s) => s.poi === f.poi && s.tag === tag && !((this.reserved.get(s.id)?.until ?? 0) > now && this.reserved.get(s.id)!.by !== f.id));
+      const free = stationsFor(f.poi, tag).filter((s) => !((this.reserved.get(s.id)?.until ?? 0) > now && this.reserved.get(s.id)!.by !== f.id));
       if (free.length) return free[hashStr(f.id + tag + this.block(f)) % free.length];
     }
     return undefined;
   }
   private door(f: FolkDef): [number, number] {
-    const hs = BUILDINGS.filter((b) => b.poi === f.poi && b.kind === 'deco');
-    const b = hs[f.seed % Math.max(1, hs.length)] ?? BUILDINGS.find((q) => q.poi === f.poi)!;
+    const own = f.homeId ? BUILDINGS.find((b) => b.id === f.homeId) : undefined, homes = BUILDINGS.filter((b) => b.poi === f.poi && b.home), hs = homes.length ? homes : BUILDINGS.filter((b) => b.poi === f.poi && b.kind === 'deco');
+    const b = own ?? hs[f.seed % Math.max(1, hs.length)] ?? BUILDINGS.find((q) => q.poi === f.poi)!;
     return L(b, 0, b.d / 2 + 0.9);
   }
 

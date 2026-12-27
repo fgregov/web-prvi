@@ -121,6 +121,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     return v;
   }
   private objModel(kind: string): THREE.Object3D {
+    if (kind === 'calf') { const q = makeCow(5); q.root.scale.setScalar(0.62); return q.root; }
     const g = new Geo(); g.mat = kind === 'crate' ? MAT.plank : MAT.plain;
     switch (kind) {
       case 'paper': g.box(0, 0.03, 0, 0.3, 0.02, 0.22, 0xf4ead0, { ry: 0.4 }).box(0.02, 0.045, 0, 0.05, 0.02, 0.05, 0x9a2b20, { ry: 0.4 }); break;
@@ -232,7 +233,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     h.root.position.set(rx, ry, rz); h.root.rotation.set(0, ryaw, 0);
     const riding = p.mounted && !tr0; h.near.visible = true; h.far.visible = false;
     hold(h, p.weaponDrawn && !tr0 ? 'w_' + w.id : '');
-    poseHuman(h, this.pose({ speed: riding ? 0 : walk, phase: riding ? g.gaitPhase * Math.PI * 2 : this.player.phase * Math.PI * 2, aim: tr0 ? 0 : this.aimK, ride: riding, gait: clamp((hs - 4) / 7, 0, 1), down: g.downed ? (this.downT = Math.min(1, this.downT + dt)) + 0.01 : (this.downT = 0), long: w.long, reload: g.combat.reloadLeft > 0 ? 1 : 0, dodge: g.combat.dodge / 0.42, turn: this.turn, tired: p.stamina < 15, talk: !!g.dialogue && Math.sin(this.t * 0.7) > 0.4, mount }), dt);
+    poseHuman(h, this.pose({ speed: riding ? 0 : walk, phase: riding ? g.gaitPhase * Math.PI * 2 : this.player.phase * Math.PI * 2, aim: tr0 ? 0 : this.aimK, ride: riding, gait: clamp((hs - 4) / 7, 0, 1), down: g.downed ? (this.downT = Math.min(1, this.downT + dt)) + 0.01 : (this.downT = 0), long: w.long, reload: g.combat.reloadLeft > 0 ? 1 : 0, dodge: g.combat.dodge / 0.42, turn: this.turn, tired: p.stamina < 15, talk: !!g.dialogue && Math.sin(this.t * 0.7) > 0.4, ...(g.seat ? { act: 'sit' as const, seat: true } : {}), mount }), dt);
     if (showPlayer) this.blob(rx, p.mounted ? hy : py, rz, 0.8, 0.8, 0);
     // Entities
     const seen = new Set<string>(), far = Math.min(this.q.view * 0.5, 190);
@@ -293,7 +294,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     this.daylight(g, ip.x, ip.z, py);
     if (inside) { this.roomLight.position.set(inside.x, this.w.terrain.height(inside.x, inside.z) + inside.h - 0.5, inside.z); this.roomLight.intensity = 9 + this.night * 14; this.roomLight.distance = Math.max(inside.w, inside.d) * 1.3; } else this.roomLight.intensity = 0;
     if (showPlayer) this.camera(g, rx, py, rz, dt, cs, inside);
-    this.world.update(ip.x, ip.z, this.q.view, this.night, inside?.id, this.t);
+    this.world.setChanges(s); this.world.update(ip.x, ip.z, this.q.view, this.night, inside?.id, this.t);
     this.fx.update(playing ? dt : 0, this.cam.position, s.world.weather === 'rain' && !inside && !this.reduceFx, py);
     this.sky.position.copy(this.cam.position);
     this.three.render(this.scene, this.cam);

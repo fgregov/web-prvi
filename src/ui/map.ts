@@ -1,6 +1,8 @@
 import { QUESTS } from '../content/quests';
 import type { Sim } from '../systems/Sim';
 import { CATS, PLACES, type Place, type PlaceCat } from '../world/places';
+import { LANDMARKS } from '../world/landmarks';
+import { STREETS } from '../world/streets';
 import { POIS, WORLD } from '../world/worldDefinition';
 import { PLACE_ICON, iconPath } from './dom';
 
@@ -10,10 +12,12 @@ export type Filters = Record<PlaceCat | 'main' | 'side' | 'names', boolean>;
 export const defaultFilters = (): Filters => ({ main: true, side: true, names: true, ...(Object.fromEntries(Object.keys(CATS).map((k) => [k, true])) as Record<PlaceCat, boolean>) });
 export interface MapOpts { S: number; H: number; cx: number; cz: number; ppm: number; clampEdge: boolean; filters: Filters; yaw: number; route?: { path: [number, number][]; road: boolean } | undefined; selected?: string | undefined }
 /** Something on the map that can be pointed at. */
-export interface Hit { id: string; x: number; z: number; X: number; Y: number; r: number; kind: 'place' | 'quest' | 'poi' | 'horse'; place?: Place; label: string }
+export interface Hit { id: string; x: number; z: number; X: number; Y: number; r: number; kind: 'place' | 'quest' | 'poi' | 'horse' | 'landmark'; place?: Place; label: string }
 
 const paths = new Map<string, Path2D>();
 const glyphPath = (id: string) => { let p = paths.get(id); if (!p) paths.set(id, (p = new Path2D(iconPath(id)))); return p; };
+/** What stays visible while zoomed out: ranches everywhere, then lodging, medicine, weapons, stables and coaches. */
+const WIDE = new Set<PlaceCat>(['farm', 'ranch']), KEY = new Set<PlaceCat>(['hotel', 'inn', 'gunsmith', 'doctor', 'stable', 'sheriff', 'transport', 'store']);
 const INK = '#2a1d13', PAPER = '#f4e8c9';
 
 export function drawMarkers(c: CanvasRenderingContext2D, g: Sim, o: MapOpts): Hit[] {
@@ -37,6 +41,16 @@ export function drawMarkers(c: CanvasRenderingContext2D, g: Sim, o: MapOpts): Hi
     c.save(); c.beginPath(); o.route.path.forEach(([x, z], i) => { const X = o.S / 2 + (x - o.cx) * o.ppm, Y = o.H / 2 + (z - o.cz) * o.ppm; if (i) c.lineTo(X, Y); else c.moveTo(X, Y); });
     c.lineWidth = 6; c.strokeStyle = 'rgba(244,232,201,.85)'; c.stroke(); c.setLineDash(o.route.road ? [10, 7] : [2, 9]); c.lineWidth = 3.4; c.strokeStyle = '#1f6f78'; c.stroke(); c.restore();
   }
+  // Street names once a town fills the view, written along the street itself
+  if (!mini && o.filters.names && o.ppm > 1.5) {
+    c.font = '600 12px "Zilla Slab", serif';
+    for (const s of STREETS) {
+      let b = 0, len = 0; for (let i = 0; i < s.pts.length - 1; i++) { const l = Math.hypot(s.pts[i + 1]![0] - s.pts[i]![0], s.pts[i + 1]![1] - s.pts[i]![1]); if (l > len) { len = l; b = i; } }
+      const [ax, az] = s.pts[b]!, [bx, bz] = s.pts[b + 1]!, w = c.measureText(s.name).width; if (w > len * o.ppm - 14) continue;
+      const [X, Y] = at((ax + bx) / 2, (az + bz) / 2); if (off(X, Y)) continue; let a = Math.atan2(bz - az, bx - ax); if (a > Math.PI / 2) a -= Math.PI; if (a <= -Math.PI / 2) a += Math.PI;
+      c.save(); c.translate(X, Y); c.rotate(a); c.lineWidth = 4; c.strokeStyle = 'rgba(241,226,186,.95)'; c.strokeText(s.name, 0, 1); c.fillStyle = '#4a3524'; c.fillText(s.name, 0, 1); c.restore();
+    }
+  }
   // Settlements first, so that their names win over shop names
   if (!mini && o.filters.names) for (const p of POIS) {
     const [X, Y] = at(p.x, p.z); if (off(X, Y)) continue; const known = g.s.player.discoveredPoIs.includes(p.id), wild = p.kind === 'wild';
@@ -47,12 +61,17 @@ export function drawMarkers(c: CanvasRenderingContext2D, g: Sim, o: MapOpts): Hi
   for (const p of PLACES) {
     if (!o.filters[p.cat]) continue; const [X, Y, e] = at(p.x, p.z); if (e || off(X, Y)) continue;
     // Zoomed out, a town shows only its landmark services; the rest appear on the way in
-    if (!mini && o.ppm < 0.62 && !['hotel', 'inn', 'farm', 'ranch', 'gunsmith', 'doctor'].includes(p.cat)) continue;
+    if (!mini && o.ppm < (WIDE.has(p.cat) ? 0 : KEY.has(p.cat) ? 0.42 : 0.95) && o.selected !== p.id) continue;
     const sel = o.selected === p.id;
     c.beginPath(); c.arc(X, Y, badge + (sel ? 4 : 0), 0, 7); c.fillStyle = sel ? '#e8b64c' : PAPER; c.fill(); c.beginPath(); c.arc(X, Y, badge - 1.5, 0, 7); c.fillStyle = CATS[p.cat].color; c.fill();
     const k = (badge * 1.22) / 24; c.save(); c.translate(X - 12 * k, Y - 12 * k); c.scale(k, k); c.strokeStyle = '#fff7e2'; c.lineWidth = 2.3; c.stroke(glyphPath(PLACE_ICON[p.cat]!)); c.restore();
     hits.push({ id: p.id, x: p.x, z: p.z, X, Y, r: badge + 5, kind: 'place', place: p, label: p.name });
     if (!mini && (near || sel)) label(p.name, X, Y + badge + 9, 13, false);
+  }
+  if (!mini && o.filters.discovery) for (const l of LANDMARKS) {
+    if (!g.s.discoveries.includes(l.id)) continue; const [X, Y] = at(l.x, l.z); if (off(X, Y)) continue; const s = near ? 11 : 8, k = (s * 1.2) / 24;
+    c.beginPath(); c.arc(X, Y, s + 1.5, 0, 7); c.fillStyle = PAPER; c.fill(); c.beginPath(); c.arc(X, Y, s, 0, 7); c.fillStyle = CATS.discovery.color; c.fill(); c.save(); c.translate(X - 12 * k, Y - 12 * k); c.scale(k, k); c.strokeStyle = '#fff7e2'; c.lineWidth = 2.3; c.stroke(glyphPath(PLACE_ICON['discovery']!)); c.restore();
+    hits.push({ id: 'lm_' + l.id, x: l.x, z: l.z, X, Y, r: s + 5, kind: 'landmark', label: l.name }); if (o.ppm > 0.5) label(l.name, X, Y + s + 9, 12, false);
   }
   const pin = (x: number, z: number, kind: 'diamond' | 'dot' | 'flag', col: string, s: number, text = ''): [number, number, boolean] => {
     const [X, Y, e] = at(x, z); if (off(X, Y)) return [X, Y, e]; c.beginPath();
