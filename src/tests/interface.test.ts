@@ -56,7 +56,7 @@ describe('sound', () => {
   const s = { ...loadSettings(), master: 1, effects: 0.5, horse: 0.4, ambient: 0.3, dialogue: 0.2, mute: false };
   beforeEach(() => { made = []; clock = 0; ctxs = 0; vi.stubGlobal('AudioContext', FakeCtx); });
   const bus = (o = {}) => { const a = new AudioBus(() => ({ ...s, ...o })); a.unlock(); a.listener(0, 0, 0); return a; };
-  const quiet = { wind: 1, river: 0, fire: 0, rain: 0, night: 0, wild: 0, crowd: 0, saloon: 0, farm: 0, forest: 0, ride: 0 };
+  const quiet = { wind: 1, river: 0, fire: 0, rain: 0, night: 0, wild: 0, crowd: 0, saloon: 0, farm: 0, forest: 0, ride: 0, town: "", near: 0 };
   it('every id in the registry can be synthesised and ends', () => { for (const id of Object.keys(SOUNDS)) { const a = bus(); a.play(id); expect(a.played.get(id), id).toBe(1); expect(a.stats().voices, id).toBe(1); clock += 9; expect(a.stats().voices, id).toBe(0); } });
   it('unlocking again, pausing and resuming never adds a second set of loops', () => { const a = bus(); for (let i = 0; i < 5; i++) { a.unlock(); a.suspend(true); a.suspend(false); a.ambience(0.016, quiet); } expect(ctxs).toBe(1); expect(made.filter((x) => x.loop).length).toBe(6); expect(a.stats().loops).toBe(6); });
   it('holds a voice limit, a cooldown per event, and one whistle at a time', () => { const a = bus(); for (let i = 0; i < 10; i++) a.play('whistle'); expect(a.played.get('whistle')).toBe(1); for (let i = 0; i < 200; i++) a.play('coin'); expect(a.stats().voices).toBeLessThanOrEqual(32); });

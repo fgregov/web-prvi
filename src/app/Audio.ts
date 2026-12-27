@@ -98,6 +98,16 @@ export const SOUNDS: Record<string, Def> = {
   alert: { far: 30, make: (v) => v.tone('square', 520, 760, 0.12, 0.05) },
   ui: { gap: 0.03, make: (v) => v.tone('triangle', 520, 470, 0.05, 0.045) },
   card: { make: (v) => v.puff('highpass', 1800, 3000, 0.09, 0.14) },
+  metal: { make: (v) => { v.puff('bandpass', 2600, 1700, 0.07, 0.2, 0, 5); v.tone('triangle', 980, 940, 0.28, 0.06); v.tone('triangle', 1530, 1490, 0.18, 0.03, 0.01); } },
+  water: { make: (v) => { v.puff('bandpass', 1300, 480, 0.3, 0.22, 0, 0.8, 0.02); v.puff('bandpass', 900, 1400, 0.22, 0.12, 0.2, 1.4, 0.04); } },
+  // What a town sounds like between its people: played now and then from somewhere nearby
+  anvil: { bus: 'amb', far: 46, gap: 0.3, voices: 2, make: (v, e) => { for (const i of [0, 0.34, 0.68]) { v.tone('triangle', 1720 * e.pitch, 1700 * e.pitch, 0.34, 0.05, i); v.tone('triangle', 2590 * e.pitch, 2560 * e.pitch, 0.2, 0.022, i); v.puff('bandpass', 2400, 1500, 0.04, 0.06, i, 4); } } },
+  mill: { bus: 'amb', far: 60, gap: 1, voices: 1, make: (v) => { for (let i = 0; i < 4; i++) { v.puff('lowpass', 190, 60, 0.26, 0.24, i * 0.62); v.tone('sine', 70, 44, 0.2, 0.12, i * 0.62); } } },
+  saw: { bus: 'amb', far: 50, gap: 1, voices: 1, make: (v, e) => { for (let i = 0; i < 4; i++) v.puff('bandpass', (i % 2 ? 1500 : 1050) * e.pitch, (i % 2 ? 1050 : 1500) * e.pitch, 0.42, 0.07, i * 0.46, 3, 0.12); } },
+  lap: { bus: 'amb', far: 40, gap: 0.6, voices: 2, make: (v, e) => { v.puff('lowpass', 700 * e.pitch, 240, 0.7, 0.12, 0, 0.8, 0.22); v.puff('bandpass', 1500 * e.pitch, 800, 0.4, 0.035, 0.3, 1.2, 0.12); } },
+  timber: { bus: 'amb', far: 40, gap: 0.6, voices: 2, make: (v, e) => { v.puff('bandpass', 330 * e.pitch, 470, 0.5, 0.09, 0, 9, 0.16); v.puff('lowpass', 420, 130, 0.13, 0.2, 0.62); } },
+  cart: { bus: 'amb', far: 40, gap: 1, voices: 1, make: (v, e) => { for (let i = 0; i < 7; i++) v.puff('lowpass', (240 + (i % 3) * 60) * e.pitch, 110, 0.13, 0.1, i * 0.17); v.puff('bandpass', 520, 610, 0.5, 0.03, 0.2, 9, 0.2); } },
+  pans: { bus: 'amb', far: 26, gap: 0.6, voices: 1, make: (v, e) => { v.tone('triangle', 1250 * e.pitch, 1230 * e.pitch, 0.2, 0.024); v.tone('triangle', 840 * e.pitch, 830 * e.pitch, 0.26, 0.02, 0.16); } },
   // Work and animals
   hammer: { far: 22, gap: 0.2, voices: 2, make: (v, e) => { v.puff('bandpass', 1500 * e.pitch, 700, 0.06, 0.24, 0, 1.6); v.tone('sine', 240 * e.pitch, 140, 0.07, 0.14); } },
   chop: { far: 26, gap: 0.3, voices: 2, make: (v, e) => { v.puff('lowpass', 1300 * e.pitch, 260, 0.09, 0.34); v.tone('sine', 170 * e.pitch, 90, 0.09, 0.18); } },
@@ -114,12 +124,19 @@ export interface Scene {
   wind: number; river: number; fire: number; rain: number; night: number; wild: number;
   /** 0…1: how lively the nearest street, saloon or farm is right now. */
   crowd: number; saloon: number; farm: number; forest: number; ride: number;
+  /** Nearest settlement and how close it is, for its own accents. */
+  town: string; near: number;
 }
+/** Each settlement has its own set of working sounds. Trains and whistles are left out: none runs in the game. */
+export const ACCENTS: Record<string, string[]> = {
+  last_ember: ['cart', 'hammer', 'door', 'cart', 'clink'], copper_bend: ['mill', 'anvil', 'mill', 'cart'], willow_crossing: ['cluck', 'baa', 'hoe', 'moo', 'cart'], mercy_station: ['pans', 'sweep', 'hoe', 'pans'],
+  rivermark: ['lap', 'timber', 'lap', 'cart'], juniper: ['saw', 'chop', 'timber', 'saw'], slatewater: ['timber', 'cart', 'anvil', 'cart'],
+};
 
 /** Everything is synthesised in the browser; no audio files, no recorded voices, no music. */
 export class AudioBus {
   private ctx: AudioContext | undefined; private master!: GainNode; private bus!: Record<Bus, GainNode>; private noise!: AudioBuffer;
-  private loops: Record<string, GainNode> = {}; private cricketT = 0; private birdT = 4; private pianoT = 1; private pianoI = 0; private animalT = 4; private thunderT = 20; private creakT = 0;
+  private loops: Record<string, GainNode> = {}; private cricketT = 0; private birdT = 4; private pianoT = 1; private pianoI = 0; private animalT = 4; private thunderT = 20; private creakT = 0; private accentT = 3;
   private live: { id: string; end: number; g: GainNode }[] = []; private last = new Map<string, number>(); private ear = { x: 0, z: 0, yaw: 0 }; private quiet = false;
   /** Counts what has been played: used by tests and by the developer view. */
   readonly played = new Map<string, number>();
@@ -187,6 +204,11 @@ export class AudioBus {
     // An original, slightly out-of-tune saloon figure, only while the room is awake
     this.pianoT -= dt; if (l.saloon > 0.05 && this.pianoT <= 0) { const P = [0, 4, 7, 12, 9, 7, 4, 5, 9, 12, 14, 12, 9, 5, 7, 11, 14, 17, 14, 11, 7, 4, 0, -5], n = P[this.pianoI++ % P.length]!, rest = this.pianoI % 24 === 0 ? 3 : 0; this.pianoT = 0.24 + (this.pianoI % 2) * 0.06 + rest; const f = 262 * 2 ** (n / 12) * (1 + (Math.random() - 0.5) * 0.006); beep('triangle', f, f, 0.55, 0.03 * l.saloon, 0, 0.004); beep('sine', f * 2.003, f * 2, 0.3, 0.012 * l.saloon, 0, 0.004); if (this.pianoI % 4 === 1) beep('triangle', f / 2, f / 2, 0.6, 0.022 * l.saloon, 0); if (Math.random() < 0.05) this.play('clink', undefined, {}, l.saloon); }
     this.animalT -= dt; if (l.farm > 0.1 && l.night < 0.5 && this.animalT <= 0) { this.animalT = 5 + Math.random() * 9; this.play(['moo', 'cluck', 'cluck', 'baa'][Math.floor(Math.random() * 4)]!, undefined, {}, l.farm * 0.7); }
+    this.accentT -= dt; const own = ACCENTS[l.town]; if (own && l.near > 0.08 && this.accentT <= 0) {
+      this.accentT = 4 + Math.random() * 7; const id = own[Math.floor(Math.random() * own.length)]!, a = Math.random() * 6.28, d = 7 + Math.random() * 12;
+      // Work stops at night; water does not
+      if (l.night < 0.5 || id === 'lap') this.play(id, { x: this.ear.x + Math.sin(a) * d, z: this.ear.z + Math.cos(a) * d }, {}, Math.min(1, 0.35 + l.near));
+    }
     this.thunderT -= dt; if (l.rain > 0.3 && this.thunderT <= 0) { this.thunderT = 22 + Math.random() * 40; this.play('thunder', undefined, {}, l.rain); }
   }
   /** For tests: how many beds and voices exist. */

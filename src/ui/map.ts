@@ -47,7 +47,9 @@ export function drawMarkers(c: CanvasRenderingContext2D, g: Sim, o: MapOpts): Hi
     for (const s of STREETS) {
       let b = 0, len = 0; for (let i = 0; i < s.pts.length - 1; i++) { const l = Math.hypot(s.pts[i + 1]![0] - s.pts[i]![0], s.pts[i + 1]![1] - s.pts[i]![1]); if (l > len) { len = l; b = i; } }
       const [ax, az] = s.pts[b]!, [bx, bz] = s.pts[b + 1]!, w = c.measureText(s.name).width; if (w > len * o.ppm - 14) continue;
-      const [X, Y] = at((ax + bx) / 2, (az + bz) / 2); if (off(X, Y)) continue; let a = Math.atan2(bz - az, bx - ax); if (a > Math.PI / 2) a -= Math.PI; if (a <= -Math.PI / 2) a += Math.PI;
+      let X = 0, Y = 0, ok = false; // the first stretch of the street that no service symbol covers
+      for (const t of [0.5, 0.3, 0.7, 0.18, 0.82]) { const half = (w / 2 + 6) / (len * o.ppm); if (t - half < 0 || t + half > 1) continue; [X, Y] = at(ax + (bx - ax) * t, az + (bz - az) * t); const ux = (bx - ax) / len, uz = (bz - az) / len; if (!PLACES.some((p) => { if (!o.filters[p.cat]) return false; const [px, py] = at(p.x, p.z), dx = px - X, dy = py - Y; return Math.abs(dx * ux + dy * uz) < w / 2 + 14 && Math.abs(dy * ux - dx * uz) < 17; })) { ok = true; break; } }
+      if (!ok || off(X, Y)) continue; let a = Math.atan2(bz - az, bx - ax); if (a > Math.PI / 2) a -= Math.PI; if (a <= -Math.PI / 2) a += Math.PI;
       c.save(); c.translate(X, Y); c.rotate(a); c.lineWidth = 4; c.strokeStyle = 'rgba(241,226,186,.95)'; c.strokeText(s.name, 0, 1); c.fillStyle = '#4a3524'; c.fillText(s.name, 0, 1); c.restore();
     }
   }

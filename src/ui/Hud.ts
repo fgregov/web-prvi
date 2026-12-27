@@ -63,6 +63,7 @@ export class Hud {
     // Upiti
     const t = g.target(), q: [string, string][] = [];
     if (!g.dialogue) {
+      if (g.seat) q.push([keyName(k.interact), 'to stand up']);
       if (t) q.push([keyName(k.interact), t.prompt === 'Talk' ? `to talk to ${t.label}` : `to ${t.prompt[0]!.toLowerCase()}${t.prompt.slice(1)}: ${t.label}`]);
       const hr = g.horse(), hd = dist2(hr.x, hr.z, p.position.x, p.position.z);
       if (!p.mounted && hd < 2.8 && !t) q.push([keyName(k.mount), 'to mount ' + HORSES[hr.type].name]);

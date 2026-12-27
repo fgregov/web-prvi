@@ -220,7 +220,7 @@ export class WorldView {
   /** County signpost: the two nearest settlements, each board pointing the way. */
   private wayPost(p: Prop): THREE.Mesh {
     const l = POIS.filter((q) => dist2(q.x, q.z, p.x, p.z) > q.r + 4).sort((a, b) => (a.kind === 'wild' ? 500 : a.kind === 'farm' ? 150 : 0) + dist2(a.x, a.z, p.x, p.z) - (b.kind === 'wild' ? 500 : b.kind === 'farm' ? 150 : 0) - dist2(b.x, b.z, p.x, p.z)).slice(0, 2);
-    return this.boards(p, l.map((q): [string, number, number] => { const d = dist2(q.x, q.z, p.x, p.z); return [q.name, (q.x - p.x) / d, (q.z - p.z) / d]; }), 2.2, 0.55);
+    return this.boards(p, l.map((q): [string, number, number] => { const d = dist2(q.x, q.z, p.x, p.z); return [q.name, (q.x - p.x) / d, (q.z - p.z) / d]; }), 2.2, 0.86);
   }
   /** Lettered boards on a post, readable from both sides; `shift` slides a board toward where it points. */
   private boards(p: Prop, two: [string, number, number][], top: number, shift: number): THREE.Mesh {

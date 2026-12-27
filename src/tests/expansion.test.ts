@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { ACCENTS, SOUNDS } from '../app/Audio';
 import { serialize, validateSave } from '../systems/SaveSystem';
 import { FOLK } from '../content/folk';
 import { NODES, TOPICS, dynamicNode } from '../content/dialogues';
@@ -105,6 +106,10 @@ describe('content', () => {
     for (const o of OBJECTS) check(o.id, o.x, o.z, 3.2); for (const n of NPCS) check(n.id, n.work[0], n.work[1], 3.1); for (const p of PLACES) check(p.id, p.x, p.z, 4); for (const l of LANDMARKS) if (!nearObj({ x: l.x, z: l.z + (l.k === 'railcar' ? 1.8 : 0), id: l.id })) bad.push(l.id);
     expect(bad).toEqual([]);
   }, 60000);
+  it('plays only sounds that exist, and gives each settlement its own', () => {
+    const dir = 'src/', ids = new Set<string>(), walk = (d: string) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) if (e.isDirectory()) { if (e.name !== 'tests') walk(d + e.name + '/'); } else if (e.name.endsWith('.ts')) for (const m of fs.readFileSync(d + e.name, 'utf8').matchAll(/\bsfx\('([a-z0-9_]+)'/g)) ids.add(m[1]!); }; walk(dir);
+    expect([...ids].filter((i) => !SOUNDS[i])).toEqual([]); for (const [t, l] of Object.entries(ACCENTS)) { expect(POIS.some((p) => p.id === t)).toBe(true); expect(l.filter((i) => !SOUNDS[i])).toEqual([]); } expect(new Set(Object.values(ACCENTS).map((l) => [...l].sort().join())).size).toBe(7);
+  });
   it('has the promised amount of work', () => { expect(EXPANSION_ORDER.every((q) => QUESTS[q]!.main)).toBe(true); expect(SIDE_IDS.length).toBeGreaterThanOrEqual(15); for (const id of SIDE_IDS) { expect(QUESTS[id]!.stages.length, id).toBeGreaterThanOrEqual(2); expect(QUESTS[id]!.reward.money).toBeGreaterThanOrEqual(800); expect(QUESTS[id]!.reward.money).toBeLessThanOrEqual(3500); } for (const id of JOB_IDS) expect(QUESTS[id]!.repeatable).toBe(true); expect(NEW_OBJECTS.length).toBeGreaterThan(30); });
 });
 
@@ -141,6 +146,20 @@ describe('the Frontier Accord', () => {
   }, 60000);
   it('does not start twice or pay twice', () => { const r = new Runner(finished()), g = r.g; r.accept('m10'); g.startQuest('m10'); r.quest('m10'); r.tick(60); const m = g.s.player.moneyCents; g.startQuest('m10'); r.tick(30); expect(g.done('m10')).toBe(true); expect(g.s.player.moneyCents).toBe(m); });
   it('decides endings without chance', () => { const x = EXPANSION_START(); for (const o of ['formalInquiry', 'publicExposure', 'negotiatedAccord', 'incompleteAccountability'] as const) expect(expansionEnding({ ...x, outcome: o })).toBe(expansionEnding({ ...x, outcome: o })); });
+});
+
+describe('the larger county on horseback', () => {
+  it('rides a full loop through every settlement and back by another road', () => {
+    const b = new Bot(finished()), g = b.g; b.maxMs = 100000; b.travel('last_ember');
+    for (const id of ['copper_bend', 'juniper', 'willow_crossing', 'mercy_station', 'rivermark', 'slatewater', 'last_ember']) { b.travel(id); expect(world.poiAt(g.s.player.position.x, g.s.player.position.z, 12)?.id, id).toBe(id); expect(g.s.player.mounted).toBe(false); }
+    expect(b.downs).toBe(0); expect(new Set(g.actors.map((a) => a.id)).size).toBe(g.actors.length);
+  }, 100000);
+  it('fights and settles the new encounters without shortcuts', () => {
+    for (const [enc, quest, stage] of [['toll_men', 'notice', 'a'], ['river_camp', 'j_bounty', ''], ['m13_watchers', 'm13', '']] as const) {
+      const s = finished(); if (quest === 'm13') for (const q of ['m10', 'm11', 'm12']) s.quests[q] = { ...s.quests['m09']!, status: 'completed' }; s.player.reserveAmmo = 60; const b = new Bot(s), g = b.g, e = ENCOUNTERS[enc]!; b.maxMs = 60000; g.startQuest(quest); g.setFlag('m13_watch'); expect(g.active(quest)).toBe(true); if (stage) expect(g.s.quests[quest]!.stageId).toBe(stage);
+      g.teleport(e.x + 26, e.z + 20); b.wait(1); expect(g.actors.filter((a) => a.enc === enc).length).toBeGreaterThanOrEqual(2); g.enc.provoke(enc); b.fightAll(enc); expect(g.s.encounters[enc]!.status, enc).toBe('cleared'); expect(new Set(g.actors.map((a) => a.id)).size).toBe(g.actors.length);
+    }
+  }, 100000);
 });
 
 describe('side stories and jobs', () => {

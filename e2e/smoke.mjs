@@ -1,11 +1,11 @@
-// Drives the production build with real input. Run: npm run build && npm run e2e [game|weapons|interface|edge|map|services|saves|sound]
+// Drives the production build with real input. Run: npm run build && npm run e2e [game|weapons|interface|edge|map|services|saves|sound|frontier]
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? 'playwright');
-const which = process.argv[2] ?? 'all', PORT = { interface: 4192, weapons: 4193, edge: 4194, map: 4196, services: 4197, saves: 4198, sound: 4199 }[which] ?? 4191, URL_ = `http://localhost:${PORT}/igra/`, OUT = 'e2e/out/';
+const which = process.argv[2] ?? 'all', PORT = { interface: 4192, weapons: 4193, edge: 4194, map: 4196, services: 4197, saves: 4198, sound: 4199, frontier: 4200 }[which] ?? 4191, URL_ = `http://localhost:${PORT}/igra/`, OUT = 'e2e/out/';
 mkdirSync(OUT, { recursive: true });
 // A plain static server on a sub-path: dist/ needs no server rules and no domain root.
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
@@ -68,7 +68,7 @@ async function ui() {
   await p.keyboard.press('KeyM'); await p.locator('.mapc').click({ position: { x: 420, y: 420 } }); await p.keyboard.press('Escape'); ok(await until(async () => (await txt(p, '.tr .quest')).includes('Waypoint')), 'a waypoint from the map shows in the HUD');
 await p.keyboard.down('KeyW'); await p.waitForTimeout(400); await p.evaluate(() => window.dispatchEvent(new Event('blur'))); ok(await until(() => p.locator('#m-pause').isVisible()), 'losing focus pauses the game'); await p.keyboard.press('Escape'); const d1 = await dist(p); await p.waitForTimeout(700); ok(Math.abs((await dist(p)) - d1) <= 1, 'no stuck key after returning'); await p.keyboard.up('KeyW');
   await p.keyboard.press('Escape'); const c0 = await txt(p, '.place'); await p.waitForTimeout(1500); ok((await txt(p, '.place')) === c0, 'pause stops the clock'); await p.keyboard.press('Escape');
-  ok(await save(p), 'saving to slot 1'); const json = await exported(p); ok(JSON.parse(json).schemaVersion === 2, 'the export is readable JSON');
+  ok(await save(p), 'saving to slot 1'); const json = await exported(p); ok(JSON.parse(json).schemaVersion === 3, 'the export is readable JSON');
   await btn(p, 'Import Save').click(); await p.locator('#m-import textarea').fill('{"bad":1}'); await btn(p, 'Check and Import').click(); ok(await until(() => p.getByText('Import failed', { exact: false }).isVisible()), 'a broken import is refused with a reason');
   await p.locator('#m-import textarea').fill(json); await p.locator('#m-import select').selectOption('slot3'); await btn(p, 'Check and Import').click(); ok(await until(async () => (await p.locator('[data-slot=slot3]').innerText()).includes('Day 1')), 'a valid import writes to the chosen slot');
   await p.locator('#m-saves .x').click(); await btn(p, 'Main Menu').click(); if (await btn(p, 'Save and Leave').isVisible().catch(() => false)) await btn(p, 'Save and Leave').click(); await p.waitForSelector('.menu'); ok(await btn(p, 'Continue').isVisible(), 'the menu offers Continue');
@@ -122,7 +122,7 @@ async function map() {
   const a = await hs(); await tp('touchStart', 30); for (const d of [45, 60, 80, 100]) await tp('touchMove', d); await tp('touchEnd'); await t.waitForTimeout(150); ok((await hs()) !== a && !(await t.getByText('Waypoint set', { exact: false }).count()), 'pinching zooms and sets no waypoint'); await t.screenshot({ path: OUT + 'map-touch.png' }); await c.close();
 }
 async function services() {
-  const p = await open(); const money = async () => Math.round(Number((await txt(p, '.money')).replace(/[^\d.]/g, '')) * 100);
+  const p = await open(); const money = async () => Math.round(Number((await txt(p, '#hud .tl span.money')).replace(/[^\d.]/g, '')) * 100);
   const talk = async (yes) => { await p.keyboard.press('KeyE'); if (!(await until(() => p.locator('.talk').isVisible(), 4000))) return false; const o = p.locator('.talk li button', { hasText: yes }); if (!(await o.count())) return false; await o.first().click(); return true; };
   await withSave(p, place(23.6, 27.6, 0, { moneyCents: 30000, nourishment: 40, rest: 30, hp: 60 })); const spots = [[23.6, 27.6], [24.5, 28], [26, 27], [27.5, 26.5]];
   let near = false; for (const [x, z] of spots) { for (const [k, ms] of [['KeyA', 0], ['KeyW', 350], ['KeyA', 350], ['KeyS', 500], ['KeyD', 350]]) { if (ms) { await p.keyboard.down(k); await p.waitForTimeout(ms); await p.keyboard.up(k); await p.waitForTimeout(200); } near = await p.locator('.prompt', { hasText: 'Harriet' }).isVisible(); if (near) break; } if (near) break; await menuBack(p); await withSave(p, place(x, z, Math.PI, { moneyCents: 30000, nourishment: 40, rest: 30, hp: 60 })); near = await p.locator('.prompt', { hasText: 'Harriet' }).isVisible(); if (near) break; }
@@ -143,7 +143,21 @@ async function services() {
 /** A genuine 1.0 save, exported before this update existed. */
 async function saves() {
   const p = await open(), old = await readFile('src/tests/fixtures/v1/m01-saloon.json', 'utf8'), o = JSON.parse(old); base = old; await withSave(p, () => old); ok((await txt(p, '.money')).replace(/[^\d]/g, '') === String(o.player.moneyCents), 'a 1.0 save keeps its money');
-  ok(await save(p), 'it can be saved again'); const n = JSON.parse(await exported(p)); ok(n.schemaVersion === 2 && n.player.nourishment > 0, 'it is now a schema 2 save'); ok(JSON.stringify(Object.keys(o.quests)) === JSON.stringify(Object.keys(n.quests)) && JSON.stringify(o.player.weapons) === JSON.stringify(n.player.weapons) && JSON.stringify(o.campaign.evidenceIds) === JSON.stringify(n.campaign.evidenceIds), 'quests, weapons and evidence are unchanged'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
+  ok(await save(p), 'it can be saved again'); const n = JSON.parse(await exported(p)); ok(n.schemaVersion === 3 && n.player.nourishment > 0, 'it is now a schema 3 save'); ok(Object.keys(o.quests).every((k) => n.quests[k] && n.quests[k].status === o.quests[k].status && n.quests[k].stageId === o.quests[k].stageId) && JSON.stringify(o.player.weapons) === JSON.stringify(n.player.weapons) && JSON.stringify(o.campaign.evidenceIds) === JSON.stringify(n.campaign.evidenceIds), 'quests, weapons and evidence are unchanged'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
+  await p.context().close();
+}
+/** Version 1.2: a finished 1.1 campaign continues into the Frontier Accord. */
+async function frontier() {
+  const p = await open(); base = await readFile('src/tests/fixtures/v2/campaign-done.json', 'utf8');
+  const at = async (x, z, h) => { await p.reload(); await p.waitForSelector('.menu'); await withSave(p, (s) => { s.player.position = { x, y: 0, z }; s.player.lastSafePosition = { ...s.player.position }; s.player.mounted = false; s.world.timeMinutes = h * 60; s.world.weather = 'clear'; s.law.wantedLevel = 0; s.law.bountyCents = 0; s.player.moneyCents = 5000; return s; }); };
+  const hud = (t) => until(async () => (await p.locator('.prompts').innerText()).toLowerCase().includes(t.toLowerCase()), 9000), money = async () => Number((await txt(p, '#hud .tl span.money')).replace(/[^\d]/g, '')), talk = p.locator('.talk'), say = (t) => talk.getByRole('button', { name: t }).first().click();
+  await at(89.1, 49.4, 5.3); ok(await money() === 5000, 'a finished 1.1 save opens'); await p.keyboard.press('KeyJ'); await p.getByRole('tab', { name: 'Story So Far' }).click(); ok(/Gray Lantern affair ended/.test(await txt(p, '#m-journal')), 'the journal tells the story so far'); await p.keyboard.press('Escape');
+  ok(await hud('Sit down'), 'a bench offers a seat'); await p.keyboard.press('KeyE'); ok(await hud('Stand up'), 'the player sits'); await p.keyboard.down('KeyW'); await p.waitForTimeout(500); await p.keyboard.up('KeyW'); ok(await until(async () => !(await p.locator('.prompts').innerText()).includes('stand up')), 'walking gets up again');
+  await p.keyboard.press('KeyM'); for (let i = 0; i < 8; i++) await btn(p, 'Zoom In').click(); ok(await p.locator('#m-map canvas').isVisible() && (await txt(p, '#m-map')).includes('Discover'), 'the map zooms to the streets and filters discoveries'); await p.screenshot({ path: OUT + 'frontier-map.png' }); await p.keyboard.press('Escape');
+  await at(-15.5, 18.7, 10); ok(await hud('Talk'), 'Miriam is at the bar'); await p.keyboard.press('KeyE'); await say('Has anything happened'); ok(/Helen Price/.test(await talk.innerText()), 'she speaks of Helen Price'); await say("I'll go and see her"); ok(await until(async () => /Morning After/.test(await txt(p, '.tr'))), 'the first chapter of the accord begins');
+  await p.waitForTimeout(500); await p.keyboard.press('KeyE'); await say('Let me ask you something'); await say('Can you give me directions'); await say('A doctor'); ok(/meters|standing in front/.test(await talk.innerText()), 'directions name a distance and a way'); await say('Mark it on my map'); await p.waitForTimeout(300);
+  await at(99.9, -12, 10); ok(await hud('timetable') || await hud('Read'), 'the coach timetable can be read'); await p.keyboard.press('KeyE'); const row = talk.getByRole('button', { name: 'Rivermark Landing' }), price = Math.round(Number((await row.innerText()).match(/\$([\d.]+)/)[1]) * 100); await row.click();
+  ok(await until(async () => /Rivermark/.test(await txt(p, '.place')), 15000), 'the coach arrives in Rivermark'); ok(Math.abs(await money() - (5000 - price)) <= 100, `the fare of ${price} cents is paid once`); await p.screenshot({ path: OUT + 'frontier-rivermark.png' });
   await p.context().close();
 }
 /** Sound: count what the page really starts. */
@@ -157,6 +171,6 @@ async function sound() {
   for (let i = 0; i < 3; i++) { await btn(s, 'Continue').click(); await s.waitForSelector('#hud:not([hidden])'); await s.waitForTimeout(250); await s.keyboard.press('Escape'); await btn(s, 'Main Menu').click(); if (await btn(s, 'Save and Leave').isVisible().catch(() => false)) await btn(s, 'Save and Leave').click(); await s.waitForSelector('.menu'); } const s3 = await snd(); ok(s3.loops === 6 && s3.ctx.length === 1, 'reloading a game never adds sound loops');
   await q.close();
 }
-try { for (const [n, f] of Object.entries({ game, weapons, interface: ui, edge, map, services, saves, sound })) if (which === 'all' || which === n) await f(); } catch (e) { for (const c of browser.contexts()) for (const q of c.pages()) await q.screenshot({ path: OUT + 'abort-' + which + '.png' }).catch(() => undefined); ok(false, 'aborted: ' + e.message.split('\n').slice(0, 4).join(' ')); }
+try { for (const [n, f] of Object.entries({ game, weapons, interface: ui, edge, map, services, saves, sound, frontier })) if (which === 'all' || which === n) await f(); } catch (e) { for (const c of browser.contexts()) for (const q of c.pages()) await q.screenshot({ path: OUT + 'abort-' + which + '.png' }).catch(() => undefined); ok(false, 'aborted: ' + e.message.split('\n').slice(0, 4).join(' ')); }
 ok(!errors.length, 'clean console, no external requests' + (errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''));
 await browser.close(); srv.close(); console.log(bad ? `FAILED: ${bad}` : 'ALL PASSED'); process.exit(bad ? 1 : 0);
