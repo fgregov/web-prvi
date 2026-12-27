@@ -4,10 +4,10 @@ import { CATS, PLACES, type PlaceCat } from '../world/places';
 import { POIS } from '../world/worldDefinition';
 import { PLACE_ICON, clear, h, icon } from './dom';
 import { drawFrame, drawMarkers, type Filters, type Hit } from './map';
+import { openState } from './hours';
 import { MapView } from './mapView';
 
 const metres = (d: number) => (d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m');
-export const openState = (hours: [number, number] | undefined, hour: number) => (!hours ? 'Open all day' : hour >= hours[0] && hour < hours[1] ? `Open until ${hours[1]}:00` : `Closed. Opens at ${hours[0]}:00`);
 
 /** The county map. It only reads world data and asks the simulation to set waypoints or travel. */
 export function mapBody(app: App, close: () => void): HTMLElement {

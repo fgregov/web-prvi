@@ -1,0 +1,1 @@
+export const openState = (hours: [number, number] | undefined, hour: number) => (!hours ? 'Open all day' : hour >= hours[0] && hour < hours[1] ? `Open until ${hours[1]}:00` : `Closed. Opens at ${hours[0]}:00`);

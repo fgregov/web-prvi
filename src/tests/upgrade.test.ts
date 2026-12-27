@@ -85,6 +85,23 @@ describe('daily life', () => {
     for (const n of NPCS.filter((q) => q.critical && !q.if)) expect(g.actor(n.id)?.hidden, n.id).toBe(false);
   });
   it('leaving a place releases its people and spots', () => { const b = mk(12), g = b.g; poiAt(g, 'last_ember'); run(b, 2); expect(g.life.reserved.size).toBeGreaterThan(5); poiAt(g, 'pineglass'); run(b, 2); expect(g.actors.filter((a) => a.folk && a.poi === 'last_ember').length).toBe(0); expect([...g.life.reserved.values()].every((r) => g.actor(r.by))).toBe(true); });
+  it('people do not stand inside one another', () => {
+    const b = mk(11), g = b.g; poiAt(g, 'last_ember'); run(b, 10); const bad = new Map<string, number>();
+    for (let k = 0; k < 40; k++) { run(b, 1); const l = g.actors.filter((a) => a.kind === 'human' && !a.hidden && !a.ride && Math.hypot(a.x, a.z - 40) < 90); for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const k2 = l[i]!.id + '+' + l[j]!.id; bad.set(k2, Math.hypot(l[i]!.x - l[j]!.x, l[i]!.z - l[j]!.z) < 0.3 ? (bad.get(k2) ?? 0) + 1 : 0); } expect([...bad].filter(([, n]) => n >= 6), 'second ' + k).toEqual([]); }
+  }, 60000);
+  it('a resident moves between several jobs and places during a day', () => {
+    const b = mk(6.5), g = b.g; b.maxMs = 60000; poiAt(g, 'bellweather'); const seen = new Map<string, Set<string>>();
+    for (let h = 0; h < 14; h++) for (let k = 0; k < 6; k++) { run(b, 10); for (const a of g.actors) if (a.folk && a.station && a.poi === 'bellweather') { if (!seen.has(a.id)) seen.set(a.id, new Set()); seen.get(a.id)!.add(a.station); } }
+    expect(seen.size).toBeGreaterThanOrEqual(3); expect(Math.max(...[...seen.values()].map((v) => v.size))).toBeGreaterThanOrEqual(3); expect([...seen.values()].filter((v) => v.size >= 2).length).toBeGreaterThanOrEqual(2);
+  }, 60000);
+  it('a resident trapped in a wall finds the way out or is set down at the goal', () => {
+    const b = mk(11), g = b.g; poiAt(g, 'last_ember'); run(b, 4); const a = g.actors.find((q) => q.folk && q.path.length)! ?? g.actors.find((q) => q.folk)!; const w = BUILDINGS.find((q) => q.id === 'church')!;
+    a.x = w.x; a.z = w.z; a.path = [[w.x + 30, w.z]]; a.pi = 0; a.st = 'travel'; a.goal = 'station'; run(b, 40); expect(world.walkable(a.x, a.z, 0.2)).toBe(true); expect(a.tries).toBeLessThan(20);
+  });
+  it('a story character who wandered off can still be found, marked and spoken to', () => {
+    const b = mk(11), g = b.g; poiAt(g, 'last_ember'); run(b, 1); const m = g.actor('miriam')!; m.x = -300; m.z = 100; m.path = []; run(b, 30); const q = NPCS.find((n) => n.id === 'miriam')!; expect(m.hidden).toBe(false);
+    const pos = g.quests.tracked()?.objectives[0]?.pos; if (pos) expect(Math.min(Math.hypot(pos[0] - m.x, pos[1] - m.z), Math.hypot(m.x - q.work[0], m.z - q.work[1]))).toBeLessThan(6); g.talkTo(m); expect(g.dialogue).toBeTruthy();
+  });
   it('IDs are unique and nobody shares a name with a story character', () => { const ids = [...NPCS, ...FOLK].map((f) => f.id), names = [...NPCS, ...FOLK].map((f) => f.name); expect(new Set(ids).size).toBe(ids.length); expect(new Set(names).size).toBe(names.length); });
 });
 

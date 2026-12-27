@@ -14,7 +14,7 @@ export interface Quality { shadows: number; ratio: number; view: number; grass: 
 export const QUALITY: Record<'low' | 'medium' | 'high', Quality> = {
   low: { shadows: 0, ratio: 0.85, view: 300, grass: 0, particles: 0.4, detail: 16 },
   medium: { shadows: 1024, ratio: 1.25, view: 480, grass: 2600, particles: 0.8, detail: 32 },
-  high: { shadows: 2048, ratio: 2, view: 700, grass: 6000, particles: 1, detail: 55 },
+  high: { shadows: 2048, ratio: 2, view: 700, grass: 6000, particles: 1, detail: 36 },
 };
 
 const win2 = (g: Geo, gl: Geo, x: number, wy: number, z: number, trim: number) => { const o = Math.sign(x); g.box(x + o * 0.13, wy, z, 0.1, 1.5, 1.26, trim); gl.box(x + o * 0.17, wy, z, 0.06, 1.25, 1, 0xffffff); g.box(x + o * 0.2, wy, z, 0.05, 1.25, 0.06, trim); };

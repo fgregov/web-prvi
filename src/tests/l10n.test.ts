@@ -6,7 +6,7 @@ import { MAIN_ORDER, QUESTS } from '../content/quests';
 const root = path.resolve(__dirname, '..');
 const files = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'tests' ? [] : files(path.join(d, e.name))) : /\.(ts|css)$/.test(e.name) ? [path.join(d, e.name)] : []));
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
-const WORDS = /['"`>][^'"`<\n]*\b(nije|nema|nemaš|možeš|tvoj|igra|igru|spremi|učitaj|karta|konj|konja|novac|soba|dan|sati|zdravlje|kupi|prodaj|zatvori|postavke|razgovaraj|pritisni|tipka|tipkom|odredište|ovdje|samo|kako|što|ili|već)\b[^'"`<\n]*['"`<]/i;
+const WORDS = /['"`>][^'"`<\n]*\b(nije|nema|nemaš|možeš|tvoj|igra|igru|spremi|učitaj|karta|konj|konja|novac|soba|dan|sati|zdravlje|kupi|prodaj|zatvori|postavke|razgovaraj|pritisni|tipka|tipkom|odredište|ovdje|samo|kako|što|ili|već|uzbuna|pucanj|pad|vrata|zvižduk|netko|pogreška|poziva|korak|slot \d zauzet|nastavi|početak|kraj|rzanje)\b[^'"`<\n]*['"`<]/i;
 
 describe('English localization', () => {
   it('no Croatian text is left in code outside the legacy save table', () => {

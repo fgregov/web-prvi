@@ -19,6 +19,8 @@ try {
   const app = new App(canvas, ui);
   await app.boot(async (t, k) => { text.textContent = t + '…'; bar.style.transform = `scaleX(${k})`; await frame(); });
   load.remove();
+  // Developer view (F3): never part of a production build
+  if (import.meta.env.DEV) void import('./app/debug').then((m) => m.debugView(app, ui));
 } catch (e) {
   console.error(e);
   const gl = e instanceof Error && /webgl/i.test(e.message);

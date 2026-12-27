@@ -16,7 +16,7 @@ export class MapView {
   zoomAt(k: number, X = this.W / 2, Y = this.H / 2) { const [x, z] = this.toWorld(X, Y); this.ppm = Math.max(this.min, Math.min(this.max, this.ppm * k)); this.cx = x - (X - this.W / 2) / this.ppm; this.cz = z - (Y - this.H / 2) / this.ppm; this.clamp(); }
   pan(dX: number, dY: number) { this.cx -= dX / this.ppm; this.cz -= dY / this.ppm; this.clamp(); }
   fit() { this.cx = this.cz = 0; this.ppm = this.min; this.clamp(); }
-  center(x: number, z: number, ppm = Math.max(this.ppm, 1.1)) { this.cx = x; this.cz = z; this.ppm = ppm; this.clamp(); }
+  center(x: number, z: number, ppm = Math.max(this.ppm, 2)) { this.cx = x; this.cz = z; this.ppm = ppm; this.clamp(); }
   /** A round distance whose bar is between 60 and 150 px long. */
   scale(): { metres: number; px: number } { for (const m of [10, 20, 50, 100, 200, 500, 1000]) if (m * this.ppm >= 60) return { metres: m, px: m * this.ppm }; return { metres: 1000, px: 1000 * this.ppm }; }
 }

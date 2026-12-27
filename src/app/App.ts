@@ -30,7 +30,7 @@ export class App {
   saves!: SaveManager; sim: Sim | null = null; mapImage!: HTMLCanvasElement;
   mapFilters = defaultFilters(); mapLegend = true;
   onResizeMap: (() => void) | undefined; refreshSaves: (() => Promise<void>) | undefined;
-  private world!: World; private nav!: Nav; private r!: SceneRenderer;
+  private world!: World; private nav!: Nav; r!: SceneRenderer;
   private mode: 'loading' | 'menu' | 'playing' = 'loading';
   private backdrop: Sim | null = null; private menuEl: HTMLElement | null = null;
   private acc = 0; private lastT = 0; private menuT = 0; private savedAt = 0; private autoT = 0; private shake = 0; private fps = 60; private slowT = 0; private slowTold = false; private lost = false; private busy = false;
