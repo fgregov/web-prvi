@@ -4,6 +4,7 @@ import { newGameState, type EndingId, type ExpansionEndingId, type GameSave, typ
 import { Sim } from '../systems/Sim';
 import { SaveManager, openRepository, toState, type SlotId } from '../systems/SaveSystem';
 import { dist2 } from '../core/math';
+import { desktop } from '../core/platform';
 import { BUILDINGS } from '../world/layout';
 import { World } from '../world/World';
 import { Nav } from '../world/nav';
@@ -49,6 +50,8 @@ export class App {
       lockFailed: () => this.sim?.toast("The pointer can't be locked here. Drag with the mouse to turn the camera.", 'info'), lockLost: () => { if (this.gameplay()) this.screens.pause(); },
       captureKey: (c) => { if (!this.screens.capture) return false; this.screens.capture(c); return true; },
     }, () => this.settings);
+    // The Windows version waits for this before it closes
+    desktop()?.onClosing(async () => { this.audio.suspend(true); if (this.sim && !this.saveBlock()) await this.saveTo('auto'); });
     this.touch = new Touch(ui, this.input, (a) => this.action(a), () => this.fire(), () => this.escape());
     for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => this.audio.unlock(), { passive: true });
     addEventListener('resize', () => { this.r?.resize(); this.onResizeMap?.(); });

@@ -127,12 +127,12 @@ export class LifeSystem {
     const g = this.g, f = this.folkById.get(a.id);
     if (!f) return;
     if (!this.awake(f)) {
-      if (a.goal !== 'home') { this.releaseBy(a.id); delete a.station; const q = this.door(f); if (this.go(a, q[0], q[1])) a.goal = 'home'; return; }
+      if (a.goal !== 'home') { if (g.tables.holds(a.id)) return; this.releaseBy(a.id); delete a.station; const q = this.door(f); if (this.go(a, q[0], q[1])) a.goal = 'home'; return; }
       if (!a.path.length && !a.hidden && d > 1.4) { a.hidden = true; a.st = 'idle'; delete a.act; }
       return;
     }
     if (a.goal === 'home') { if (this.budget < 1) return; this.assign(a, f, false); return; }
-    if (a.block !== this.block(f) && !a.path.length) { if (this.budget < 1) return; this.assign(a, f, false); if (a.goal === 'station' && !a.path.length && a.st !== 'idle') a.legT = 0; return; }
+    if (a.block !== this.block(f) && !a.path.length && !g.tables.holds(a.id)) { if (this.budget < 1) return; this.assign(a, f, false); if (a.goal === 'station' && !a.path.length && a.st !== 'idle') a.legT = 0; return; }
     const s = a.station ? STATION[a.station] : undefined;
     if (!s) {
       if (a.goal === 'station') { this.assign(a, f, false); return; }

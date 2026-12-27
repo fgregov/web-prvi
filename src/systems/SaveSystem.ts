@@ -5,12 +5,13 @@ import { MAIN_ORDER, QUESTS } from '../content/quests';
 import { EXPANSION_ORDER } from '../content/frontier';
 import { hashStr } from '../core/rng';
 import { APP_VERSION, EXPANSION_START, SCHEMA_VERSION, WELLBEING_START, type GameSave, type GameState } from '../state';
+import { desktop, type DesktopBridge } from '../core/platform';
 import { POIS, WORLD } from '../world/worldDefinition';
 
 export const SLOTS = ['auto', 'slot1', 'slot2', 'slot3'] as const;
 export type SlotId = (typeof SLOTS)[number];
-/** `slot:v1` and `slot:v2` keep the untouched pre-migration record of a slot. */
-export type SaveKey = SlotId | `${SlotId}:v1` | `${SlotId}:v2`;
+/** `slot:v1`, `slot:v2` and `slot:v3` keep the untouched pre-migration record of a slot. */
+export type SaveKey = SlotId | `${SlotId}:v1` | `${SlotId}:v2` | `${SlotId}:v3`;
 export class SaveError extends Error {}
 
 const canon = (v: unknown): string => {
@@ -69,6 +70,16 @@ function v2to3(r: Rec): Rec {
   n['checksum'] = checksum(n as unknown as GameSave);
   return n;
 }
+/**
+ * Schema 3 (version 1.2) -> 4 (version 1.3): the map is larger and holds new places, stories and lodges. Every old value keeps
+ * its meaning and its coordinates; the new number only stops an older game from opening a save that names places it lacks.
+ */
+function v3to4(r: Rec): Rec {
+  if (checksum(r as unknown as GameSave) !== r['checksum']) fail('The integrity check failed. The file is damaged or has been altered.');
+  validateCore(r); validateV2(r);
+  const n = structuredClone(r); n['schemaVersion'] = 4; n['checksum'] = checksum(n as unknown as GameSave);
+  return n;
+}
 /** Brings an older record up to the current schema. Never modifies its argument. */
 export function migrateSave(raw: unknown): Rec {
   let r = rec(raw, 'root');
@@ -78,6 +89,7 @@ export function migrateSave(raw: unknown): Rec {
   if ((v as number) < 1) fail('Unsupported old version.');
   if (v === 1) r = v1to2(r);
   if (r['schemaVersion'] === 2) r = v2to3(r);
+  if (r['schemaVersion'] === 3) r = v3to4(r);
   return r;
 }
 export function validateSave(raw: unknown): GameSave {
@@ -182,7 +194,16 @@ export class MemRepo implements SaveRepository {
   async put(k: SaveKey, v: GameSave) { this.m.set(k, structuredClone(v)); }
   async del(k: SaveKey) { this.m.delete(k); }
 }
+/** Windows version: one checked file per slot in the user's own data folder, written by the desktop shell. */
+export class DesktopRepo implements SaveRepository {
+  readonly kind = 'files';
+  constructor(private d: Pick<DesktopBridge, 'getSave' | 'putSave' | 'deleteSave'>) {}
+  async get(k: SaveKey) { const t = await this.d.getSave(k); return t === null ? undefined : (JSON.parse(t) as unknown); }
+  async put(k: SaveKey, v: GameSave) { await this.d.putSave(k, JSON.stringify(v)); }
+  async del(k: SaveKey) { await this.d.deleteSave(k); }
+}
 export async function openRepository(): Promise<SaveRepository> {
+  const d = desktop(); if (d) return new DesktopRepo(d);
   try {
     const db = await new Promise<IDBDatabase>((res, rej) => {
       const q = indexedDB.open(DB, 1), to = setTimeout(() => rej(new Error('timeout')), 3000);
@@ -206,7 +227,7 @@ export class SaveManager {
       const created = isRec(prev) && typeof prev['createdAt'] === 'string' ? prev['createdAt'] : undefined;
       const s = validateSave(serialize(snap, slot, created));
       // First write over an older record: keep the original beside it.
-      if (isRec(prev) && (prev['schemaVersion'] === 1 || prev['schemaVersion'] === 2)) await this.repo.put(`${slot}:v${prev['schemaVersion']}`, prev as unknown as GameSave);
+      if (isRec(prev) && [1, 2, 3].includes(prev['schemaVersion'] as number)) await this.repo.put(`${slot}:v${prev['schemaVersion'] as 1 | 2 | 3}`, prev as unknown as GameSave);
       await this.repo.put(slot, s);
       return s;
     };

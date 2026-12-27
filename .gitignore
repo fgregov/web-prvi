@@ -6,3 +6,4 @@ dist-single/
 e2e/out/
 __pycache__/
 .voice/
+dist-desktop/

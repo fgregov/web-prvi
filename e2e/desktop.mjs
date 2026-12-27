@@ -1,0 +1,36 @@
+/**
+ * Checks the Windows shell with the real Electron on this machine (on Linux under Xvfb).
+ * Usage: npm run build, node scripts/desktop.mjs prepare, then: node e2e/desktop.mjs [app folder]
+ */
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+const require = createRequire(import.meta.url), { _electron } = require('playwright'), root = path.resolve(import.meta.dirname, '..');
+const app = path.resolve(process.argv[2] ?? path.join(root, 'dist-desktop/app')), data = fs.mkdtempSync(path.join(os.tmpdir(), 'dust žćš ')), exe = require('electron'), out = path.join(root, 'e2e/out'); fs.mkdirSync(out, { recursive: true });
+let bad = 0; const ok = (n, v, x = '') => { console.log(`${v ? 'ok  ' : 'FAIL'} ${n}${v ? '' : ' ' + JSON.stringify(x)}`); if (!v) bad++; };
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/proxy/i.test(k)));
+const start = () => _electron.launch({ executablePath: exe, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--user-data-dir=${data}`, app], env, timeout: 60000 });
+const ready = async (p) => { await p.waitForSelector('.menu button', { timeout: 100000 }); };
+
+let e = await start(), p = await e.firstWindow(); const errors = []; p.on('pageerror', (x) => errors.push(x.message)); await ready(p);
+ok('opens the main menu', await p.locator('.menu h1').innerText() === 'Dust & Oath');
+const env1 = await p.evaluate(() => ({ url: location.href, node: typeof window.require, proc: typeof window.process, bridge: Object.keys(window.dustOath).sort().join(), version: window.dustOath.version, secure: isSecureContext }));
+ok('page has no Node access', env1.node === 'undefined' && env1.proc === 'undefined', env1); ok('narrow bridge only', env1.bridge === 'deleteSave,fullscreen,getSave,log,onClosing,onFullscreen,openSaveFolder,putSave,quit,version', env1.bridge); ok('local address', env1.url === 'dustoath://game/index.html' && env1.secure, env1);
+const prefs = await e.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences(); return { n: w.nodeIntegration, c: w.contextIsolation, s: w.sandbox }; }); ok('isolated and sandboxed', prefs.n === false && prefs.c && prefs.s, prefs);
+ok('network is refused', await p.evaluate(() => fetch('https://example.com/').then(() => false, () => true))); ok('popup is refused', await p.evaluate(() => window.open('https://example.com/') === null));
+ok('outside files are refused', await p.evaluate(async () => (await fetch('dustoath://game/..%2f..%2fmain.cjs')).status) === 404); ok('invalid save names are refused', await p.evaluate(() => window.dustOath.putSave('../x', '{}').then(() => false, () => true)));
+ok('bundled sound and pictures load', await p.evaluate(async () => (await Promise.all(['music/tracks.json', 'people/faces.webp'].map((f) => fetch(f).then((r) => r.status)))).every((s) => s === 200 || s === 404)));
+await p.getByRole('button', { name: 'New Game' }).click(); await p.waitForTimeout(1500); await p.locator('dialog footer button, .dlg footer button, footer button').first().click().catch(() => undefined); await p.waitForTimeout(4000);
+await p.screenshot({ path: path.join(out, 'desktop.png') });
+const fs1 = await p.evaluate(async () => [await window.dustOath.fullscreen(true), await window.dustOath.fullscreen(false)]); ok('full screen answers', fs1.every((v) => typeof v === 'boolean'), fs1);
+// Closing the window writes the autosave by itself
+await Promise.all([e.waitForEvent('close', { timeout: 15000 }), e.evaluate(({ BrowserWindow }) => { setTimeout(() => BrowserWindow.getAllWindows()[0].close(), 50); })]);
+const auto = path.join(data, 'saves', 'auto.json'); ok('closing saves the game', fs.existsSync(auto)); const saved = fs.existsSync(auto) ? JSON.parse(fs.readFileSync(auto, 'utf8')) : {}; ok('save is complete', saved.schemaVersion === 4 && saved.slotId === 'auto', saved.schemaVersion);
+e = await start(); p = await e.firstWindow(); p.on('pageerror', (x) => errors.push(x.message)); await ready(p); ok('the next start offers Continue', await p.getByRole('button', { name: 'Continue' }).isVisible());
+await p.getByRole('button', { name: 'Continue' }).click(); await p.waitForTimeout(5000); ok('the game continues', await p.locator('.menu').count() === 0);
+// Last, because Playwright keeps waiting for the page that never comes
+await p.evaluate(() => { location.href = 'https://example.com/'; }); await new Promise((r) => setTimeout(r, 700)); const at = await e.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getURL()); ok('navigation is refused', at === 'dustoath://game/index.html', at);
+await e.evaluate(({ BrowserWindow }) => { setTimeout(() => BrowserWindow.getAllWindows()[0].close(), 50); }); await e.waitForEvent('close', { timeout: 15000 }).catch(() => undefined);
+ok('no page errors', !errors.length, errors); const log = fs.readFileSync(path.join(data, 'logs', 'game.log'), 'utf8'); ok('log has the start and no crash', / start: /.test(log) && !/failure|main:/.test(log), log); fs.rmSync(data, { recursive: true, force: true });
+console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

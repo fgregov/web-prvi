@@ -26,6 +26,8 @@ export class CardTables {
       this.step(t, dt);
     }
   }
+  /** Nobody gets up in the middle of a round; the next change of plans waits until it is played out. */
+  holds(id: string) { for (const t of this.tables.values()) if (t.phase !== 'wait' && t.phase !== 'rest' && t.seats.some((s) => s.id === id)) return true; return false; }
   private beat(t: Table, seat: number, k: 'deal' | 'play' | 'show' | 'take', v: number) { const a = this.g.actor(t.seats[seat]?.id ?? ''); if (a) a.beat = { k, t: v }; }
   private still(t: Table) { for (const s of t.seats) { const a = this.g.actor(s.id); if (a) delete a.beat; } }
   private end(t: Table, drop = false) { this.still(t); if (drop) this.tables.delete(t.def.id); else { t.phase = 'wait'; t.t = 3; t.seats = []; t.down = []; } }

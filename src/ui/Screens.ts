@@ -14,6 +14,7 @@ import { mapBody } from './MapScreen';
 import { LANDMARKS } from '../world/landmarks';
 import { REGIONS, regionId } from '../world/outlands';
 import { POIS } from '../world/worldDefinition';
+import { desktop } from '../core/platform';
 import { INNS } from '../content/inns';
 import { levelName } from '../systems/WellbeingSystem';
 import type { SleepChoice } from '../systems/LodgingSystem';
@@ -82,7 +83,7 @@ export class Screens {
       h('nav', { 'aria-label': 'Main menu' },
         hasSave && h('button', { class: 'pri', click: () => void a.continueGame() }, 'Continue'),
         h('button', { class: hasSave ? '' : 'pri', click: () => (hasSave ? this.confirm('New Game', 'A new game will overwrite the autosave. Manual slots stay untouched.', 'Start Over', () => a.newGame()) : a.newGame()) }, 'New Game'),
-        h('button', { click: () => void this.saves('load') }, 'Load Game'), h('button', { click: () => this.settings() }, 'Settings'), h('button', { click: () => this.controls() }, 'Controls')),
+        h('button', { click: () => void this.saves('load') }, 'Load Game'), h('button', { click: () => this.settings() }, 'Settings'), h('button', { click: () => this.controls() }, 'Controls'), desktop() && h('button', { click: () => void desktop()!.quit() }, 'Quit to Windows')),
       h('p', { class: 'notice' }, 'This story deals with forced labor, exploitation and violence, without graphic scenes. The plot, places and characters are fictional.'));
   }
   intro(done: () => void) {
@@ -118,7 +119,7 @@ export class Screens {
             s?.ok && h('button', { click: () => void this.exportSlot(id) }, 'Export'), id !== 'auto' && s && h('button', { click: () => this.confirm('Delete this save?', SLOT_NAMES[id] + ' will be permanently deleted.', 'Delete', () => void a.saves.del(id).then(render)) }, 'Delete'))));
       });
     };
-    this.open('saves', mode === 'save' ? 'Save Game' : 'Load Game', [msg, list, a.saves.repo.kind === 'memory' ? h('p', { class: 'why' }, "Permanent storage isn't allowed here. Saves disappear when you close the page, so export them.") : h('p', { class: 'dim' }, `Saves stay in this browser (${a.saves.repo.kind}). Export them if you want a copy.`)], { foot: [h('button', { click: () => this.importSave() }, 'Import Save')] });
+    this.open('saves', mode === 'save' ? 'Save Game' : 'Load Game', [msg, list, a.saves.repo.kind === 'memory' ? h('p', { class: 'why' }, "Permanent storage isn't allowed here. Saves disappear when you close the page, so export them.") : desktop() ? h('p', { class: 'dim' }, 'Saves are files in your own Windows profile and stay there when the game is updated or removed. Saves from the browser version can be brought over with Export there and Import here. ', h('button', { click: () => void desktop()!.openSaveFolder() }, 'Open the Saves Folder')) : h('p', { class: 'dim' }, `Saves stay in this browser (${a.saves.repo.kind}). Export them if you want a copy.`)], { foot: [h('button', { click: () => this.importSave() }, 'Import Save')] });
     await render();
     if (this.top?.id === 'saves') this.focusIn(this.top.el);
     a.refreshSaves = render;
@@ -150,9 +151,16 @@ export class Screens {
     const sel = <T extends string>(l: string, v: T, os: [T, string][], set: (v: T) => void) => h('label', { class: 'field' }, l, h('select', { on: { change: (e) => { set((e.target as HTMLSelectElement).value as T); ch(); } } }, os.map(([k, n]) => h('option', { value: k, selected: k === v }, n))));
     this.open('settings', 'Settings', [h('div', { class: 'cols' },
       h('div', {}, h('h2', {}, 'Graphics'), sel('Quality', s.quality, [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], (v) => (s.quality = v)), h('p', { class: 'dim' }, 'Changes shadows, view distance, grass, particles, crowd size and resolution.'), sel('Text size', s.textSize, [['m', 'Normal'], ['l', 'Large'], ['xl', 'Extra large']], (v) => (s.textSize = v)), chk('Sound captions', 'captions', 'Describes important sounds in text.'), chk('Passing remarks', 'barks', 'Short captions when townsfolk speak to you or each other.'), chk('Reduced motion', 'reducedMotion', 'Steadier camera, no gallop sway or widening view.'), chk('Reduced flashing', 'reduceFx'), range('Camera shake', 'shake', 0, 1),
+        desktop() && this.windowMode(),
         h('h2', {}, 'Sound'), range('Master', 'master', 0, 1), range('Sound Effects', 'effects', 0, 1), range('Horse', 'horse', 0, 1), range('Ambient', 'ambient', 0, 1), range('Voices', 'dialogue', 0, 1), range('Voices of passers-by', 'ambientVoice', 0, 1), range('Music in the saloons', 'music', 0, 1), chk('Mute everything', 'mute'),
         h('h2', {}, 'Conversations'), chk('Dialogue subtitles', 'subtitles', 'Lines without a recording are always shown.'), sel('Subtitle size', s.subSize, [['m', 'Normal'], ['l', 'Large'], ['xl', 'Extra large']], (v) => (s.subSize = v)), chk('Subtitle background', 'subBack'), chk('Continue automatically', 'autoAdvance', 'Goes on by itself when there is only one answer. You can always skip a voice with the interaction key.')),
       h('div', {}, h('h2', {}, 'Input'), range('Mouse sensitivity', 'sens', 0.2, 3), chk('Invert vertical axis', 'invertY'), chk('Toggle aim', 'aimToggle', 'Off: hold the right button or the key.'), chk('Lock the pointer while playing', 'pointerLock', 'Off: drag with the mouse to turn the camera.'), h('button', { click: () => this.controls() }, 'Change Keys')))], { cls: 'wide' });
+  }
+  /** Windows version only: full screen or a window; F11 and Alt+Enter do the same at any time. */
+  private windowMode(): HTMLElement {
+    const d = desktop()!, box = h('input', { type: 'checkbox', on: { change: () => { void d.fullscreen(box.checked).then((on) => { box.checked = on; }); } } }) as HTMLInputElement;
+    void d.fullscreen().then((on) => { box.checked = on; }); d.onFullscreen((on) => { box.checked = on; });
+    return h('label', { class: 'field chk' }, box, h('span', {}, 'Full screen', h('small', { class: 'dim' }, 'F11 or Alt+Enter switches at any time.')));
   }
   controls() {
     const a = this.app, box = h('div', { class: 'keys' });
