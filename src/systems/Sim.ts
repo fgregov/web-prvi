@@ -1,0 +1,475 @@
+import { HORSES, ITEMS, SERVICES, SHOPS } from '../content/items';
+import { NODES, hub, type Node } from '../content/dialogues';
+import { computeEnding, ENDINGS } from '../content/endings';
+import { EVIDENCE } from '../content/items';
+import { OBJECTS, type ObjDef } from '../content/objects';
+import { ESCORT, QUESTS } from '../content/quests';
+import { clamp, dist2, lerp, turnTo, wrapAngle, yawOf } from '../core/math';
+import { EventBus } from '../core/events';
+import { Rng } from '../core/rng';
+import type { EvidenceId, GameState, HorseState, RepScale, WeatherKind } from '../state';
+import type { World } from '../world/World';
+import type { Nav } from '../world/nav';
+import { BUILDINGS, doorPoint } from '../world/layout';
+import { POIS, WORLD, poiById } from '../world/worldDefinition';
+import { ActorSystem } from './ActorSystem';
+import { CombatSystem } from './CombatSystem';
+import { EconomySystem } from './EconomySystem';
+import { EncounterSystem } from './EncounterSystem';
+import { LawSystem } from './LawSystem';
+import { MiniGame } from './MiniGame';
+import { QuestSystem } from './QuestSystem';
+import type { Actor, Intent, SimEvents, ToastKind } from './types';
+
+export type Target = { kind: 'talk'; actor: Actor; label: string; prompt: string } | { kind: 'loot'; actor: Actor; label: string; prompt: string } | { kind: 'obj'; obj: ObjDef; label: string; prompt: string };
+const WEATHER_HR: Record<WeatherKind, string> = { clear: 'Vedro', dusty: 'Prašnjavo', overcast: 'Oblačno', rain: 'Kiša' };
+export const SAGE: [number, number][] = [];
+
+/** Fasada domenske simulacije. Bez DOM-a i THREE-a; cijela igra može se odigrati u testu. */
+export class Sim {
+  readonly bus = new EventBus<SimEvents>();
+  readonly quests: QuestSystem; readonly eco: EconomySystem; readonly law: LawSystem; readonly combat: CombatSystem;
+  readonly enc: EncounterSystem; readonly act: ActorSystem; readonly cards: MiniGame;
+  readonly rng: Rng;
+  actors: Actor[] = [];
+  private amap = new Map<string, Actor>();
+  dialogue: { node: Node; id: string; actor: string } | null = null;
+  lastTalk: Actor | undefined;
+  downed = false;
+  time = 0;
+  playerSpeed = 0; horseSpeed = 0; inWater = false;
+  prev = { x: 0, z: 0, yaw: 0, hx: 0, hz: 0, hyaw: 0 };
+  debug: string[] = [];
+  checkpoint: GameState | null = null;
+  private cpPending = '';
+  private talks = new Map<string, number>();
+  private restT = 0; private sprintLock = false; private safeT = 0; private boundT = 0; private horsePath: [number, number][] = []; private horseThink = 0; private horseStuck = 0;
+  moveYaw = 0;
+
+  constructor(readonly world: World, readonly nav: Nav, readonly s: GameState) {
+    this.rng = new Rng(s.world.rng);
+    this.quests = new QuestSystem(this); this.eco = new EconomySystem(this); this.law = new LawSystem(this); this.combat = new CombatSystem(this);
+    this.enc = new EncounterSystem(this); this.act = new ActorSystem(this); this.cards = new MiniGame(this);
+    for (const id of ['gate_main', 'gate_side']) world.col.setOff(id, !!s.world.flags[id]);
+    nav.invalidate('gray_lantern');
+    if (!SAGE.length) { const r = new Rng(77); for (let i = 0; i < 3000 && SAGE.length < 34; i++) { const x = r.range(-700, 700), z = r.range(-700, 700), rv = world.terrain.riverAt(x, z); if (rv > 18 && rv < 60 && world.walkable(x, z, 0.6) && !world.poiAt(x, z)) SAGE.push([x, z]); } }
+    if (s.mini) this.cards.close();
+    const p = s.player;
+    if (!world.walkable(p.position.x, p.position.z, 0.4)) { const q = world.freeNear(p.position.x, p.position.z, 0.5) ?? [p.lastSafePosition.x, p.lastSafePosition.z]; p.position.x = q[0]!; p.position.z = q[1]!; }
+    p.position.y = world.ground(p.position.x, p.position.z);
+    const h = this.horse();
+    if (!world.walkable(h.x, h.z, 0.8)) { const q = world.freeNear(h.x, h.z, 0.9) ?? this.nearHitch(); h.x = q[0]; h.z = q[1]; }
+    this.moveYaw = p.yaw;
+    this.quests.init();
+    this.act.spawnNamed();
+    this.syncPrev();
+  }
+
+  /* ── Osnovni upiti ── */
+  horse(): HorseState { return this.s.horses.owned.find((o) => o.type === this.s.horses.active)!; }
+  hour() { return this.s.world.timeMinutes / 60; }
+  minutes() { return this.s.world.dayIndex * 1440 + this.s.world.timeMinutes; }
+  /** Sekunde stvarnog igranja. */
+  now() { return this.s.world.playSeconds; }
+  hoursUntil(h: number) { return ((h - this.hour() + 24) % 24) || 24; }
+  fmt(c: number) { return '$' + (c / 100).toFixed(2); }
+  flag(k: string) { return !!this.s.world.flags[k]; }
+  setFlag(k: string, v = true) { if (v) this.s.world.flags[k] = true; else delete this.s.world.flags[k]; }
+  has(e: string) { return this.s.campaign.evidenceIds.includes(e as EvidenceId); }
+  active(q: string) { return this.s.quests[q]?.status === 'active'; }
+  done(q: string) { return this.s.quests[q]?.status === 'completed'; }
+  stage(q: string, st: string) { return this.active(q) && this.s.quests[q]!.stageId === st; }
+  available(q: string) { return this.quests.available(q); }
+  startQuest(q: string) { this.quests.start(q); }
+  objDone(q: string, o: string) { return this.quests.objDone(q, o); }
+  routeTarget() { return this.quests.routeTarget(); }
+  emit(t: string, set?: number) { this.quests.emit(t, set); }
+  count(id: string) { return this.eco.count(id); }
+  give(id: string, n: number) { const ok = this.eco.give(id, n); this.toast(ok ? `+${n} ${ITEMS[id]!.name}` : 'Inventar je pun.', ok ? 'info' : 'warn'); return ok; }
+  take(id: string, n: number) { return this.eco.take(id, n); }
+  toast(text: string, kind: ToastKind = 'info') { this.bus.emit('toast', { text, kind }); }
+  sfx(id: string) { this.bus.emit('sfx', { id }); }
+  ui(kind: SimEvents['ui']['kind'], arg: string) { this.closeDialogue(); this.bus.emit('ui', { kind, arg }); }
+  actor(id: string) { return this.amap.get(id); }
+  weatherName() { return WEATHER_HR[this.s.world.weather]; }
+
+  /* ── Učinci ── */
+  money(c: number, why: string) { this.s.player.moneyCents = Math.max(0, this.s.player.moneyCents + Math.round(c)); this.toast(`${c >= 0 ? '+' : '−'}${this.fmt(Math.abs(c))} · ${why}`, 'money'); if (c > 0) this.sfx('coin'); }
+  claim(key: string): boolean { if (this.s.completedRewardKeys.includes(key)) return false; this.s.completedRewardKeys.push(key); return true; }
+  moneyOnce(key: string, c: number, why: string) { if (this.claim(key)) this.money(c, why); }
+  rep(k: RepScale, d: number, why: string) {
+    const o = this.s.reputation[k], v = clamp(o + d, -100, 100);
+    this.s.reputation[k] = v;
+    if (v !== o) this.toast(`${{ community: 'Zajednica', law: 'Zakon', company: 'Kompanija' }[k]} ${d > 0 ? '+' : '−'}${Math.abs(v - o)} · ${why}`, 'rep');
+  }
+  evidence(id: EvidenceId) {
+    if (!this.has(id)) { this.s.campaign.evidenceIds.push(id); this.toast('Novi dokaz: ' + EVIDENCE[id]!.name, 'quest'); this.sfx('paper'); if (id !== 'E2' && id !== 'E5') this.rep('company', -15, 'Dokaz o kompaniji'); }
+    this.emit('ev:' + id);
+  }
+  log(q: string, text: string) { const p = this.s.quests[q]; if (p && !p.choiceIds.includes(text)) p.choiceIds.push(text); this.s.decisions.push({ t: `Dan ${this.s.world.dayIndex}`, text }); }
+  healHorse() { const h = this.horse(); h.hp = 100; h.stamina = HORSES[h.type].stamina; }
+  discover(id: string) { if (this.s.discoveries.includes(id)) return; this.s.discoveries.push(id); this.moneyOnce('disc:' + id, 200, 'Otkriće'); }
+  openGate(id: string) { this.setFlag(id); this.world.col.setOff(id, true); this.nav.invalidate('gray_lantern'); this.sfx('gate'); }
+  clearEncounter(id: string, leave = false) { this.enc.clear(id, leave); }
+  provoke(id: string) { this.enc.provoke(id); }
+  endDyn() { this.enc.endDyn(); }
+  payFine() { this.law.payFine(); }
+  steal(key: string, cents: number) { this.s.cooldowns[key] = this.minutes() + 2880; this.money(cents, 'Ukradeno'); if (!this.law.crime('theft')) this.toast('Nitko nije vidio.', 'info'); }
+  cooldownReady(k: string) { return (this.s.cooldowns[k] ?? 0) <= this.minutes(); }
+  startEscort() { for (const e of ESCORT) if (this.s.escort[e] !== 'safe') this.s.escort[e] = 'follow'; }
+  resolveConfrontation(o: 'arrest' | 'exposed' | 'revenge') {
+    if (this.s.campaign.confrontationOutcome !== 'none') return;
+    this.s.campaign.confrontationOutcome = o;
+    this.log('m08', { arrest: 'Vane i Rusk su uhićeni.', exposed: 'Vane je javno razotkriven pred ljudima iz baraka.', revenge: 'Sukob s Vaneom završio je obračunom.' }[o]);
+    if (o === 'arrest') this.rep('law', 8, 'Uhićenje Vanea');
+    if (o === 'exposed') this.rep('community', 8, 'Vane razotkriven');
+    if (o === 'revenge') { this.rep('community', -10, 'Osobni obračun'); this.rep('law', -8, 'Osobni obračun'); }
+    this.emit('custom:confrontation');
+  }
+  allies(): number {
+    const r = this.s.reputation, c = this.s.campaign;
+    return [c.safeGroup, c.protectedWitness, r.community >= 25, r.law >= 15, this.flag('m03_help'), this.flag('jonah_ally')].filter(Boolean).length;
+  }
+  finishCampaign() {
+    const c = this.s.campaign;
+    if (c.campaignCompleted) return;
+    c.endingId = computeEnding({ campaign: c, reputation: this.s.reputation, allies: this.allies() });
+    c.campaignCompleted = true;
+    this.log('m09', 'Kraj: ' + ENDINGS[c.endingId].title);
+    this.bus.emit('ending', { id: c.endingId });
+  }
+
+  /* ── Vrijeme, odmor, putovanje ── */
+  advance(min: number) {
+    const w = this.s.world;
+    w.timeMinutes += min;
+    while (w.timeMinutes >= 1440) { w.timeMinutes -= 1440; w.dayIndex++; }
+    w.weatherLeft -= min;
+    if (w.weatherLeft <= 0) {
+      const r = this.rng.next();
+      w.weather = w.weather !== 'clear' && r < 0.6 ? 'clear' : r < 0.35 ? 'dusty' : r < 0.7 ? 'overcast' : w.weather === 'overcast' ? 'rain' : 'clear';
+      w.weatherLeft = this.rng.range(150, 420);
+    }
+  }
+  private jump(hours: number) { this.advance(hours * 60); for (const a of this.actors) if (a.def && a.st !== 'escort') { const s = this.act.spot(a.def); const q = this.world.freeNear(s.s[0], s.s[1], 0.35, 6); if (q && a.st !== 'safe') { a.x = a.px = q[0]; a.z = a.pz = q[1]; a.home = [s.s[0], s.s[1], s.s[2] ?? 0]; a.path = []; a.st = 'idle'; a.hidden = s.inside; } } }
+  rest(hours: number, room: boolean) {
+    const p = this.s.player;
+    if (this.inCombat() || this.s.law.wantedLevel > 0) { this.toast('Ne možeš se odmarati dok te traže ili traje borba.', 'warn'); return; }
+    if (room) { if (p.moneyCents < SERVICES.room) return; this.money(-SERVICES.room, 'Soba'); }
+    this.closeDialogue();
+    this.jump(hours);
+    p.hp = room ? 100 : Math.min(100, p.hp + 40); p.stamina = 100;
+    const h = this.horse(); h.stamina = HORSES[h.type].stamina; if (room) h.hp = 100;
+    this.bus.emit('fade', { text: `Prošlo je ${Math.round(hours)} h. Dan ${this.s.world.dayIndex}, ${this.clock()}.` });
+    this.bus.emit('safe', { reason: 'rest' });
+  }
+  waitUntil(h: number) { this.closeDialogue(); this.jump(this.hoursUntil(h)); this.bus.emit('fade', { text: `Čekaš do ${h}:00.` }); }
+  clock() { const m = Math.floor(this.s.world.timeMinutes); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
+  canFastTravel(): string | undefined {
+    if (this.inCombat()) return 'Nije dostupno u borbi.';
+    if (this.s.law.wantedLevel > 0) return 'Nije dostupno dok traje potjera.';
+    if (Object.values(this.s.escort).includes('follow')) return 'Netko ovisi o tvojoj pratnji.';
+    return undefined;
+  }
+  fastTravel(id: string): string | undefined {
+    const why = this.canFastTravel();
+    if (why) return why;
+    if (!this.s.player.discoveredPoIs.includes(id)) return 'Lokacija još nije otkrivena.';
+    const q = poiById(id), p = this.s.player.position, d = dist2(p.x, p.z, q.x, q.z);
+    this.dismountForce(); this.teleport(q.safe[0], q.safe[1]); this.bringHorse(); this.advance(Math.max(10, d / 7));
+    this.bus.emit('fade', { text: `Putovanje: ${q.name}, ${this.clock()}` });
+    return undefined;
+  }
+  teleport(x: number, z: number) { const q = this.world.freeNear(x, z, 0.5) ?? [x, z], p = this.s.player; p.position.x = q[0]!; p.position.z = q[1]!; p.position.y = this.world.ground(q[0]!, q[1]!); this.syncPrev(); }
+  nearHitch(): [number, number] {
+    const p = this.s.player.position;
+    const poi = [...POIS].sort((a, b) => dist2(p.x, p.z, a.x, a.z) - dist2(p.x, p.z, b.x, b.z))[0]!;
+    return this.world.freeNear(poi.hitch[0], poi.hitch[1], 0.95) ?? poi.hitch;
+  }
+  bringHorse() { const h = this.horse(), p = this.s.player.position, q = this.world.freeNear(p.x + 3, p.z + 1.5, 0.95) ?? this.nearHitch(); h.x = q[0]; h.z = q[1]; h.mode = 'idle'; this.horsePath = []; this.syncPrev(); }
+  unstuck() { const p = this.s.player, l = p.lastSafePosition; this.dismountForce(); const n = this.nav.nodes[this.nav.nearestNode(l.x, l.z)]!; this.teleport(n.x, n.z); this.bringHorse(); }
+  /** Povratak u ambulantu nakon onesposobljavanja. */
+  rescue() {
+    const p = this.s.player, pay = p.moneyCents >= SERVICES.rescue ? SERVICES.rescue : 0;
+    p.moneyCents -= pay; p.hp = 60; p.stamina = 100; p.weaponDrawn = false; this.downed = false;
+    this.law.clearPursuit();
+    for (const a of this.actors.filter((q) => q.foe)) this.remove(a.id);
+    const [x, z] = doorPoint('doctor', 2.6);
+    this.teleport(x, z); this.bringHorse(); this.jump(3);
+    this.bus.emit('fade', { text: pay ? `Dr. Vale: „Imao si sreće.” Naplaćeno ${this.fmt(pay)}.` : 'Dr. Vale: „Platit ćeš kad budeš mogao.” Hitna pomoć bila je besplatna.' });
+    this.bus.emit('safe', { reason: 'rescue' });
+  }
+
+  /* ── Entiteti ── */
+  addActor(o: Pick<Actor, 'id' | 'kind' | 'name' | 'faction' | 'x' | 'z' | 'hp' | 'hostile' | 'range' | 'dmg'> & Partial<Actor>): Actor {
+    const old = this.amap.get(o.id);
+    if (old) return old;
+    const a: Actor = { yaw: 0, st: 'idle', hidden: false, path: [], pi: 0, speed: 1.5, moving: 0, t: 1 + this.rng.next() * 5, acc: 0, think: 0, shootCd: 1, aimT: 0, seeT: 0, lostT: 0, seen: [0, 0], coverCd: 0, hurtT: 0, stuckT: 0, tries: 0, downT: 0, home: [o.x, o.z, o.yaw ?? 0], looted: false, poi: '', moveT: 0, maxHp: o.hp, px: o.x, pz: o.z, pyaw: o.yaw ?? 0, ...o };
+    this.actors.push(a); this.amap.set(a.id, a);
+    return a;
+  }
+  remove(id: string) { this.amap.delete(id); this.actors = this.actors.filter((a) => a.id !== id); }
+  noise(x: number, z: number, r: number) {
+    for (const a of this.actors) {
+      const d = dist2(a.x, a.z, x, z);
+      if (d > r || a.st === 'defeated' || a.st === 'surrender') continue;
+      if (a.hostile && (a.st === 'idle' || a.st === 'wander')) { a.st = 'alert'; a.t = 1; a.seen = [x, z]; }
+      else if (a.kind === 'human' && !a.foe && a.faction !== 'law' && !a.def?.critical && d < 35) this.act.scare(a, x, z);
+      else if (a.faction === 'animal') this.act.scare(a, x, z);
+    }
+  }
+  inCombat(): boolean {
+    if (this.time - this.combat.lastHurt < 5) return true;
+    const p = this.s.player.position;
+    return this.actors.some((a) => (a.st === 'combat' || a.st === 'cover' || (a.st === 'alert' && a.hostile)) && dist2(a.x, a.z, p.x, p.z) < 75);
+  }
+  storyBusy() { return this.stage('m07', 's3') || this.stage('m07', 's4') || this.stage('m08', 's2') || this.active('m09') || this.s.escort['juniper'] === 'follow'; }
+  shopRefusal(id: string): string | undefined {
+    const d = SHOPS[id];
+    if (!d) return 'Nema trgovine.';
+    if (this.s.law.wantedLevel >= 2) return 'odbijaju te dok traje potjera';
+    const h = this.hour();
+    return h < d.open || h >= d.close ? `zatvoreno, radi ${d.open}–${d.close} h` : undefined;
+  }
+
+  /* ── Dijalog ── */
+  talkCount(id: string) { return this.talks.get(id) ?? 0; }
+  dialogueWith(id: string) { return this.dialogue?.actor === id; }
+  openNode(id: string, actor = '') {
+    const node = id.startsWith('hub:') ? hub(this, id.slice(4)) : NODES[id];
+    if (!node) { this.closeDialogue(); return; }
+    this.dialogue = { node, id, actor: actor || this.dialogue?.actor || '' };
+    node.onEnter?.(this);
+    if (this.dialogue) this.bus.emit('dialogue', { open: true });
+  }
+  talkTo(a: Actor) {
+    this.lastTalk = a;
+    this.bus.emit('sfx', { id: 'talk' });
+    this.openNode(a.node ?? 'hub:' + a.id, a.id);
+    this.talks.set(a.id, this.talkCount(a.id) + 1);
+  }
+  choices() { return (this.dialogue?.node.choices ?? []).filter((c) => !c.if || c.if(this)).map((c) => ({ c, why: c.need?.(this) })); }
+  dialogueText() { const n = this.dialogue?.node; return n ? (typeof n.text === 'function' ? n.text(this) : n.text) : ''; }
+  choose(i: number): boolean {
+    const d = this.dialogue, ch = this.choices()[i];
+    if (!d || !ch || ch.why) return false;
+    const before = this.dialogue;
+    ch.c.fx?.(this);
+    if (this.dialogue !== before) return true; // učinak je već zatvorio ili zamijenio razgovor
+    if (ch.c.to) this.openNode(ch.c.to, d.actor); else this.closeDialogue();
+    return true;
+  }
+  closeDialogue() { if (!this.dialogue) return; this.dialogue = null; this.bus.emit('dialogue', { open: false }); }
+
+  /* ── Interakcija ── */
+  target(): Target | undefined {
+    const pl = this.s.player, p = pl.position;
+    if (pl.mounted || this.downed || this.dialogue) return undefined;
+    let best: Target | undefined, bs = 1e9;
+    const facing = (x: number, z: number, d: number) => { const a = Math.abs(wrapAngle(yawOf(x - p.x, z - p.z) - pl.yaw)); return d < 1.4 || a < 1.3 ? a * 0.5 : 99; };
+    const here = this.world.buildingAt(p.x, p.z)?.id;
+    for (const a of this.actors) {
+      if (a.hidden || a.kind === 'rabbit' && a.st !== 'defeated') continue;
+      const d = dist2(a.x, a.z, p.x, p.z);
+      if (d > 3.1) continue;
+      const loot = a.st === 'defeated' && !a.looted && (!!a.foe || a.faction === 'animal') || (a.st === 'surrender' && !!a.foe && !a.looted);
+      const talk = a.kind === 'human' ? !a.hostile && a.st !== 'defeated' && a.st !== 'flee' && a.st !== 'escort' && a.st !== 'surrender' && (!!a.def || !!a.node) : a.id === 'juniper' && a.st === 'graze' && !this.s.escort['juniper'];
+      if (!loot && !talk) continue;
+      if (this.world.buildingAt(a.x, a.z)?.id !== here && d > 1.6) continue;
+      const sc = d + facing(a.x, a.z, d) + (loot ? 0.6 : 0);
+      if (sc < bs && sc < 20) { bs = sc; best = loot ? { kind: 'loot', actor: a, label: a.name, prompt: a.faction === 'animal' ? 'Uzmi kožu' : 'Preuzmi zalihe' } : { kind: 'talk', actor: a, label: a.name, prompt: a.kind === 'horse' ? 'Umiri' : 'Razgovaraj' }; }
+    }
+    for (const o of OBJECTS) {
+      const d = dist2(o.x, o.z, p.x, p.z);
+      if (d > 2.4 || (o.if && !o.if(this))) continue;
+      if (this.world.buildingAt(o.x, o.z)?.id !== here) continue;
+      const sc = d + facing(o.x, o.z, d) - (o.main ? 1.2 : 0) + (o.id.startsWith('cash') ? 1.4 : 0);
+      if (sc < bs && sc < 20) { bs = sc; best = { kind: 'obj', obj: o, label: o.name, prompt: o.prompt }; }
+    }
+    if (!best) for (let i = 0; i < SAGE.length; i++) {
+      const [x, z] = SAGE[i]!;
+      if (dist2(x, z, p.x, p.z) < 2 && this.cooldownReady('sage' + i)) best = { kind: 'obj', label: 'Dolinska kadulja', prompt: 'Uberi', obj: { id: 'sage' + i, name: 'Kadulja', prompt: 'Uberi', x, z, model: 'herb', use: (g) => { if (g.give('sage', 1)) g.s.cooldowns['sage' + i] = g.minutes() + 1440; } } };
+    }
+    return best;
+  }
+  interact(): boolean {
+    const t = this.target();
+    if (!t) return false;
+    if (t.kind === 'loot') { this.enc.loot(t.actor); return true; }
+    if (t.kind === 'talk') {
+      if (this.inCombat()) { this.toast('Sada nije trenutak za razgovor.', 'warn'); return false; }
+      this.talkTo(t.actor); return true;
+    }
+    this.lastTalk = undefined;
+    t.obj.use(this);
+    return true;
+  }
+
+  /* ── Konj ── */
+  toggleMount(): boolean { return this.s.player.mounted ? this.dismount() : this.mount(); }
+  private mount(): boolean {
+    const p = this.s.player, h = this.horse();
+    if (dist2(h.x, h.z, p.position.x, p.position.z) > 2.5) { this.toast('Konj nije dovoljno blizu. Pozovi ga tipkom H.', 'info'); return false; }
+    if (this.world.buildingAt(p.position.x, p.position.z) && !this.world.buildingAt(p.position.x, p.position.z)!.horse) return false;
+    p.mounted = true; h.mode = 'idle'; this.horsePath = [];
+    p.position.x = h.x; p.position.z = h.z; p.yaw = h.yaw; this.horseSpeed = 0; this.syncPrev();
+    this.sfx('mount');
+    return true;
+  }
+  private dismount(): boolean {
+    const p = this.s.player, h = this.horse();
+    for (const s of [Math.PI / 2, -Math.PI / 2, Math.PI, 0]) {
+      const x = h.x + Math.sin(h.yaw + s) * 1.5, z = h.z + Math.cos(h.yaw + s) * 1.5;
+      if (!this.world.walkable(x, z, 0.4) || this.world.waterDepth(x, z) > 0.9) continue;
+      p.mounted = false; p.position.x = x; p.position.z = z; p.position.y = this.world.ground(x, z); h.mode = 'idle'; this.horseSpeed = 0; this.syncPrev();
+      this.sfx('mount');
+      return true;
+    }
+    this.toast('Ovdje nema mjesta za sjahivanje.', 'warn');
+    return false;
+  }
+  dismountForce() { if (this.s.player.mounted && !this.dismount()) this.s.player.mounted = false; }
+  callHorse(): string {
+    const p = this.s.player, h = this.horse(), d = dist2(h.x, h.z, p.position.x, p.position.z);
+    if (p.mounted) return '';
+    this.sfx('whistle');
+    if (d < 4) return this.say('Konj je već uz tebe.');
+    if (d <= 130 + h.bond * 0.5) { h.mode = 'follow'; this.horseThink = 0; this.horseStuck = 0; return this.say(HORSES[h.type].name + ' dolazi.'); }
+    if (this.inCombat()) return this.say('Konj te ne čuje. Pokušaj kad opasnost prođe.');
+    const q = this.nearHitch(); h.x = q[0]; h.z = q[1]; h.mode = 'idle';
+    const poi = POIS.reduce((a, b) => (dist2(b.x, b.z, q[0], q[1]) < dist2(a.x, a.z, q[0], q[1]) ? b : a));
+    return this.say(`Konj je predaleko. Čeka te na privezu: ${poi.name} (vidi kartu).`);
+  }
+  private say(t: string) { this.toast(t, 'info'); return t; }
+  private updateHorse(dt: number) {
+    const h = this.horse(), p = this.s.player, max = HORSES[h.type].stamina;
+    if (p.mounted) return;
+    h.stamina = Math.min(max, h.stamina + 9 * dt);
+    this.horseSpeed = 0;
+    if (h.mode !== 'follow') return;
+    const d = dist2(h.x, h.z, p.position.x, p.position.z);
+    if (d < 2.6) { h.mode = 'idle'; this.horsePath = []; return; }
+    this.horseThink -= dt;
+    if (this.horseThink <= 0 || !this.horsePath.length) { this.horseThink = 1.2; this.horsePath = this.nav.find(h.x, h.z, p.position.x, p.position.z) ?? [[p.position.x, p.position.z]]; }
+    const speed = d > 20 ? 10 : d > 8 ? 6.5 : 4;
+    let [tx, tz] = this.horsePath[0] ?? [p.position.x, p.position.z];
+    if (dist2(h.x, h.z, tx, tz) < 1.2 && this.horsePath.length > 1) { this.horsePath.shift(); [tx, tz] = this.horsePath[0]!; }
+    const yaw = yawOf(tx - h.x, tz - h.z);
+    h.yaw = turnTo(h.yaw, yaw, dt * 6);
+    const ox = h.x, oz = h.z;
+    const [x, z] = this.world.move(h.x, h.z, Math.sin(yaw) * speed * dt, Math.cos(yaw) * speed * dt, 0.75, true);
+    h.x = x; h.z = z; this.horseSpeed = dist2(ox, oz, x, z) / dt;
+    if (this.horseSpeed < speed * 0.3) this.horseStuck += dt; else this.horseStuck = Math.max(0, this.horseStuck - dt * 0.5);
+    if (this.horseStuck > 4) {
+      this.horseStuck = 0;
+      const a = p.yaw + Math.PI, q = this.world.freeNear(p.position.x + Math.sin(a) * 9, p.position.z + Math.cos(a) * 9, 0.95, 8);
+      if (q && !this.inCombat() && !this.world.buildingAt(q[0], q[1])) { h.x = q[0]; h.z = q[1]; this.debug.push('horse: fallback'); } else h.mode = 'idle';
+    }
+  }
+
+  /* ── Glavni korak ── */
+  syncPrev() { const p = this.s.player, h = this.horse(); this.prev = { x: p.position.x, z: p.position.z, yaw: p.yaw, hx: h.x, hz: h.z, hyaw: h.yaw }; }
+  dodge(): boolean {
+    const p = this.s.player, c = this.combat;
+    if (p.mounted || c.dodgeCd > 0 || p.stamina < 18 || this.downed) return false;
+    p.stamina -= 18; c.dodge = 0.42; c.dodgeCd = 1.3; this.restT = 0; c.dodgeDir = [Math.sin(this.moveYaw), Math.cos(this.moveYaw)];
+    this.sfx('dodge');
+    return true;
+  }
+  toggleWeapon() { this.s.player.weaponDrawn = !this.s.player.weaponDrawn; this.sfx('cloth'); }
+
+  update(dt: number, it: Intent) {
+    if (this.downed) return;
+    this.syncPrev();
+    this.time += dt; this.s.world.playSeconds += dt;
+    this.advance(dt); // 1 virtualna minuta po stvarnoj sekundi
+    const p = this.s.player;
+    p.tonicCd = Math.max(0, p.tonicCd - dt);
+    if (it.aim && !p.weaponDrawn) p.weaponDrawn = true;
+    this.combat.update(dt);
+    this.updateHorse(dt);
+    if (p.mounted) this.ride(dt, it); else this.onFoot(dt, it);
+    p.position.y = this.world.ground(p.position.x, p.position.z);
+    if (!Number.isFinite(p.position.x + p.position.z)) { Object.assign(p.position, p.lastSafePosition); this.debug.push('NaN pozicija ispravljena'); }
+    this.act.update(dt);
+    this.law.update(dt);
+    this.enc.update(dt);
+    this.places(dt);
+    if (this.cpPending && !this.inCombat() && !this.dialogue) { this.checkpoint = structuredClone(this.s); const r = this.cpPending; this.cpPending = ''; this.bus.emit('safe', { reason: r }); }
+    this.s.world.rng = this.rng.s;
+  }
+  requestCheckpoint(r: string) { this.cpPending = r; }
+
+  private slopeFactor(x: number, z: number, dx: number, dz: number) {
+    const f = this.world.waterDepth(x, z) > 0.25 ? 0.6 : 1, s = this.world.ground(x + dx, z + dz) - this.world.ground(x, z);
+    return f * clamp(1 - Math.max(0, s - 0.25) * 0.7, 0.45, 1) * (this.s.world.weather === 'rain' && this.world.terrain.roadAt(x, z) > 6 ? 0.95 : 1);
+  }
+  private onFoot(dt: number, it: Intent) {
+    const p = this.s.player, len = Math.min(1, Math.hypot(it.mx, it.mz)), c = this.combat;
+    if (p.stamina < 8) this.sprintLock = true;
+    if (p.stamina > 20) this.sprintLock = false;
+    const sprint = it.sprint && len > 0.3 && !this.sprintLock && !it.aim && c.reloadLeft <= 0;
+    let want = len * (sprint ? 5.5 : it.aim ? 2.1 : it.walk ? 1.8 : 3.5);
+    if (len > 0.01) this.moveYaw = yawOf(it.mx, it.mz);
+    let dir = this.moveYaw;
+    if (c.dodge > 0) { want = 7.5; dir = yawOf(c.dodgeDir[0], c.dodgeDir[1]); this.playerSpeed = want; }
+    this.playerSpeed = want > this.playerSpeed ? Math.min(want, this.playerSpeed + 18 * dt) : Math.max(want, this.playerSpeed - 26 * dt);
+    if (sprint) { p.stamina = Math.max(0, p.stamina - 10 * dt); this.restT = 0; } else { this.restT += dt; if (this.restT > 0.7) p.stamina = Math.min(100, p.stamina + 18 * dt); }
+    if (it.aim) p.yaw = turnTo(p.yaw, it.aimYaw, dt * 14); else if (len > 0.01) p.yaw = turnTo(p.yaw, this.moveYaw, dt * 11);
+    if (this.playerSpeed > 0.02) {
+      const sx = Math.sin(dir), sz = Math.cos(dir), v = this.playerSpeed * this.slopeFactor(p.position.x, p.position.z, sx, sz) * dt;
+      let [x, z] = this.world.move(p.position.x, p.position.z, sx * v, sz * v, 0.38);
+      // Likovi i vlastiti konj
+      for (const a of this.actors) if (!a.hidden && a.st !== 'defeated' && a.st !== 'escort' && a.st !== 'surrender' && Math.abs(a.x - x) < 1 && Math.abs(a.z - z) < 1) { const d = dist2(a.x, a.z, x, z), R = a.kind === 'horse' ? 0.9 : 0.62; if (d < R && d > 0.01) { const q = this.world.move(x, z, ((x - a.x) / d) * (R - d), ((z - a.z) / d) * (R - d), 0.38); x = q[0]; z = q[1]; } }
+      const h = this.horse(), hd = dist2(h.x, h.z, x, z);
+      if (hd < 0.85 && hd > 0.01) { const q = this.world.move(x, z, ((x - h.x) / hd) * (0.85 - hd), ((z - h.z) / hd) * (0.85 - hd), 0.38); x = q[0]; z = q[1]; }
+      const m = dist2(x, z, p.position.x, p.position.z);
+      if (m < v * 0.3 && want > 0) this.playerSpeed = Math.min(this.playerSpeed, 1.2);
+      p.position.x = x; p.position.z = z;
+    }
+    this.inWater = this.world.waterDepth(p.position.x, p.position.z) > 0.2;
+  }
+  private ride(dt: number, it: Intent) {
+    const p = this.s.player, h = this.horse(), d = HORSES[h.type], len = Math.min(1, Math.hypot(it.mx, it.mz));
+    const ctrl = d.handling * (1 + h.bond * 0.0015);
+    if (h.stamina < 8) this.sprintLock = true;
+    if (h.stamina > d.stamina * 0.25) this.sprintLock = false;
+    const gallop = it.sprint && len > 0.3 && !this.sprintLock;
+    const want = len < 0.1 ? 0 : gallop ? d.speed : len < 0.6 || it.walk ? 4 : 7;
+    if (gallop) h.stamina = Math.max(0, h.stamina - 12 * dt); else h.stamina = Math.min(d.stamina, h.stamina + (want ? 5 : 10) * dt);
+    if (len > 0.1) { this.moveYaw = yawOf(it.mx, it.mz); h.yaw = turnTo(h.yaw, this.moveYaw, dt * (3.6 - this.horseSpeed * 0.12) * ctrl); }
+    const off = Math.abs(wrapAngle(this.moveYaw - h.yaw)), eff = want * (off > 1.2 ? 0.45 : 1);
+    this.horseSpeed = eff > this.horseSpeed ? Math.min(eff, this.horseSpeed + 7 * dt) : Math.max(eff, this.horseSpeed - 14 * dt);
+    if (this.horseSpeed > 0.02) {
+      const sx = Math.sin(h.yaw), sz = Math.cos(h.yaw), v = this.horseSpeed * this.slopeFactor(h.x, h.z, sx, sz) * dt;
+      const [x, z] = this.world.move(h.x, h.z, sx * v, sz * v, 0.75, true);
+      const m = dist2(x, z, h.x, h.z);
+      if (m < v * 0.35) this.horseSpeed = Math.min(this.horseSpeed, 2.5);
+      h.x = x; h.z = z;
+      const b = this.world.buildingAt(x, z);
+      if (this.horseSpeed > 6 && !b) for (const a of this.actors) if (a.kind === 'human' && !a.foe && a.st !== 'defeated' && a.st !== 'escort' && !a.def?.critical && dist2(a.x, a.z, x, z) < 3) { this.act.scare(a, x, z); a.t = 2.5; }
+    }
+    this.playerSpeed = this.horseSpeed;
+    p.position.x = h.x; p.position.z = h.z; p.yaw = it.aim ? it.aimYaw : h.yaw;
+    this.restT += dt; if (this.restT > 0.7) p.stamina = Math.min(100, p.stamina + 18 * dt);
+    this.inWater = this.world.waterDepth(h.x, h.z) > 0.2;
+  }
+  private places(dt: number) {
+    const p = this.s.player;
+    this.safeT -= dt; this.boundT -= dt;
+    if (Math.max(Math.abs(p.position.x), Math.abs(p.position.z)) > WORLD.playable - 25 && this.boundT <= 0) { this.boundT = 12; this.toast('Pred tobom su neprohodni obronci. Dolina završava ovdje, vrati se natrag.', 'warn'); }
+    if (this.safeT > 0) return;
+    this.safeT = 0.5;
+    if (this.world.walkable(p.position.x, p.position.z, 0.4) && !this.inWater) Object.assign(p.lastSafePosition, p.position);
+    for (const q of POIS) if (dist2(p.position.x, p.position.z, q.x, q.z) < q.r * 0.95) {
+      if (!p.discoveredPoIs.includes(q.id)) { p.discoveredPoIs.push(q.id); this.toast('Otkriveno: ' + q.name, 'quest'); this.moneyOnce('poi:' + q.id, 100, 'Istraživanje'); this.requestCheckpoint('poi:' + q.id); }
+      this.emit('loc:' + q.id);
+    }
+    const w = this.s.waypoint;
+    if (w && dist2(w.x, w.z, p.position.x, p.position.z) < 10) { this.s.waypoint = null; this.toast('Stigao si na odredište.', 'info'); }
+  }
+  /** Broj zgrada s interijerom – koristi ga UI karte. */
+  static services = BUILDINGS.filter((b) => b.enter && b.name);
+  questDef(id: string) { return QUESTS[id]; }
+  interp(a: number) { const p = this.s.player, h = this.horse(), q = this.prev; return { x: lerp(q.x, p.position.x, a), z: lerp(q.z, p.position.z, a), yaw: q.yaw + wrapAngle(p.yaw - q.yaw) * a, hx: lerp(q.hx, h.x, a), hz: lerp(q.hz, h.z, a), hyaw: q.hyaw + wrapAngle(h.yaw - q.hyaw) * a }; }
+}

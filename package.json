@@ -1,0 +1,29 @@
+{
+  "name": "prah-i-prisega",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Prah i prisega: Dolina Vranaca - originalni single-player open-world western za web preglednik",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "build:single": "npm run build && node scripts/single-file.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "e2e": "node e2e/smoke.mjs"
+  },
+  "dependencies": {
+    "@fontsource/alegreya-sans": "^6.0.0",
+    "@fontsource/zilla-slab": "^6.0.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "fake-indexeddb": "^6.2.9",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

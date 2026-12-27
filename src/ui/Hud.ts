@@ -1,0 +1,91 @@
+import { HORSES } from '../content/items';
+import { dist2 } from '../core/math';
+import type { Sim } from '../systems/Sim';
+import type { ToastKind } from '../systems/types';
+import { keyName, type Settings } from '../app/Settings';
+import { drawMarkers, project } from './map';
+import { clear, h, icon, kbd } from './dom';
+
+const set = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; };
+const bar = (cls: string, label: string) => { const f = h('i'), el = h('div', { class: 'bar ' + cls, role: 'img', 'aria-label': label }, f); return { el, f }; };
+
+export class Hud {
+  readonly root: HTMLElement;
+  private region = h('b'); private clock = h('span'); private quest = h('div', { class: 'quest' }); private wanted = h('div', { class: 'wanted', role: 'status' });
+  private hp = bar('hp', 'Zdravlje'); private st = bar('st', 'Izdržljivost'); private hpN = h('span'); private map = h('canvas', { width: 336, height: 336, 'aria-label': 'Mini-karta' });
+  private wName = h('span'); private ammo = h('b'); private spare = h('span'); private reload = bar('rl', 'Punjenje'); private hName = h('span'); private hs = bar('st', 'Izdržljivost konja'); private gun = h('div', { class: 'gun' });
+  private cross = h('div', { class: 'cross' }, h('i'), h('i'), h('i'), h('i'), h('em')); private prompts = h('div', { class: 'prompts' });
+  readonly toasts = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }); private caps = h('div', { class: 'caps', 'aria-live': 'polite' });
+  private vig = h('div', { class: 'vig' }); private hint = h('div', { class: 'hint' }); private money = h('span', { class: 'money' });
+  private lastQuest = ''; private lastPrompt = ''; private lastHint = ''; private acc = 0; private hitT = 0; private hurtT = 0;
+  constructor(private base: HTMLCanvasElement, private cfg: () => Settings, private skipTutorial: () => void) {
+    this.root = h('div', { class: 'hud', id: 'hud' },
+      h('div', { class: 'tl' }, h('div', { class: 'place' }, this.region, this.clock, this.money), this.toasts),
+      h('div', { class: 'tr' }, this.wanted, this.quest),
+      h('div', { class: 'bl' }, h('div', { class: 'mini' }, this.map, h('span', { class: 'north' }, 'S')), h('div', { class: 'vitals' }, h('div', { class: 'vr' }, icon('heart'), this.hp.el, this.hpN), h('div', { class: 'vr' }, icon('bolt'), this.st.el, h('span')))),
+      h('div', { class: 'br' }, h('div', { class: 'hr' }, icon('horse'), h('div', {}, this.hName, this.hs.el)), this.gun),
+      this.cross, h('div', { class: 'bc' }, this.caps, this.prompts), this.hint, this.vig);
+    this.gun.append(icon('gun'), h('div', {}, this.wName, this.reload.el), h('div', { class: 'am' }, this.ammo, this.spare));
+  }
+  reset() { clear(this.toasts); clear(this.caps); this.lastPrompt = this.lastQuest = this.lastHint = '~'; }
+  toast(text: string, kind: ToastKind) {
+    const same = [...this.toasts.children].find((c) => c.firstChild?.textContent === text) as HTMLElement | undefined;
+    if (same) { same.dataset['t'] = String(performance.now()); return; }
+    const life = 3000 + Math.min(2000, text.length * 40);
+    const e = h('div', { class: 'toast ' + kind, data: { life: String(life), t: String(performance.now()) } }, text);
+    this.toasts.append(e);
+    while (this.toasts.children.length > 3) this.toasts.firstChild!.remove();
+  }
+  caption(t: string) { if (!this.cfg().captions) return; clear(this.caps); const e = h('span', {}, '[' + t + ']'); this.caps.append(e); setTimeout(() => e.remove(), 2200); }
+  hit() { this.hitT = 0.18; }
+  hurt() { this.hurtT = 0.5; }
+
+  update(g: Sim, dt: number, aim: boolean, yaw: number, tut: { text: string; keys: string[] } | undefined) {
+    const p = g.s.player, k = this.cfg().keys, w = g.combat.weapon();
+    this.hitT -= dt; this.hurtT = Math.max(0, this.hurtT - dt);
+    this.cross.className = 'cross' + (aim ? ' on' : '') + (this.hitT > 0 ? ' hit' : '');
+    this.vig.style.opacity = String(Math.min(1, (this.cfg().reduceFx ? 0.35 : 1) * this.hurtT * 1.6 + (p.hp < 30 ? 0.35 : 0)));
+    this.hp.f.style.transform = `scaleX(${p.hp / 100})`; this.st.f.style.transform = `scaleX(${p.stamina / 100})`; this.hp.el.classList.toggle('low', p.hp < 35);
+    this.reload.el.style.visibility = g.combat.reloadLeft > 0 ? 'visible' : 'hidden'; this.reload.f.style.transform = `scaleX(${1 - g.combat.reloadLeft / g.combat.reloadTotal})`;
+    for (const c of [...this.toasts.children] as HTMLElement[]) if (performance.now() - Number(c.dataset['t']) > Number(c.dataset['life'])) c.remove();
+    // Upiti
+    const t = g.target(), q: [string, string][] = [];
+    if (!g.dialogue) {
+      if (t) q.push([keyName(k.interact), `${t.prompt} · ${t.label}`]);
+      const hr = g.horse(), hd = dist2(hr.x, hr.z, p.position.x, p.position.z);
+      if (!p.mounted && hd < 2.5 && !t) q.push([keyName(k.mount), 'Uzjaši · ' + HORSES[hr.type].name]);
+      if (g.law.canSurrender()) q.push([keyName(k.surrender), 'Predaj se']);
+      if (p.hp < 45 && g.count('bandage') > 0) q.push([keyName(k.bandage), `Zavoj (${g.count('bandage')})`]);
+      if (p.weaponDrawn && g.combat.ammo().currentAmmo === 0 && g.combat.reloadLeft <= 0) q.push([keyName(k.reload), p.reserveAmmo ? 'Napuni' : 'Nema municije']);
+    }
+    const pk = JSON.stringify(q);
+    if (pk !== this.lastPrompt) { this.lastPrompt = pk; clear(this.prompts); for (const [a, b] of q) this.prompts.append(h('div', { class: 'prompt' }, kbd(a), b)); }
+    const hk = JSON.stringify(tut ?? null);
+    if (hk !== this.lastHint) { this.lastHint = hk; clear(this.hint); if (tut) this.hint.append(h('div', { class: 'hk' }, tut.keys.map((x) => kbd(x))), h('p', {}, tut.text), h('button', { class: 'link', click: this.skipTutorial }, 'Preskoči vodič')); this.hint.classList.toggle('on', !!tut); }
+    this.acc += dt;
+    if (this.acc < 0.1) return;
+    this.acc = 0;
+    set(this.region, g.world.region(p.position.x, p.position.z)); set(this.clock, `Dan ${g.s.world.dayIndex} · ${g.clock()} · ${g.weatherName()}`); set(this.money, g.fmt(p.moneyCents)); set(this.hpN, String(Math.ceil(p.hp)));
+    this.gun.classList.toggle('drawn', p.weaponDrawn); set(this.wName, w.name); set(this.ammo, String(g.combat.ammo().currentAmmo)); set(this.spare, '/ ' + p.reserveAmmo);
+    const hr = g.horse(), hd = Math.round(dist2(hr.x, hr.z, p.position.x, p.position.z)); set(this.hName, HORSES[hr.type].name + (p.mounted ? '' : ` · ${hd} m`)); this.hs.f.style.transform = `scaleX(${hr.stamina / HORSES[hr.type].stamina})`;
+    // Potjera
+    const l = g.s.law, wt = l.wantedLevel ? `Potjera ${'★'.repeat(l.wantedLevel)}${'☆'.repeat(3 - l.wantedLevel)} · ${{ none: 'traže te', seen: 'viđen si', search: 'traže te' }[l.detection]}` : l.bountyCents > 0 ? `Ucjena ${g.fmt(l.bountyCents)}` : '';
+    set(this.wanted, wt); this.wanted.className = 'wanted' + (l.wantedLevel ? ' hot' : wt ? ' on' : '');
+    // Praćena misija
+    const tr = g.quests.tracked(), wp = g.s.waypoint, rows = tr ? tr.objectives.filter((o) => !o.done).slice(0, 3).map((o) => ({ t: o.o.desc + ((o.o.n ?? 1) > 1 ? ` ${o.n}/${o.o.n}` : ''), opt: !!o.o.optional, d: o.pos ? Math.round(dist2(o.pos[0], o.pos[1], p.position.x, p.position.z)) : undefined })) : [];
+    const qk = JSON.stringify([tr?.def.id, rows, wp && Math.round(dist2(wp.x, wp.z, p.position.x, p.position.z))]);
+    if (qk !== this.lastQuest) {
+      this.lastQuest = qk; clear(this.quest);
+      if (tr) this.quest.append(h('h2', { class: tr.def.main ? 'main' : '' }, tr.def.title), h('ul', {}, rows.map((r) => h('li', { class: r.opt ? 'opt' : '' }, (r.opt ? 'Po želji: ' : '') + r.t, r.d !== undefined && r.d > 8 && h('span', {}, `${r.d} m`)))));
+      if (wp) this.quest.append(h('p', { class: 'wp' }, 'Odredište ', h('span', {}, `${Math.round(dist2(wp.x, wp.z, p.position.x, p.position.z))} m`)));
+    }
+    this.minimap(g, yaw);
+  }
+  private minimap(g: Sim, yaw: number) {
+    const c = this.map.getContext('2d')!, S = 336, p = g.s.player.position, zoom = g.s.player.mounted ? 1.05 : 1.55, inside = g.world.buildingAt(p.x, p.z);
+    const z = inside ? 2.6 : zoom, [bx, by] = project(p.x, p.z);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#b89a68'; c.fillRect(0, 0, S, S);
+    c.setTransform(z * 2, 0, 0, z * 2, S / 2 - bx * z * 2, S / 2 - by * z * 2); c.imageSmoothingEnabled = true; c.drawImage(this.base, 0, 0); c.setTransform(1, 0, 0, 1, 0, 0);
+    drawMarkers(c, g, { S, H: S, cx: p.x, cz: p.z, ppm: z, clampEdge: true, filters: { main: true, side: true, shops: true, stables: false, places: false }, labels: false, yaw });
+  }
+}

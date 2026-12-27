@@ -1,0 +1,162 @@
+import { dist2 } from '../core/math';
+import type { World } from './World';
+import { POIS, ROADS, type Poi } from './worldDefinition';
+
+export type Path = [number, number][];
+const HALF = 100, N = HALF * 2;
+
+class Heap {
+  private a: number[] = []; private p: number[] = [];
+  get size() { return this.a.length; }
+  push(v: number, pr: number) {
+    const { a, p } = this; let i = a.length; a.push(v); p.push(pr);
+    while (i > 0) { const j = (i - 1) >> 1; if (p[j]! <= p[i]!) break; this.swap(i, j); i = j; }
+  }
+  pop(): number {
+    const { a, p } = this, r = a[0]!, lv = a.pop()!, lp = p.pop()!;
+    if (a.length) {
+      a[0] = lv; p[0] = lp; let i = 0;
+      for (;;) { let m = i; const l = 2 * i + 1; if (l < a.length && p[l]! < p[m]!) m = l; if (l + 1 < a.length && p[l + 1]! < p[m]!) m = l + 1; if (m === i) break; this.swap(i, m); i = m; }
+    }
+    return r;
+  }
+  private swap(i: number, j: number) { const { a, p } = this; [a[i], a[j]] = [a[j]!, a[i]!]; [p[i], p[j]] = [p[j]!, p[i]!]; }
+}
+
+/** A* na lokalnoj mreži od 1 m unutar naselja + graf cesta za duga putovanja. */
+export class Nav {
+  private grids = new Map<string, Uint8Array>();
+  readonly nodes: { x: number; z: number; e: [number, number][] }[] = [];
+
+  constructor(private w: World) {
+    const add = (x: number, z: number) => {
+      const i = this.nodes.findIndex((n) => dist2(n.x, n.z, x, z) < 1);
+      if (i >= 0) return i;
+      this.nodes.push({ x, z, e: [] });
+      return this.nodes.length - 1;
+    };
+    for (const r of ROADS) for (let i = 0; i < r.length - 1; i++) {
+      const [ax, az] = r[i]!, [bx, bz] = r[i + 1]!, L = dist2(ax, az, bx, bz), n = Math.max(1, Math.round(L / 22));
+      let prev = add(ax, az);
+      for (let k = 1; k <= n; k++) {
+        const cur = add(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n);
+        const d = dist2(this.nodes[prev]!.x, this.nodes[prev]!.z, this.nodes[cur]!.x, this.nodes[cur]!.z);
+        this.nodes[prev]!.e.push([cur, d]); this.nodes[cur]!.e.push([prev, d]);
+        prev = cur;
+      }
+    }
+  }
+  invalidate(poi: string) { this.grids.delete(poi); }
+  prebuild(id: string) { this.grid(POIS.find((p) => p.id === id)!); }
+  private grid(p: Poi): Uint8Array {
+    let g = this.grids.get(p.id);
+    if (!g) {
+      g = new Uint8Array(N * N);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (this.w.walkable(p.x - HALF + i + 0.5, p.z - HALF + j + 0.5, 0.42)) g[j * N + i] = 1;
+      this.grids.set(p.id, g);
+    }
+    return g;
+  }
+  poiFor(x: number, z: number): Poi | undefined {
+    return POIS.find((p) => Math.max(Math.abs(x - p.x), Math.abs(z - p.z)) < HALF - 2);
+  }
+  private nearCell(g: Uint8Array, i: number, j: number): number {
+    for (let r = 0; r < 6; r++) {
+      let best = -1, bd = 1e9;
+      for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
+        if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue;
+        const x = i + a, y = j + b;
+        if (x < 0 || y < 0 || x >= N || y >= N || !g[y * N + x]) continue;
+        const d = a * a + b * b;
+        if (d < bd) { bd = d; best = y * N + x; }
+      }
+      if (best >= 0) return best;
+    }
+    return -1;
+  }
+  local(p: Poi, ax: number, az: number, bx: number, bz: number): Path | undefined {
+    const g = this.grid(p), ox = p.x - HALF, oz = p.z - HALF;
+    const s = this.nearCell(g, Math.floor(ax - ox), Math.floor(az - oz)), t = this.nearCell(g, Math.floor(bx - ox), Math.floor(bz - oz));
+    if (s < 0 || t < 0) return undefined;
+    const cost = new Float64Array(N * N).fill(1e9), from = new Int32Array(N * N).fill(-1), heap = new Heap();
+    const tx = t % N, ty = Math.floor(t / N), closed = new Uint8Array(N * N);
+    cost[s] = 0; heap.push(s, 0);
+    let found = false;
+    while (heap.size) {
+      const c = heap.pop();
+      if (c === t) { found = true; break; }
+      if (closed[c]) continue;
+      closed[c] = 1;
+      const cx = c % N, cy = Math.floor(c / N);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        if (!a && !b) continue;
+        const x = cx + a, y = cy + b;
+        if (x < 0 || y < 0 || x >= N || y >= N || !g[y * N + x]) continue;
+        if (a && b && (!g[cy * N + x] || !g[y * N + cx])) continue;
+        const nc = cost[c]! + (a && b ? 1.414 : 1), k = y * N + x;
+        if (nc < cost[k]!) { cost[k] = nc; from[k] = c; heap.push(k, nc + Math.hypot(x - tx, y - ty)); }
+      }
+    }
+    if (!found) return undefined;
+    const cells: number[] = [];
+    for (let c = t; c !== -1; c = from[c]!) cells.push(c);
+    cells.reverse();
+    const pts: Path = cells.map((c) => [ox + (c % N) + 0.5, oz + Math.floor(c / N) + 0.5]);
+    // Zatezanje niti
+    const out: Path = []; let i = 0;
+    while (i < pts.length - 1) {
+      let j = Math.min(pts.length - 1, i + 30);
+      while (j > i + 1 && !this.clear(g, pts[i]!, pts[j]!, ox, oz)) j--;
+      out.push(pts[j]!); i = j;
+    }
+    if (this.w.walkable(bx, bz, 0.4)) out.push([bx, bz]);
+    return out.length ? out : [[bx, bz]];
+  }
+  private clear(g: Uint8Array, a: [number, number], b: [number, number], ox: number, oz: number): boolean {
+    const d = dist2(a[0], a[1], b[0], b[1]), n = Math.ceil(d * 4), nx = (-(b[1] - a[1]) / (d || 1)) * 0.35, nz = ((b[0] - a[0]) / (d || 1)) * 0.35;
+    for (let i = 0; i <= n; i++) {
+      const x = a[0] + ((b[0] - a[0]) * i) / n - ox, z = a[1] + ((b[1] - a[1]) * i) / n - oz;
+      for (const s of [-1, 1]) if (!g[Math.floor(z + nz * s) * N + Math.floor(x + nx * s)]) return false;
+    }
+    return true;
+  }
+  private route(a: number, b: number): Path {
+    const n = this.nodes.length, cost = new Float64Array(n).fill(1e9), from = new Int32Array(n).fill(-1), h = new Heap();
+    cost[a] = 0; h.push(a, 0);
+    while (h.size) {
+      const c = h.pop();
+      if (c === b) break;
+      for (const [k, d] of this.nodes[c]!.e) if (cost[c]! + d < cost[k]!) { cost[k] = cost[c]! + d; from[k] = c; h.push(k, cost[k]!); }
+    }
+    const out: Path = [];
+    for (let c = b; c !== -1; c = from[c]!) out.unshift([this.nodes[c]!.x, this.nodes[c]!.z]);
+    return out;
+  }
+  nearestNode(x: number, z: number): number {
+    let best = 0, bd = 1e9;
+    this.nodes.forEach((q, i) => { const d = dist2(q.x, q.z, x, z); if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
+  find(ax: number, az: number, bx: number, bz: number): Path | undefined {
+    const pa = this.poiFor(ax, az), pb = this.poiFor(bx, bz);
+    if (pa && pb && pa === pb) return this.local(pa, ax, az, bx, bz);
+    if (dist2(ax, az, bx, bz) < 40 && !pa && !pb) return [[bx, bz]];
+    const na = this.nearestNode(ax, az), nb = this.nearestNode(bx, bz);
+    let road = this.route(na, nb);
+    if (pa) {
+      // Izađi iz naselja do prvog čvora izvan jezgre
+      const k = road.findIndex(([x, z]) => dist2(x, z, pa.x, pa.z) > pa.r - 6);
+      if (k > 0) road = road.slice(k);
+      const ex = road[0]!;
+      const pre = this.local(pa, ax, az, ex[0], ex[1]);
+      if (pre) road = [...pre, ...road.slice(1)];
+    }
+    if (pb) {
+      let k = road.length - 1;
+      while (k > 0 && dist2(road[k]![0], road[k]![1], pb.x, pb.z) < pb.r - 6) k--;
+      const en = road[k]!, post = this.local(pb, en[0], en[1], bx, bz);
+      road = post ? [...road.slice(0, k + 1), ...post] : [...road, [bx, bz]];
+    } else road.push([bx, bz]);
+    return road;
+  }
+}

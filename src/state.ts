@@ -1,0 +1,81 @@
+import type { Vec3 } from './core/math';
+
+export type EntityId = string;
+export type QuestId = string;
+export type ItemId = string;
+export type RepScale = 'community' | 'law' | 'company';
+export type EvidenceId = 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6';
+export type EndingId = 'zora' | 'zakon' | 'bez_mira' | 'vlastiti_put';
+export type HorseType = 'cinder' | 'dustrunner' | 'ironhoof';
+export type WeatherKind = 'clear' | 'dusty' | 'overcast' | 'rain';
+export type HorseMode = 'idle' | 'follow' | 'stabled';
+
+export interface CampaignFlags {
+  evidenceIds: EvidenceId[];
+  safeGroup: boolean;
+  protectedWitness: boolean;
+  lawSupport: boolean;
+  confrontationOutcome: 'none' | 'arrest' | 'exposed' | 'revenge';
+  partner: 'none' | 'law' | 'public' | 'community';
+  finalEvidenceRecipient: 'none' | 'law' | 'public' | 'community';
+  campaignCompleted: boolean;
+  endingId: EndingId | '';
+}
+export interface PlayerState {
+  position: Vec3; lastSafePosition: Vec3; yaw: number; hp: number; stamina: number; moneyCents: number;
+  mounted: boolean; activeWeaponId: string; weaponDrawn: boolean;
+  inventory: { itemId: ItemId; quantity: number }[];
+  weapons: string[];
+  weaponStates: Record<string, { currentAmmo: number }>;
+  reserveAmmo: number; discoveredPoIs: string[]; coat: string; hat: string; tonicCd: number;
+}
+export interface QuestProgress {
+  id: QuestId; instanceId: string; status: 'locked' | 'available' | 'active' | 'completed';
+  stageId: string; objectiveProgress: Record<string, number>; rewardClaimed: boolean; choiceIds: string[];
+}
+export interface WorldState {
+  seed: number; timeMinutes: number; dayIndex: number; weather: WeatherKind; weatherLeft: number;
+  flags: Record<string, boolean>; rng: number; playSeconds: number;
+}
+export interface HorseState { type: HorseType; hp: number; stamina: number; bond: number; x: number; z: number; yaw: number; mode: HorseMode }
+export interface HorsesState { active: HorseType; owned: HorseState[] }
+export interface LawState {
+  wantedLevel: number; bountyCents: number; detection: 'none' | 'seen' | 'search'; pursuitTimer: number;
+  lastCrime: { x: number; z: number }; spawnCd: number;
+}
+export interface EncounterState { status: 'active' | 'cleared'; out: string[]; looted: string[] }
+export interface ShopStock { day: number; stock: Record<ItemId, number> }
+export interface MiniState { stakeCents: number; seed: number; hand: number[]; foe: number[]; swapped: boolean; phase: 'choose' | 'done'; result: '' | 'win' | 'lose' | 'draw' }
+export interface DecisionLog { t: string; text: string }
+
+export interface GameState {
+  player: PlayerState; world: WorldState; quests: Record<string, QuestProgress>; trackedQuest: string;
+  campaign: CampaignFlags; horses: HorsesState; reputation: Record<RepScale, number>; law: LawState;
+  encounters: Record<string, EncounterState>; shops: Record<string, ShopStock>; mini: MiniState | null;
+  completedRewardKeys: string[]; decisions: DecisionLog[]; escort: Record<string, 'wait' | 'follow' | 'safe'>;
+  waypoint: { x: number; z: number } | null; cooldowns: Record<string, number>; discoveries: string[];
+}
+export interface GameSave extends GameState {
+  schemaVersion: number; appVersion: string; slotId: string; createdAt: string; updatedAt: string; checksum: string;
+}
+export const SCHEMA_VERSION = 1;
+export const APP_VERSION = '1.0.0';
+
+export function newGameState(seed: number): GameState {
+  const start = { x: -150, y: 0, z: 158 };
+  return {
+    player: {
+      position: { ...start }, lastSafePosition: { ...start }, yaw: 2.5, hp: 100, stamina: 100, moneyCents: 2500,
+      mounted: false, activeWeaponId: 'ember_six', weaponDrawn: false,
+      inventory: [{ itemId: 'bandage', quantity: 2 }, { itemId: 'meal', quantity: 1 }],
+      weapons: ['ember_six'], weaponStates: { ember_six: { currentAmmo: 6 } }, reserveAmmo: 12, discoveredPoIs: [], coat: 'default', hat: 'default', tonicCd: 0,
+    },
+    world: { seed, timeMinutes: 480, dayIndex: 1, weather: 'clear', weatherLeft: 240, flags: {}, rng: seed >>> 0, playSeconds: 0 },
+    quests: {}, trackedQuest: 'm01',
+    campaign: { evidenceIds: [], safeGroup: false, protectedWitness: false, lawSupport: false, confrontationOutcome: 'none', partner: 'none', finalEvidenceRecipient: 'none', campaignCompleted: false, endingId: '' },
+    horses: { active: 'cinder', owned: [{ type: 'cinder', hp: 100, stamina: 100, bond: 20, x: -146, z: 160, yaw: 2.4, mode: 'idle' }] },
+    reputation: { community: 0, law: 0, company: 0 },
+    law: { wantedLevel: 0, bountyCents: 0, detection: 'none', pursuitTimer: 0, lastCrime: { x: 0, z: 0 }, spawnCd: 0 },
+    encounters: {}, shops: {}, mini: null, completedRewardKeys: [], decisions: [], escort: {}, waypoint: null, cooldowns: {}, discoveries: [],
+  };
+}

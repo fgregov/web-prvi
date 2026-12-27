@@ -1,0 +1,50 @@
+/** Izvor istine za svijet: X istok, Z jug, Y visina. 1 jedinica = 1 m. */
+export const WORLD = { half: 800, playable: 765, seed: 1871, waterY: -1.1 };
+
+export type Dir = 'n' | 's' | 'e' | 'w';
+export interface Poi {
+  id: string; name: string; x: number; z: number; r: number; desc: string;
+  town?: boolean; hitch: [number, number]; safe: [number, number];
+}
+/** hitch = privez/povratna točka konja, safe = siguran dolazak (brzo putovanje, oporavak). */
+export const POIS: Poi[] = [
+  { id: 'last_ember', name: 'Last Ember', x: 0, z: 40, r: 88, town: true, hitch: [-62, 38], safe: [-66, 42], desc: 'Glavni grad doline. Salon, trgovina, ured zakona, pošta, staja i ambulanta.' },
+  { id: 'copper_bend', name: 'Copper Bend', x: 390, z: -400, r: 78, town: true, hitch: [386, -346], safe: [391, -342], desc: 'Rudarski gradić pod utjecajem Gray Lantern Companyja.' },
+  { id: 'willow_crossing', name: 'Willow Crossing', x: -480, z: -330, r: 62, town: true, hitch: [-440, -326], safe: [-444, -331], desc: 'Ranč i most preko Crne Vrbe.' },
+  { id: 'mercy_station', name: 'Mercy Station', x: -470, z: 370, r: 62, town: true, hitch: [-424, 356], safe: [-420, 353], desc: 'Mala zajednica i sigurno sklonište.' },
+  { id: 'ashfall', name: 'Ashfall Canyon', x: 500, z: 300, r: 58, hitch: [470, 268], safe: [464, 264], desc: 'Kanjoni, napušteni rudnik i krijumčarski tragovi.' },
+  { id: 'pineglass', name: 'Pineglass Ridge', x: 80, z: -640, r: 50, hitch: [70, -604], safe: [68, -600], desc: 'Borova šuma i vidikovac nad cijelom dolinom.' },
+  { id: 'gray_lantern', name: 'Gray Lantern Yards', x: 610, z: -80, r: 96, hitch: [532, -84], safe: [526, -78], desc: 'Ograđeni radni kompleks kompanije.' },
+  { id: 'widows_ford', name: "Widow's Ford", x: -170, z: 610, r: 48, hitch: [-140, 604], safe: [-138, 612], desc: 'Riječna obala, odmorište putnika i ribara.' },
+  { id: 'crows_rest', name: "Crow's Rest", x: -590, z: 40, r: 52, hitch: [-582, 4], safe: [-580, -2], desc: 'Staro groblje i napuštena postaja.' },
+];
+export const poiById = (id: string): Poi => {
+  const p = POIS.find((q) => q.id === id);
+  if (!p) throw new Error('Nepoznat POI ' + id);
+  return p;
+};
+
+export type Poly = [number, number][];
+export const ROADS: Poly[] = [
+  [[-80, 40], [0, 40], [80, 40]],
+  [[80, 40], [200, 10], [340, -30], [480, -70], [540, -80], [566, -80]],
+  [[200, 10], [250, -120], [310, -260], [380, -325], [390, -345], [390, -455]],
+  [[200, 10], [280, 110], [380, 210], [464, 262], [500, 300]],
+  [[-80, 40], [-90, -60], [-40, -220], [10, -400], [50, -540], [68, -598], [80, -640]],
+  [[-90, -60], [-200, -180], [-320, -300], [-370, -330], [-430, -330], [-480, -330]],
+  [[-80, 40], [-130, 130], [-205, 240], [-280, 240], [-360, 320], [-420, 352], [-470, 370]],
+  [[-80, 40], [-70, 180], [-60, 380], [-55, 520], [-62, 600], [-95, 612], [-135, 610], [-170, 610]],
+  [[-480, -330], [-560, -150], [-582, -5], [-590, 40], [-560, 220], [-520, 366], [-470, 370]],
+  [[390, -455], [330, -500], [240, -540], [150, -600], [80, -640]],
+  [[390, -345], [480, -230], [528, -120], [540, -80]],
+  [[540, -80], [520, 40], [530, 160], [464, 262]],
+];
+export const RIVER: Poly = [
+  [-440, -830], [-400, -560], [-400, -330], [-360, -150], [-290, 20], [-250, 160], [-243, 240], [-200, 420], [-110, 560], [-85, 680], [-60, 830],
+];
+/** Mostovi su visinske platforme iznad rijeke. */
+export const BRIDGES = [
+  { x0: -419, x1: -381, z0: -333, z1: -327, y: 0.35 },
+  { x0: -262, x1: -224, z0: 237, z1: 243, y: 0.35 },
+];
+export const FORD = { x: -97, z: 612, r: 22 };

@@ -1,0 +1,182 @@
+import { clamp, dist2 } from '../core/math';
+import { Rng, noise2 } from '../core/rng';
+import { CollisionWorld } from './collision';
+import { BUILDINGS, FENCES, FURN, L, PROPS, PROP_COL, type Prop } from './layout';
+import { Terrain } from './terrain';
+import { BRIDGES, FORD, POIS, ROADS, WORLD, type Poi } from './worldDefinition';
+
+export type PlantKind = 'pine' | 'oak' | 'cactus' | 'rock' | 'bush' | 'dead';
+export interface Plant { k: PlantKind; x: number; z: number; s: number; rot: number }
+
+const FLOOR = 0.14;
+
+/** Nepromjenjivi svijet + kolizije. Jedna instanca dijeli se između sesija; vrata/kapije se prekidaju zastavicama. */
+export class World {
+  readonly terrain: Terrain;
+  readonly col = new CollisionWorld();
+  readonly plants: Plant[] = [];
+  readonly props: Prop[] = [...PROPS];
+
+  constructor(readonly seed: number = WORLD.seed) {
+    this.terrain = new Terrain(seed);
+    for (const br of BRIDGES) {
+      this.col.addFloor({ x0: br.x0, z0: br.z0, x1: br.x1, z1: br.z1, y: br.y });
+      this.col.addBox({ x0: br.x0 + 5, x1: br.x1 - 5, z0: br.z0 - 0.3, z1: br.z0, y0: -3, y1: br.y + 1.2 });
+      this.col.addBox({ x0: br.x0 + 5, x1: br.x1 - 5, z0: br.z1, z1: br.z1 + 0.3, y0: -3, y1: br.y + 1.2 });
+    }
+    this.buildings();
+    this.poles();
+    for (const p of this.props) {
+      const [r, h] = PROP_COL[p.k];
+      if (r > 0) { const y = this.terrain.height(p.x, p.z); this.col.addCirc({ x: p.x, z: p.z, r: r * p.s, y0: y - 1, y1: y + h * p.s }); }
+    }
+    for (const [, x0, z0, x1, z1, tall, id] of FENCES) {
+      const y = this.terrain.height((x0 + x1) / 2, (z0 + z1) / 2);
+      this.col.addBox({ x0: Math.min(x0, x1) - 0.12, x1: Math.max(x0, x1) + 0.12, z0: Math.min(z0, z1) - 0.12, z1: Math.max(z0, z1) + 0.12, y0: y - 2, y1: y + (tall ? 2.8 : 1.25), ...(id ? { id } : {}) });
+    }
+    this.scatter();
+  }
+
+  private buildings() {
+    for (const b of BUILDINGS) {
+      const y = this.terrain.height(b.x, b.z), hw = b.w / 2, hd = b.d / 2, T = 0.14;
+      const rect = (lx0: number, lz0: number, lx1: number, lz1: number) => {
+        const [ax, az] = L(b, lx0, lz0), [bx, bz] = L(b, lx1, lz1);
+        return { x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz) };
+      };
+      const top = y + b.h;
+      if (!b.enter) { this.col.addBox({ ...rect(-hw, -hd, hw, hd), y0: y - 2, y1: top + 1 }); continue; }
+      this.col.addFloor({ ...rect(-hw, -hd, hw, hd + 0.1), y: y + FLOOR });
+      const wall = (a: number, c: number, d: number, e: number, y0 = y - 2) => this.col.addBox({ ...rect(a, c, d, e), y0, y1: top });
+      wall(-hw - T, -hd, -hw + T, hd); wall(hw - T, -hd, hw + T, hd);
+      const g = b.doorW / 2;
+      const gap = (z: number) => { wall(-hw, z - T, -g, z + T); wall(g, z - T, hw, z + T); wall(-g, z - T, g, z + T, y + 2.6); };
+      gap(hd);
+      if (b.back) gap(-hd); else wall(-hw, -hd - T, hw, -hd + T);
+      for (const f of FURN[b.kind] ?? []) this.col.addBox({ ...rect(f.x - f.w / 2, f.z - f.d / 2, f.x + f.w / 2, f.z + f.d / 2), y0: y - 1, y1: y + f.h });
+    }
+  }
+  /** Telegrafski stupovi uz glavne ceste. */
+  private poles() {
+    for (const r of [ROADS[1]!, ROADS[2]!, ROADS[5]!]) {
+      let acc = 20;
+      for (let i = 0; i < r.length - 1; i++) {
+        const [ax, az] = r[i]!, [bx, bz] = r[i + 1]!, len = dist2(ax, az, bx, bz);
+        for (; acc < len; acc += 42) {
+          const t = acc / len, nx = -(bz - az) / len, nz = (bx - ax) / len;
+          const x = ax + (bx - ax) * t + nx * 7, z = az + (bz - az) * t + nz * 7;
+          if (this.terrain.riverAt(x, z) > 20 && this.terrain.roadAt(x, z) > 5 && !this.poiAt(x, z, 4)) this.props.push({ k: 'pole', x, z, rot: Math.atan2(bx - ax, bz - az), s: 1 });
+        }
+        acc -= len;
+      }
+    }
+  }
+  private scatter() {
+    const rng = new Rng(this.seed ^ 0x5bd1e995), step = 13;
+    for (let gx = -790; gx < 790; gx += step) for (let gz = -790; gz < 790; gz += step) {
+      const x = gx + rng.next() * step, z = gz + rng.next() * step, roll = rng.next(), s = 0.75 + rng.next() * 0.6, rot = rng.next() * 6.28;
+      const rd = this.terrain.roadAt(x, z), rv = this.terrain.riverAt(x, z);
+      if (rd < 6.5 || rv < 17 || this.poiAt(x, z, -4)) continue;
+      const slope = this.terrain.slope(x, z);
+      const north = clamp((-z - 120) / 500, 0, 1), east = clamp((x - 60) / 420, 0, 1) * clamp((z + 330) / 260, 0, 1);
+      const wood = noise2(x / 120, z / 120, this.seed + 40);
+      let k: PlantKind | undefined;
+      if (slope > 0.75) { if (roll < 0.1) k = 'rock'; }
+      else if (rv < 60 && roll < 0.3) k = 'oak';
+      else if (roll < north * (0.2 + wood * 0.75)) k = 'pine';
+      else if (roll > 0.94) k = 'rock';
+      else if (roll > 0.94 - east * 0.1) k = 'cactus';
+      else if (roll > 0.74) k = 'bush';
+      else if (roll > 0.725) k = 'dead';
+      else if (roll < 0.05 + wood * 0.08 && east < 0.4) k = wood > 0.6 ? 'pine' : 'oak';
+      if (!k) continue;
+      this.plants.push({ k, x, z, s, rot });
+      if (k !== 'bush') {
+        const y = this.terrain.height(x, z);
+        const r = k === 'rock' ? 1.1 * s : k === 'cactus' ? 0.35 : 0.42 * s;
+        this.col.addCirc({ x, z, r, y0: y - 2, y1: y + (k === 'rock' ? 1.3 * s : k === 'cactus' ? 2.6 * s : 5) });
+      }
+    }
+  }
+  poiAt(x: number, z: number, pad = 0): Poi | undefined { return POIS.find((p) => dist2(x, z, p.x, p.z) < p.r + pad); }
+  region(x: number, z: number): string {
+    const p = this.poiAt(x, z, 20);
+    if (p) return p.name;
+    if (this.terrain.riverAt(x, z) < 45) return 'Rijeka Crna Vrba';
+    if (z < -300) return 'Sjeverne šume';
+    if (x > 280) return 'Istočni kanjoni';
+    if (x < -280) return 'Zapadne livade';
+    return 'Dolina Vranaca';
+  }
+  /** Visina tla uključujući podove i mostove. */
+  ground(x: number, z: number): number {
+    const t = this.terrain.height(x, z), f = this.col.floorAt(x, z);
+    return f !== undefined && f > t - 0.5 ? Math.max(f, t) : t;
+  }
+  waterDepth(x: number, z: number): number {
+    if (this.terrain.riverAt(x, z) > 17) return 0;
+    return Math.max(0, WORLD.waterY - this.ground(x, z));
+  }
+  buildingAt(x: number, z: number) {
+    return BUILDINGS.find((b) => {
+      const s = b.door === 'e' || b.door === 'w', hw = (s ? b.d : b.w) / 2, hd = (s ? b.w : b.d) / 2;
+      return b.enter && Math.abs(x - b.x) < hw && Math.abs(z - b.z) < hd;
+    });
+  }
+  inBounds(x: number, z: number) { return Math.max(Math.abs(x), Math.abs(z)) < WORLD.playable; }
+  walkable(x: number, z: number, r = 0.45): boolean {
+    const y = this.ground(x, z);
+    return this.inBounds(x, z) && this.waterDepth(x, z) < 1.05 && this.col.free(x, z, r, y) && (this.terrain.slope(x, z) < 0.95 || this.col.floorAt(x, z) !== undefined);
+  }
+  /** Pomak kruga s kliženjem, padinama i dubokom vodom. */
+  move(x: number, z: number, dx: number, dz: number, r: number, horse = false): [number, number, boolean] {
+    const len = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(len / (r * 0.6)));
+    let blocked = false;
+    const sx = dx / n, sz = dz / n;
+    for (let i = 0; i < n; i++) {
+      const y = this.ground(x, z);
+      const ok = (nx: number, nz: number) => {
+        const d = Math.hypot(nx - x, nz - z);
+        if (d < 1e-7) return true;
+        if (!this.inBounds(nx, nz)) return false;
+        const ny = this.ground(nx, nz);
+        if (ny - y > d * 1.05 + 0.02 && !(ny - y < 0.5 && (this.col.floorAt(nx, nz) !== undefined))) return false;
+        if (this.waterDepth(nx, nz) > 1.05 && this.waterDepth(nx, nz) >= this.waterDepth(x, z)) return false;
+        if (horse) { const b = this.buildingAt(nx, nz); if (b && !b.horse) return false; }
+        return true;
+      };
+      let nx = x + sx, nz = z + sz;
+      if (!ok(nx, nz)) { blocked = true; if (ok(x + sx, z)) nz = z; else if (ok(x, z + sz)) nx = x; else break; }
+      const [rx, rz, hit] = this.col.resolve(nx, nz, r, this.ground(nx, nz));
+      if (hit) blocked = true;
+      if (hit && !ok(rx, rz)) break;
+      x = rx; z = rz;
+    }
+    return [x, z, blocked];
+  }
+  /** Prva prepreka (zid, drvo, teren) na segmentu, 0..1. */
+  ray(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
+    let t = this.col.ray(ax, ay, az, bx, by, bz);
+    const len = Math.hypot(bx - ax, by - ay, bz - az), n = Math.ceil(len / 1.5);
+    for (let i = 1; i <= n; i++) {
+      const u = i / n;
+      if (u >= t) break;
+      const x = ax + (bx - ax) * u, z = az + (bz - az) * u;
+      if (ay + (by - ay) * u < this.terrain.height(x, z)) { t = Math.max(0, u - 0.5 / n); break; }
+    }
+    return t;
+  }
+  los(ax: number, az: number, bx: number, bz: number, ha = 1.5, hb = 1.3): boolean {
+    return this.ray(ax, this.ground(ax, az) + ha, az, bx, this.ground(bx, bz) + hb, bz) >= 0.999;
+  }
+  /** Nađi slobodnu točku u blizini (spirala). */
+  freeNear(x: number, z: number, r = 0.5, max = 14): [number, number] | undefined {
+    if (this.walkable(x, z, r)) return [x, z];
+    for (let d = 1; d <= max; d += 0.8) for (let a = 0; a < 12; a++) {
+      const nx = x + Math.cos((a * Math.PI) / 6) * d, nz = z + Math.sin((a * Math.PI) / 6) * d;
+      if (this.walkable(nx, nz, r)) return [nx, nz];
+    }
+    return undefined;
+  }
+  isFord(x: number, z: number) { return dist2(x, z, FORD.x, FORD.z) < FORD.r; }
+}
