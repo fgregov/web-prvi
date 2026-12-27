@@ -59,7 +59,7 @@ float h0=sf.a,hx=texture(uSurf,vec3(vSu+dx,float(li))).a-h0,hy=texture(uSurf,vec
 normal=normalize(abs(dt)*normal-sign(dt)*(hx*R1+hy*R2)*bk*.035);}}`)
       .replace('void main() {', 'float rmOut(){for(int i=0;i<' + ROOMS + ';i++){vec4 r=uRoom[i];if(vWp.x>r.x&&vWp.x<r.z&&vWp.z>r.y&&vWp.z<r.w)return 0.;}return 1.;}\nvoid main() {');
   };
-  m.customProgramCacheKey = () => 'surface';
+  m.customProgramCacheKey = () => 'surface'; m.addEventListener('dispose', () => materials.delete(m));
   materials.add(m); return m;
 }
 export const wind = { value: 0 };

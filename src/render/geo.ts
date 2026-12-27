@@ -18,7 +18,9 @@ export class Geo {
   private p: number[] = []; private n: number[] = []; private c: number[] = []; private u: number[] = []; private m: number[] = []; private si: number[] = []; private sw: number[] = [];
   root = new THREE.Matrix4();
   /** Current surface layer for everything added next. */
-  mat: number = MAT.plank; private ju = 0; private jv = 0;
+  mat: number = MAT.plank;
+  /** Repeats of the surface: larger for small objects seen from close by. */
+  tile = 1; private ju = 0; private jv = 0;
   /** When set, vertices are weighted to bones (positions are in the bind pose). */
   bind: Bind | undefined;
   get empty() { return this.p.length === 0; }
@@ -42,7 +44,7 @@ export class Geo {
       if (ay > ax && ay > az) { u = (pz * sz) / 2; v = (px * sx) / 2; if (sx > sz * 1.6 && !t.v) [u, v] = [v, u]; } else if (ax > az) { u = (pz * sz) / 2; v = (py * sy) / 2; } else { u = (px * sx) / 2; v = (py * sy) / 2; }
       // Boards follow the long side of narrow upright pieces; each piece starts at another place in the texture
       if (t.v || (sy > sx * 1.8 && sy > sz * 1.8 && ay < 0.5)) [u, v] = [v, u];
-      this.u.push(u + this.ju, v + this.jv);
+      this.u.push(u * this.tile + this.ju, v * this.tile + this.jv);
     }
   }
   /** Smooth body through elliptical cross-sections along +y (rotate it for other axes). Ends are closed. */

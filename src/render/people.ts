@@ -68,7 +68,7 @@ export function tints(l: Look, c: Cast): [body: THREE.Vector3[], head: THREE.Vec
 const q = (o: number) => D[o]! / 16000;
 type W = [number, number][];
 /** Collects textured grid pieces with their bone weights. */
-class Mesh {
+export class Mesh {
   p: number[] = []; n: number[] = []; u: number[] = []; l: number[] = []; si: number[] = []; sw: number[] = []; i: number[] = [];
   grid(R: number[], K: number[], at: (r: number, c: number) => V3, uv: (r: number, c: number) => [number, number], layer: number, w: (x: number, y: number, z: number, r: number) => W, flip = false, skip?: (r: number, c: number) => boolean) {
     const o = this.p.length / 3, nr = R.length, nc = K.length, P: V3[] = []; for (const r of R) for (const c of K) P.push(at(r, c));

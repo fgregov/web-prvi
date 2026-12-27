@@ -13,6 +13,7 @@ import { QUALITY, WorldView, type Quality } from './WorldView';
 import { ceiling, openRoof } from './interior';
 import { light, loadSurfaces } from './material';
 import { loadPeople } from './people';
+import { loadAnimals } from './animals';
 
 // A filmic curve with a little more contrast and colour than plain AgX: deep shade, no neon highlights
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `vec3 CustomToneMapping( vec3 color ) {
@@ -87,7 +88,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
   }
   private surf = 0;
   /** Fetches the local textures; awaited once while the game starts. */
-  async load(k: 'low' | 'medium' | 'high') { this.surf = QUALITY[k].tex; await Promise.all([loadSurfaces(QUALITY[k].tex), loadPeople(k === 'low' ? 512 : 1024)]); }
+  async load(k: 'low' | 'medium' | 'high') { this.surf = QUALITY[k].tex; await Promise.all([loadSurfaces(QUALITY[k].tex), loadPeople(k === 'low' ? 512 : 1024), loadAnimals(k === 'low' ? 512 : 1024)]); }
   setQuality(k: 'low' | 'medium' | 'high') {
     this.q = QUALITY[k]; this.world.cropNear = { low: 13, medium: 20, high: 30 }[k]; this.world.streetRange = this.q.street; this.world.treeRange = { low: 70, medium: 130, high: 190 }[k];
     this.three.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.ratio));
@@ -96,7 +97,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     this.sun.castShadow = on; (this.blobs.material as THREE.MeshBasicMaterial).opacity = on ? 0.42 : 0.62;
     if (on && this.sun.shadow.mapSize.x !== this.q.shadows) { this.sun.shadow.mapSize.set(this.q.shadows, this.q.shadows); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     light.uSunIn.value = on ? 1 : 0; light.uBump.value = this.q.bump; this.envKey = '';
-    if (this.surf && this.surf !== this.q.tex) { this.surf = this.q.tex; void loadSurfaces(this.q.tex); void loadPeople(k === 'low' ? 512 : 1024); }
+    if (this.surf && this.surf !== this.q.tex) { this.surf = this.q.tex; void loadSurfaces(this.q.tex); void loadPeople(k === 'low' ? 512 : 1024); void loadAnimals(k === 'low' ? 512 : 1024); }
     this.world.setGrass(this.q.grass);
     this.fx.scale = this.q.particles;
     this.resize();

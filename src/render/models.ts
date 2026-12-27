@@ -5,7 +5,8 @@ import { clamp, lerp, smooth } from '../core/math';
 import { hash2, noise2 } from '../core/rng';
 import { gaitFor, STRIDE, type Gait } from '../systems/Sim';
 import { Geo, MAT, surfaceMaterial, type Bind, type Col, type Ring } from './geo';
-import { B, HP, HPAR, cast, personGeo, personMaterial, tints } from './people';
+import { COW, HORSE, animalMaterial, beast, ear, mane, place } from './animals';
+import { B, HP, HPAR, Mesh, cast, personGeo, personMaterial, tints } from './people';
 
 /** Shared by people, animals and small objects. */
 export const charMat = surfaceMaterial();
@@ -212,6 +213,11 @@ const only = (b: number): Bind => () => [[b, 1]];
 export interface Quad { root: THREE.Group; body: THREE.Bone; neck: THREE.Bone; head: THREE.Bone; tail: THREE.Bone; up: THREE.Bone[]; lo: THREE.Bone[]; k: number; gait: Gait; blend: number; from: Float32Array; v: Float32Array; by: number; graze: number }
 const QPAR = [-1, 0, 1, 0, 0, 0, 0, 0, 4, 5, 6, 7];
 /** Order: right fore, left fore, right hind, left hind. The bones are 4…7 (upper) and 8…11 (lower). */
+function photo(at: V3[], f: (g: Geo, m: Mesh) => void, mat: THREE.Material, k: number, h: number, r: number): Quad {
+  const root = new THREE.Group(), b = rig(root, at, QPAR), sk = new THREE.Skeleton(b), g = new Geo(), q = new Mesh(); g.use(MAT.plain); f(g, q);
+  const geo = q.build(g); geo.clearGroups(); const m = new THREE.SkinnedMesh(geo, mat); m.castShadow = true; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, h, 0), r); root.add(m); m.bind(sk, new THREE.Matrix4());
+  return { root, body: b[0]!, neck: b[1]!, head: b[2]!, tail: b[3]!, up: b.slice(4, 8), lo: b.slice(8, 12), k, gait: 'idle', blend: 1, from: new Float32Array(13), v: new Float32Array(13), by: at[0]![1], graze: 0 };
+}
 function quad(at: V3[], f: (g: Geo) => void, k: number, h: number, r: number): Quad {
   const root = new THREE.Group(), b = rig(root, at, QPAR), sk = new THREE.Skeleton(b), g = new Geo(); g.use(MAT.plain); f(g); skin(root, g, sk, h, r);
   return { root, body: b[0]!, neck: b[1]!, head: b[2]!, tail: b[3]!, up: b.slice(4, 8), lo: b.slice(8, 12), k, gait: 'idle', blend: 1, from: new Float32Array(13), v: new Float32Array(13), by: at[0]![1], graze: 0 };
@@ -219,51 +225,30 @@ function quad(at: V3[], f: (g: Geo) => void, k: number, h: number, r: number): Q
 const joint = (u: number, l: number, y: number): Bind => (_x, q) => { const k = clamp((y + 0.05 - q) / 0.1, 0, 1); return [[l, k], [u, 1 - k]]; };
 export interface HorseLook { color: number; mane: number; saddle: boolean; pattern?: 'solid' | 'socks' | 'dapple' | 'paint'; blanket?: number; harness?: boolean }
 export function makeHorse(o: HorseLook): Quad {
-  const { color, mane } = o, pat = o.pattern ?? 'solid', low = dk(color, 0.45), white = 0xe9e0d0;
-  const coat: Col = (x, y, z) => { if (pat === 'dapple') return dk(color, 0.88 + 0.4 * Math.max(0, noise2(x * 9 + 5, (y + z) * 9, 5) - 0.45)); if (pat === 'paint' && noise2(z * 2.3 + (x > 0 ? 7 : 0), y * 2.6, 9) > 0.56) return white; return dk(color, y < 1.02 ? 0.86 : 1.02); };
-  const leg: Col = (x, y, z) => (pat === 'socks' && y < 0.42 && (x > 0 || z < 0) ? white : y < 0.55 ? low : dk(color, 0.92));
-  return quad([[0, 1.2, 0], [0, 1.32, 0.6], [0, 1.95, 1.02], [0, 1.4, -0.86], [-0.15, 1.08, 0.5], [0.15, 1.08, 0.5], [-0.16, 1.12, -0.58], [0.16, 1.12, -0.58], [-0.15, 0.55, 0.5], [0.15, 0.55, 0.5], [-0.16, 0.6, -0.69], [0.16, 0.6, -0.69]], (g) => {
-    g.bind = only(0);
-    g.loft(0, 1.2, 0, [[-0.94, 0.05, 0.07, -0.13], [-0.87, 0.17, 0.2, -0.07], [-0.7, 0.265, 0.3, -0.035], [-0.45, 0.28, 0.3, -0.005], [-0.1, 0.285, 0.31, 0.035], [0.22, 0.275, 0.315, 0.02], [0.48, 0.24, 0.32, -0.01], [0.68, 0.17, 0.26, -0.05], [0.79, 0.08, 0.13, -0.08]], coat, { rx: Math.PI / 2 }, 16);
-    for (const s of [-1, 1]) g.ell(s * 0.14, 1.14, 0.5, 0.115, 0.24, 0.17, coat, { rx: 0.25 }, 9).ell(s * 0.145, 1.2, -0.6, 0.14, 0.27, 0.23, coat, { rx: -0.2 }, 9);
-    // Neck: wide at the shoulder, bending from the withers
-    g.bind = (_x, y) => { const k = clamp((y - 1.22) / 0.26, 0, 1); return [[1, k], [0, 1 - k]]; };
-    const ax = 0.57, sa = Math.sin(ax), ca = Math.cos(ax), N: Ring[] = [[-0.08, 0.13, 0.27], [0.14, 0.12, 0.225], [0.36, 0.1, 0.175], [0.58, 0.082, 0.132], [0.78, 0.07, 0.108], [0.88, 0.05, 0.07]];
-    g.loft(0, 1.26, 0.56, N, coat, { rx: ax }, 12);
-    for (let i = 0; i < 9; i++) { const s = 0.06 + i * 0.1, d = 0.215 - i * 0.0145, y = 1.26 + ca * s + sa * d, z = 0.56 + sa * s - ca * d; g.ell(-0.028, y - 0.04, z + 0.015, 0.036, 0.115, 0.075, mane, { rx: 0.5, j: (i % 2) * 0.02 }, 6); }
-    // Head: straight nose, round jaw, soft muzzle
-    g.bind = only(2); const hx = 2.24, hs = Math.sin(hx), hc = Math.cos(hx), P = (s: number, d: number): [number, number] => [1.985 + hc * s - hs * d, 1.0 + hs * s + hc * d];
-    g.loft(0, 1.985, 1.0, [[-0.05, 0.05, 0.06], [0.03, 0.082, 0.11, -0.012], [0.14, 0.086, 0.125, -0.02], [0.27, 0.066, 0.092, -0.004], [0.4, 0.053, 0.067], [0.5, 0.057, 0.064], [0.57, 0.045, 0.047], [0.595, 0.015, 0.018]], (x, y, z) => { const d = (z - 1.0) * hc - (y - 1.985) * hs; const s = (y - 1.985) * hc + (z - 1) * hs; return s > 0.48 ? dk(color, 0.5) : pat !== 'dapple' && Math.abs(x) < 0.022 + (pat === 'paint' ? 0.02 : 0) && Math.abs(d) > 0.045 && z > 1.12 - (y - 1.7) * 0.4 && s > 0.08 ? white : dk(color, 0.96); }, { rx: hx }, 14);
-    for (const s of [-1, 1]) {
-      const [ey, ez] = P(0.13, -0.045), [ny, nz] = P(0.52, -0.02); g.ell(s * 0.079, ey, ez, 0.014, 0.02, 0.023, 0x120d0a, {}, 7).ell(s * 0.083, ey + 0.021, ez, 0.012, 0.008, 0.028, dk(color, 0.8), {}, 6).ell(s * 0.043, ny, nz, 0.014, 0.015, 0.012, 0x140e0b, {}, 6);
-      g.loft(s * 0.05, 2.03, 0.985, [[0, 0.028, 0.02], [0.06, 0.026, 0.013, 0.004], [0.145, 0.004, 0.004, 0.01]], dk(color, 0.95), { rz: -s * 0.18, rx: 0.12 }, 7);
-    }
-    g.ell(0, 2.03, 1.06, 0.03, 0.03, 0.05, mane, {}, 6).ell(0.004, 1.97, 1.12, 0.026, 0.075, 0.02, mane, { rx: -0.65 }, 6);
-    // Legs with a real knee in front and a hock behind
-    for (let i = 0; i < 2; i++) {
-      const s = i ? 1 : -1;
-      g.bind = joint(4 + i, 8 + i, 0.55); g.loft(s * 0.15, 0, 0.5, [[0.12, 0.042, 0.05, 0.005], [0.17, 0.034, 0.04], [0.34, 0.032, 0.04], [0.47, 0.042, 0.047], [0.55, 0.05, 0.055, 0.004], [0.63, 0.046, 0.054], [0.82, 0.064, 0.084], [1.0, 0.08, 0.12]], leg, undefined, 9);
-      g.cyl(s * 0.15, 0.055, 0.515, 0.047, 0.064, 0.11, 0x2b221b, { rx: -0.08 }, 9);
-      g.bind = joint(6 + i, 10 + i, 0.6); g.loft(s * 0.16, 0, -0.6, [[0.12, 0.042, 0.05, -0.075], [0.17, 0.035, 0.042, -0.085], [0.36, 0.034, 0.045, -0.095], [0.53, 0.042, 0.055, -0.1], [0.61, 0.046, 0.066, -0.1], [0.7, 0.052, 0.07, -0.07], [0.86, 0.078, 0.12, -0.015], [1.02, 0.105, 0.17, 0.01]], leg, undefined, 9);
-      g.cyl(s * 0.16, 0.055, -0.665, 0.047, 0.064, 0.11, 0x2b221b, { rx: -0.08 }, 9);
-    }
-    g.bind = only(3); g.loft(0, 1.4, -0.9, [[0.02, 0.03, 0.03], [-0.12, 0.05, 0.045, -0.025], [-0.4, 0.07, 0.06, -0.045], [-0.66, 0.05, 0.04, -0.03], [-0.82, 0.01, 0.01, -0.02]], mane, undefined, 8);
+  const { color } = o, seed = color % 97;
+  return photo([[0, 1.2, 0], [0, 1.32, 0.56], [0, 1.88, 1.17], [0, 1.42, -0.88], [-0.142, 1.05, 0.5], [0.142, 1.05, 0.5], [-0.158, 1.12, -0.66], [0.158, 1.12, -0.66], [-0.142, 0.55, 0.51], [0.142, 0.55, 0.51], [-0.158, 0.63, -0.83], [0.158, 0.63, -0.83]], (g, m) => {
+    beast(m, HORSE, 0.56, 1.88); mane(m, HORSE, -1, (i, j) => hash2(i + seed, j, 8));
+    for (const s of [-1, 1]) { ear(m, 0, [s * 0.052, 1.925, 1.205], [s * 0.28, 1, 0.12], 0.155, 0.036, s); const [ez, ey] = place(HORSE, 440, 85); g.bind = only(2); g.ell(s * 0.0865, ey, ez, 0.013, 0.02, 0.023, 0x0c0806, {}, 9); }
+    const hx = 2.24, P = (px: number, py: number) => place(HORSE, px, py);
     if (!o.saddle && !o.harness) return;
     const L = 0x3c2618, tan = 0x74451f;
-    g.bind = only(2); { const [y1, z1] = P(0.36, 0), [y2, z2] = P(0.07, 0); g.loft(0, 1.985, 1.0, [[0.345, 0.064, 0.083], [0.372, 0.062, 0.08]], L, { rx: hx }, 12).loft(0, 1.985, 1.0, [[0.045, 0.089, 0.122, -0.013], [0.07, 0.09, 0.125, -0.014]], L, { rx: hx }, 12); for (const s of [-1, 1]) g.box(s * 0.083, (y1 + y2) / 2, (z1 + z2) / 2, 0.008, 0.3, 0.02, L, { rx: hx, rz: 0 }).cyl(s * 0.062, y1 - 0.05, z1 + 0.05, 0.018, 0.018, 0.01, 0xb9b2a0, { rz: Math.PI / 2 }, 8); }
+    // Bridle: straps wrapped around the measured sections of the head
+    g.bind = only(2); { const band = (q: number, w: number) => { const S = HORSE.torso, a = S[Math.floor(q)]!, c = S[Math.floor(q) + 1]!, f = q % 1, [tz, ty] = P(lerp(a[0], c[0], f), lerp(a[1], c[1], f)), [bz, by] = P(lerp(a[2], c[2], f), lerp(a[3], c[3], f)), hw = lerp(a[4], c[4], f) + 0.005, hl = Math.hypot(ty - by, tz - bz) / 2 + 0.005, an = Math.atan2(tz - bz, ty - by); g.loft(0, (ty + by) / 2, (tz + bz) / 2, [[-w, hw, hl], [w, hw, hl]], L, { rx: an + Math.PI / 2 }, 16); };
+      band(20.6, 0.01); band(17.7, 0.011); const [z1, y1] = P(418, 118), [z2, y2] = P(466, 62); for (const s of [-1, 1]) { g.box(s * 0.088, (y1 + y2) / 2, (z1 + z2) / 2, 0.008, Math.hypot(y2 - y1, z2 - z1), 0.02, L, { rx: Math.atan2(z2 - z1, y2 - y1), ry: 0, rz: -s * 0.12 }); const [rz, ry] = P(408, 158); g.cyl(s * 0.064, ry, rz, 0.02, 0.02, 0.01, 0xb9b2a0, { rz: Math.PI / 2 }, 10); } } void hx;
     if (o.harness) { g.bind = only(0); g.loft(0, 1.2, 0, [[0.56, 0.235, 0.33, -0.02], [0.66, 0.2, 0.3, -0.04]], L, { rx: Math.PI / 2 }, 14).loft(0, 1.2, 0, [[-0.02, 0.292, 0.32, 0.034], [0.04, 0.292, 0.322, 0.034]], L, { rx: Math.PI / 2 }, 14); for (const s of [-1, 1]) g.box(s * 0.29, 1.12, -0.5, 0.02, 0.045, 2.3, L); return; }
-    g.bind = (_x, _y, z) => { const k = clamp((z - 0.35) / 0.3, 0, 1); return [[1, k], [0, 1 - k]]; };
-    for (const s of [-1, 1]) g.box(s * 0.13, 1.6, 0.72, 0.01, 0.018, 1.0, L, { rx: 0.05, ry: -s * 0.09 });
+    // Reins run from the bit along the neck to the pommel
+    g.bind = (_x, _y, z) => (z > 1.1 ? [[2, 1]] : z > 0.75 ? [[1, 1]] : [[1, clamp((z - 0.2) / 0.55, 0, 1)], [0, 1 - clamp((z - 0.2) / 0.55, 0, 1)]]);
+    for (const s of [-1, 1]) { const q: V3[] = [[408, 158, 0.07], [450, 150, 0.105], [520, 128, 0.112], [580, 122, 0.142], [650, 128, 0.215], [710, 128, 0.17], [742, 122, 0.05]].map(([px, py, w]) => { const [z, y] = P(px!, py!); return [s * w!, y, z] as V3; }); for (let i = 0; i < q.length - 1; i++) { const a = new THREE.Vector3(...q[i]!), c = new THREE.Vector3(...q[i + 1]!), b = new THREE.BoxGeometry(0.007, 0.019, a.distanceTo(c) + 0.01), e = new THREE.Object3D(); e.position.copy(a).lerp(c, 0.5); e.lookAt(c); e.updateMatrix(); b.applyMatrix4(e.matrix); g.raw(b, 0, 0, 0, L); } }
     g.bind = only(0);
-    g.use(MAT.cloth).loft(0, 1.36, 0, [[-0.36, 0.293, 0.182], [-0.34, 0.3, 0.19], [0.3, 0.292, 0.196], [0.32, 0.285, 0.188]], (x, y) => (Math.abs(((x * 0 + y) * 14) % 1) < 0.18 ? 0xd7b06d : o.blanket ?? 0x8c3f2c), { rx: Math.PI / 2 }, 16).use(MAT.plain);
+    g.use(MAT.cloth).loft(0, 1.36, 0, [[-0.36, 0.293, 0.182], [-0.34, 0.3, 0.19], [0.3, 0.292, 0.196], [0.32, 0.285, 0.188]], o.blanket ?? 0x8c3f2c, { rx: Math.PI / 2 }, 20); for (const z of [-0.345, -0.3, 0.27, 0.305]) g.loft(0, 1.36, 0, [[z - 0.008, 0.302, 0.193, z > 0 ? 0.002 : 0], [z + 0.008, 0.302, 0.193, z > 0 ? 0.002 : 0]], 0xd7b06d, { rx: Math.PI / 2 }, 20); g.use(MAT.leather); g.tile = 2.5; g.loft(0, 1.4, 0, [[-0.27, 0.3, 0.15, -0.004], [-0.25, 0.309, 0.158], [0.16, 0.303, 0.162], [0.2, 0.292, 0.152]], dk(tan, 0.85), { rx: Math.PI / 2 }, 20);
     g.loft(0, 1.545, 0, [[-0.27, 0.16, 0.045, -0.04], [-0.2, 0.185, 0.045, -0.01], [0, 0.165, 0.04, 0], [0.16, 0.14, 0.05, -0.012], [0.22, 0.1, 0.04, -0.02]], tan, { rx: Math.PI / 2 }, 14).loft(0, 1.6, -0.25, [[0, 0.16, 0.022], [0.06, 0.145, 0.018, -0.016], [0.085, 0.09, 0.012, -0.022]], tan, undefined, 12).cyl(0, 1.64, 0.2, 0.016, 0.022, 0.09, L, {}, 8).ell(0, 1.69, 0.2, 0.032, 0.014, 0.032, L, {}, 8);
     g.loft(0, 1.2, 0, [[0.1, 0.29, 0.322, 0.02], [0.16, 0.288, 0.323, 0.02]], L, { rx: Math.PI / 2 }, 14);
     for (const s of [-1, 1]) {
-      g.box(s * 0.265, 1.34, 0.02, 0.022, 0.34, 0.26, tan, { rz: s * 0.22 }).box(s * 0.325, 1.06, 0.06, 0.016, 0.42, 0.045, L, { rz: s * 0.04 }).box(s * 0.335, 0.83, 0.06, 0.085, 0.016, 0.1, 0x6a5a48).box(s * 0.295, 0.88, 0.06, 0.012, 0.11, 0.05, 0x6a5a48).box(s * 0.375, 0.88, 0.06, 0.012, 0.11, 0.05, 0x6a5a48);
+      g.loft(s * 0.3, 1.32, 0.03, [[0, 0.012, 0.1], [-0.2, 0.012, 0.085, 0.01, s * 0.022], [-0.36, 0.01, 0.05, 0.02, s * 0.028]], tan, undefined, 8).box(s * 0.33, 0.93, 0.06, 0.012, 0.16, 0.04, L).box(s * 0.335, 0.83, 0.06, 0.085, 0.016, 0.1, 0x6a5a48).box(s * 0.295, 0.88, 0.06, 0.012, 0.11, 0.05, 0x6a5a48).box(s * 0.375, 0.88, 0.06, 0.012, 0.11, 0.05, 0x6a5a48);
       g.box(s * 0.325, 1.26, -0.42, 0.1, 0.27, 0.27, 0x6a4226, { rz: s * 0.1 }).box(s * 0.372, 1.35, -0.42, 0.02, 0.12, 0.28, 0x54331c, { rz: s * 0.1 }).box(s * 0.385, 1.27, -0.42, 0.01, 0.03, 0.03, 0xc7a04e);
     }
     g.use(MAT.cloth).cyl(0, 1.6, -0.42, 0.085, 0.085, 0.52, 0x5c7d82, { rz: Math.PI / 2 }, 10).use(MAT.plain); for (const s of [-0.15, 0.15]) g.cyl(s, 1.6, -0.42, 0.09, 0.09, 0.022, L, { rz: Math.PI / 2 }, 10);
-  }, 1, 1.2, 1.9);
+  }, animalMaterial(color, o.mane, o.pattern ?? 'solid', seed), 1, 1.2, 1.9);
 }
 export function makeDeer(): Quad {
   const h = makeHorse({ color: 0x9a6b42, mane: 0x8a5d38, saddle: false }), g = new Geo(); g.use(MAT.plain); g.bind = only(0);
@@ -273,15 +258,14 @@ export function makeDeer(): Quad {
   return h;
 }
 export function makeCow(seed: number): Quad {
-  const base = [0x6b3f28, 0x2e2622, 0xa8693c, 0xe6dcc8][Math.floor(hash2(seed, 1, 1) * 4)]!, spot = base === 0xe6dcc8 ? 0x5a3828 : 0xe8dfcf, coat: Col = (x, y, z) => (noise2(z * 1.7 + seed * 3 + (x > 0 ? 5 : 0), y * 1.9, 4) > 0.6 ? spot : base);
-  return quad([[0, 1, 0], [0, 1.15, 0.66], [0, 1.2, 0.98], [0, 1.22, -0.88], [-0.19, 0.85, 0.52], [0.19, 0.85, 0.52], [-0.2, 0.9, -0.6], [0.2, 0.9, -0.6], [-0.19, 0.42, 0.52], [0.19, 0.42, 0.52], [-0.2, 0.46, -0.66], [0.2, 0.46, -0.66]], (g) => {
-    g.bind = only(0); g.loft(0, 1, 0, [[-0.92, 0.1, 0.12, -0.12], [-0.84, 0.25, 0.27, -0.03], [-0.55, 0.31, 0.33, 0], [-0.1, 0.35, 0.36, 0.05], [0.3, 0.31, 0.36, 0.03], [0.6, 0.23, 0.32, 0], [0.76, 0.14, 0.22, -0.05]], coat, { rx: Math.PI / 2 }, 14).ell(0, 0.66, -0.42, 0.14, 0.1, 0.16, 0xd9a894, {}, 8);
-    g.bind = (_x, _y, z) => { const k = clamp((z - 0.6) / 0.2, 0, 1); return [[1, k], [0, 1 - k]]; }; g.loft(0, 1.08, 0.55, [[0, 0.16, 0.26], [0.25, 0.13, 0.2, -0.02], [0.48, 0.1, 0.14, -0.05]], coat, { rx: 1.3 }, 10);
-    g.bind = only(2); g.loft(0, 1.27, 0.95, [[0, 0.09, 0.09], [0.08, 0.115, 0.13], [0.25, 0.09, 0.11], [0.42, 0.07, 0.08], [0.5, 0.075, 0.07], [0.54, 0.04, 0.04]], (x, y) => (y < 0.99 ? 0xd9a894 : Math.abs(x) < 0.04 ? spot : base), { rx: 2.25 }, 12);
-    for (const s of [-1, 1]) g.ell(s * 0.1, 1.2, 1.06, 0.015, 0.02, 0.022, 0x120d0a, {}, 6).ell(s * 0.17, 1.26, 0.95, 0.09, 0.022, 0.045, base, { rz: s * 0.2 }, 7).cyl(s * 0.13, 1.37, 0.96, 0.02, 0.024, 0.12, 0xd8ccb0, { rz: -s * 1.1 }, 6).cyl(s * 0.2, 1.43, 0.97, 0.005, 0.02, 0.13, 0xe6dcc4, { rz: -s * 0.3 }, 6);
-    for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; g.bind = joint(4 + i, 8 + i, 0.42); g.loft(s * 0.19, 0, 0.52, [[0.1, 0.05, 0.055], [0.3, 0.04, 0.045], [0.42, 0.055, 0.06], [0.6, 0.07, 0.09], [0.85, 0.09, 0.13]], coat, undefined, 8).cyl(s * 0.19, 0.05, 0.53, 0.05, 0.062, 0.1, 0x2b221b, {}, 8); g.bind = joint(6 + i, 10 + i, 0.46); g.loft(s * 0.2, 0, -0.6, [[0.1, 0.05, 0.055, -0.06], [0.32, 0.042, 0.05, -0.08], [0.46, 0.055, 0.07, -0.08], [0.66, 0.09, 0.13, -0.02], [0.92, 0.12, 0.18, 0]], coat, undefined, 8).cyl(s * 0.2, 0.05, -0.65, 0.05, 0.062, 0.1, 0x2b221b, {}, 8); }
-    g.bind = only(3); g.loft(0, 1.24, -0.92, [[0, 0.025, 0.025], [-0.5, 0.014, 0.014, -0.03], [-0.6, 0.045, 0.045, -0.03], [-0.74, 0.01, 0.01, -0.03]], dk(base, 0.8), undefined, 6);
-  }, 0.72, 0.95, 1.7);
+  const base = [0x5e2c18, 0x5e2c18, 0x7a4526, 0x2a201c, 0x8a5a34][Math.floor(hash2(seed, 1, 1) * 5)]!, h = 0.72;
+  return photo([[0, 1, 0], [0, 1.1, 0.72], [0, 1.2, 1.1], [0, 1.24, -0.83], [-0.19, 0.85, 0.57], [0.19, 0.85, 0.57], [-0.2, 0.86, -0.62], [0.2, 0.86, -0.62], [-0.19, 0.33, 0.57], [0.19, 0.33, 0.57], [-0.2, 0.42, -0.72], [0.2, 0.42, -0.72]], (g, m) => {
+    beast(m, COW, 0.72, 1.2); for (const s of [-1, 1]) {
+      ear(m, 1, [s * 0.1, 1.33, 1.14], [s * 1, -0.02, -0.1], 0.17, 0.055, s); const [ez, ey] = place(COW, 1110, 88); g.bind = only(2); g.ell(s * 0.108, ey, ez, 0.012, 0.017, 0.02, 0x100a08, {}, 8);
+      g.cyl(s * 0.125, 1.43, 1.17, 0.021, 0.028, 0.12, 0xb7a27c, { rz: -s * 1.35 }, 8).cyl(s * 0.215, 1.468, 1.17, 0.014, 0.021, 0.1, 0xc9b68e, { rz: -s * 0.95 }, 8).cyl(s * 0.275, 1.53, 1.17, 0.003, 0.014, 0.1, 0x8d7a58, { rz: -s * 0.4 }, 8);
+    }
+    g.bind = only(0); g.ell(0, 0.62, -0.42, 0.14, 0.11, 0.15, 0xc79684, {}, 10); for (const s of [-1, 1]) for (const z of [-0.47, -0.37]) g.cyl(s * 0.055, 0.5, z, 0.014, 0.011, 0.07, 0xc08a78, {}, 7);
+  }, animalMaterial(base, undefined, 'solid', seed, true), h, 0.95, 1.7);
 }
 export function makeSheep(): Quad {
   const wool = 0xe2d8c2, face = 0x3a312b;
@@ -333,7 +317,7 @@ export function poseHorse(h: Quad, p: QuadPose, dt: number) {
     const fore = i < 2; let up = 0, lo = 0;
     if (!rest) {
       if (q < d) { const s = q / d; up = lerp(-A, A, s); lo = 0.05 * Math.sin(s * Math.PI); }
-      else { const s = (q - d) / (1 - d), e = s * s * (3 - 2 * s), f = Math.sin(Math.min(1, s * 1.15) * Math.PI); up = lerp(A, -A, e) - f * (fore ? 0.22 : 0.34) * (0.5 + A); lo = f * (fore ? 1.0 : 0.78) * (0.55 + A * 1.3); }
+      else { const s = (q - d) / (1 - d), e = s * s * (3 - 2 * s), f = Math.sin(Math.min(1, s * 1.15) * Math.PI); up = lerp(A, -A, e) - f * (fore ? 0.22 : 0.34) * (0.5 + A); lo = f * (fore ? 1.0 : 0.6) * (0.55 + A * 1.3); }
     } else if (!fore) { const c = Math.sin(p.t * 0.19) > 0.3 === (i === 2) ? 1 : 0; up = -0.1 * c; lo = 0.26 * c; }
     now[i * 2] = up; now[i * 2 + 1] = lo;
   }
