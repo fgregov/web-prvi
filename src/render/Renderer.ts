@@ -2,16 +2,24 @@ import * as THREE from 'three';
 import { HORSES, WEAPONS } from '../content/items';
 import { OBJECTS } from '../content/objects';
 import { clamp, dist2, lerp, smooth, wrapAngle } from '../core/math';
-import { SAGE, type Sim } from '../systems/Sim';
+import { SAGE, gaitFor, type Gait, type Sim } from '../systems/Sim';
 import type { Actor } from '../systems/types';
 import type { World } from '../world/World';
 import { Effects } from './Effects';
-import { Geo, glowTexture } from './geo';
-import { charMat, makeDeer, makeHorse, makeHuman, makeRabbit, poseHorse, poseHuman, type Human, type Pose, type Quad } from './models';
+import { FURN, BUILDINGS, L } from '../world/layout';
+import { Geo, MAT, blobTexture, glowTexture } from './geo';
+import { BEATS, STRIDE, charMat, hold, load, makeCart, makeCow, makeDeer, makeHen, makeHorse, makeHuman, makeRabbit, makeSheep, poseHorse, poseHuman, strideOf, toolFor, type HorseLook, type Human, type Pose, type Quad } from './models';
 import { QUALITY, WorldView, type Quality } from './WorldView';
 
 export interface CamState { yaw: number; pitch: number; aim: boolean; shake: number }
-type View = { h?: Human; q?: Quad; r?: THREE.Group; phase: number; root: THREE.Object3D };
+type View = { h?: Human; q?: Quad; r?: THREE.Group; cart?: ReturnType<typeof makeCart>; phase: number; stride: number; root: THREE.Object3D; x: number; z: number; yaw: number; seat: boolean; act: string };
+const view = (root: THREE.Object3D, o: Partial<View> = {}): View => ({ root, phase: Math.random(), stride: 0, x: 1e9, z: 0, yaw: 0, seat: false, act: '', ...o });
+export type Surface = 'dirt' | 'grass' | 'dust' | 'stone' | 'wood' | 'water';
+export interface StepEvent { kind: 'foot' | 'hoof'; surf: Surface; x: number; z: number; own: boolean; power: number; gait?: Gait }
+/** Everything a person can sit on, taken from the same furniture and props that build the world. */
+const SEATS: [number, number][] = [];
+const HORSE_LOOK: Record<string, Pick<HorseLook, 'pattern' | 'blanket'>> = { cinder: { pattern: 'socks', blanket: 0x8c3f2c }, dustrunner: { pattern: 'solid', blanket: 0x3f6a70 }, ironhoof: { pattern: 'dapple', blanket: 0x6a3a5a } };
+const damp = (r: number, dt: number) => 1 - Math.exp(-r * dt);
 const COATS: Record<string, number> = { default: 0x6b4a35, teal: 0x3f7378, dark: 0x2c2a2e };
 const HATS: Record<string, number> = { default: 0x4a3423, light: 0xcdb587 };
 
@@ -34,9 +42,11 @@ export class SceneRenderer {
   private objs = new Map<string, THREE.Object3D>();
   private beacon: THREE.Group; private ring: THREE.Mesh; private alertGeo: THREE.BufferGeometry;
   private camPos = new THREE.Vector3(); private camDist = 6; private fov = 58; private first = true;
-  private t = 0; private q: Quality = QUALITY.medium; private stepT = 0; private smokeT = 0;
+  private t = 0; private q: Quality = QUALITY.medium; private smokeT = 0;
   private night = 0; private dyn = new Map<string, THREE.Object3D>();
-  reduceFx = false; onStep: ((k: 'foot' | 'hoof', surf: string) => void) | undefined;
+  reduceFx = false; reducedMotion = false; shakeScale = 1; onStep: ((e: StepEvent) => void) | undefined;
+  private blobs: THREE.InstancedMesh; private nb = 0; private bm = new THREE.Matrix4(); private bq = new THREE.Quaternion(); private frame = 0;
+  private eye = new THREE.Vector3(1e9, 0, 0); private rideK = 0; private footY = 1e9; private turn = 0; private lastYaw = 0;
   viewScale = 1;
 
   constructor(canvas: HTMLCanvasElement, private w: World) {
@@ -44,6 +54,9 @@ export class SceneRenderer {
     this.three.toneMapping = THREE.ACESFilmicToneMapping; this.three.toneMappingExposure = 1.05;
     this.three.shadowMap.type = THREE.PCFShadowMap;
     this.world = new WorldView(w); this.scene.add(this.world.group);
+    if (!SEATS.length) { for (const b of BUILDINGS) if (b.enter) for (const f of FURN[b.kind] ?? []) if (f.k === 'chair') SEATS.push(L(b, f.x, f.z)); for (const q of w.props) if (q.k === 'bench' || q.k === 'log') SEATS.push([q.x, q.z]); }
+    const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2);
+    this.blobs = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0x17100a, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 160); this.blobs.frustumCulled = false; this.blobs.renderOrder = 2; this.scene.add(this.blobs);
     this.scene.fog = this.fog; this.scene.add(this.hemi, this.sun, this.sun.target, this.roomLight);
     this.sun.castShadow = true;
     const sc = this.sun.shadow.camera; sc.left = sc.bottom = -52; sc.right = sc.top = 52; sc.near = 1; sc.far = 240; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05;
@@ -71,7 +84,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     this.three.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.ratio));
     const on = this.q.shadows > 0;
     if (this.three.shadowMap.enabled !== on) { this.three.shadowMap.enabled = on; this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true; }); }
-    this.sun.castShadow = on;
+    this.sun.castShadow = on; (this.blobs.material as THREE.MeshBasicMaterial).opacity = on ? 0.42 : 0.62;
     if (on && this.sun.shadow.mapSize.x !== this.q.shadows) { this.sun.shadow.mapSize.set(this.q.shadows, this.q.shadows); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     this.world.setGrass(this.q.grass);
     this.fx.scale = this.q.particles;
@@ -87,22 +100,28 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     for (const o of this.dyn.values()) this.kill(o); this.dyn.clear();
     if (this.player) { this.kill(this.player.root); this.playerLook = ''; }
     if (this.horse) { this.kill(this.horse.root); this.horseType = ''; }
-    this.first = true;
+    this.first = true; this.eye.x = 1e9; this.footY = 1e9;
   }
-  private kill(o: THREE.Object3D) { this.scene.remove(o); o.traverse((m) => { if ((m as THREE.Mesh).isMesh && (m as THREE.Mesh).geometry !== this.alertGeo) (m as THREE.Mesh).geometry.dispose(); }); }
+  private kill(o: THREE.Object3D) { this.scene.remove(o); o.traverse((m) => { const x = m as THREE.SkinnedMesh; if (x.isMesh && x.geometry !== this.alertGeo && !x.geometry.userData['shared']) x.geometry.dispose(); if (x.isSkinnedMesh) x.skeleton.dispose(); }); }
 
   private viewFor(a: Actor): View {
     let v = this.views.get(a.id);
     if (v) return v;
-    if (a.kind === 'human') { const h = makeHuman(a.look!); const al = new THREE.Mesh(this.alertGeo, charMat); al.position.y = 2.25; al.name = 'alert'; al.visible = false; h.root.add(al); v = { h, phase: Math.random() * 6, root: h.root }; }
-    else if (a.kind === 'horse') { const q = makeHorse(0x8d6a48, 0x2a1c14, false); v = { q, phase: 0, root: q.root }; }
-    else if (a.kind === 'deer') { const q = makeDeer(); v = { q, phase: 0, root: q.root }; }
-    else { const r = makeRabbit(); v = { r, phase: 0, root: r }; }
+    const n = [...a.id].reduce((q, c) => (q * 31 + c.charCodeAt(0)) % 9973, 7), coats = [0x6b4a30, 0x3a2a20, 0x9a7048, 0x7d7a74, 0xb58a58], hl = (): HorseLook => ({ color: coats[n % 5]!, mane: n % 3 ? 0x1f1712 : 0xcdb98f, saddle: a.ride === 'horse', harness: a.ride === 'cart', pattern: (['solid', 'socks', 'dapple', 'paint'] as const)[n % 4]!, blanket: [0x4a6a6c, 0x7a3a2c, 0x8a7a3a][n % 3]! });
+    if (a.kind === 'human') {
+      const h = makeHuman(a.look!), al = new THREE.Mesh(this.alertGeo, charMat); al.position.y = 2.25; al.name = 'alert'; al.visible = false; h.root.add(al);
+      if (!a.ride) v = view(h.root, { h });
+      else { const root = new THREE.Group(), q = makeHorse(hl()); root.add(h.root, q.root); v = view(root, { h, q }); if (a.ride === 'cart') { v.cart = makeCart(); root.add(v.cart.root); q.root.position.z = 3; } }
+    } else if (a.kind === 'horse') { const q = makeHorse({ ...hl(), saddle: false, harness: false }); v = view(q.root, { q }); }
+    else if (a.kind === 'deer') { const q = makeDeer(); v = view(q.root, { q }); }
+    else if (a.kind === 'cow') { const q = makeCow(n); v = view(q.root, { q }); }
+    else if (a.kind === 'sheep') { const q = makeSheep(); v = view(q.root, { q }); }
+    else { const r = a.kind === 'hen' ? makeHen(n) : makeRabbit(); v = view(r, { r }); }
     this.views.set(a.id, v); this.scene.add(v.root);
     return v;
   }
   private objModel(kind: string): THREE.Object3D {
-    const g = new Geo();
+    const g = new Geo(); g.mat = kind === 'crate' ? MAT.plank : MAT.plain;
     switch (kind) {
       case 'paper': g.box(0, 0.03, 0, 0.3, 0.02, 0.22, 0xf4ead0, { ry: 0.4 }).box(0.02, 0.045, 0, 0.05, 0.02, 0.05, 0x9a2b20, { ry: 0.4 }); break;
       case 'book': g.box(0, 0.05, 0, 0.36, 0.09, 0.28, 0x5a2a20, { ry: 0.25 }).box(0.01, 0.05, 0.01, 0.34, 0.06, 0.28, 0xeadfc0, { ry: 0.25 }); break;
@@ -158,53 +177,106 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     this.lights.forEach((l, i) => { const s = src[i]; if (!s) { l.intensity = 0; return; } l.position.copy(s.p); if (s.f) l.position.y += 0.6; l.intensity = s.f ? (12 + Math.sin(this.t * 11) * 2 + Math.sin(this.t * 17) * 1.5) * (0.35 + this.night) : 22 * this.night; });
   }
 
-  private pose(o: Partial<Pose>): Pose { return { speed: 0, phase: 0, t: this.t, aim: 0, ride: 0, gallop: 0, down: 0, hurt: 0, talk: false, work: undefined, surrender: false, long: false, reload: 0, dodge: 0, ...o }; }
-  private aimK = 0;
+  private pose(o: Partial<Pose>): Pose { return { speed: 0, phase: 0, t: this.t, aim: 0, ride: false, gait: 0, down: 0, hurt: 0, talk: false, seat: false, carry: false, surrender: false, long: false, reload: 0, dodge: 0, turn: 0, tired: false, ...o }; }
+  surfaceAt(x: number, z: number): Surface {
+    const w = this.w, T = w.terrain;
+    if (w.waterDepth(x, z) > 0.05) return 'water';
+    if (w.col.floorAt(x, z) !== undefined) return 'wood';
+    const b = w.buildingAt(x, z); if (b) return b.kind === 'mine' ? 'stone' : 'wood';
+    if (T.roadAt(x, z) < 4) return 'dirt';
+    if (T.slope(x, z) > 0.45 || T.riverAt(x, z) < 17) return 'stone';
+    return x > 180 || w.poiAt(x, z) ? 'dust' : 'grass';
+  }
+  private blob(x: number, y: number, z: number, w: number, l: number, yaw: number) { if (this.nb >= 160) return; this.bq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw); this.bm.compose(new THREE.Vector3(x, y + 0.03, z), this.bq, new THREE.Vector3(w, 1, l)); this.blobs.setMatrixAt(this.nb++, this.bm); }
+  /** Emits a footfall whenever the animation phase passes one, so sound and dust always match the visible foot. */
+  private feet(v: View, x: number, z: number, speed: number, dt: number, own: boolean, y: number) {
+    const before = v.phase; v.phase += (speed * dt) / strideOf(speed);
+    if (speed > 0.6 && Math.floor(before * 2 - 0.5) !== Math.floor(v.phase * 2 - 0.5)) { const surf = this.surfaceAt(x, z); this.onStep?.({ kind: 'foot', surf, x, z, own, power: clamp(speed / 6, 0.25, 1) }); if (own && surf !== 'wood') this.fx.dust(x, y, z, speed > 4 ? 2 : 1, 0.2, surf === 'water' || this.wet); }
+  }
+  private wet = false;
+  private hooves(before: number, after: number, gait: Gait, x: number, z: number, yaw: number, y: number, own: boolean, power: number) {
+    if (gait === 'idle') return;
+    const f0 = Math.floor(before), a = before - f0, b = after - f0, seen: number[] = [];
+    BEATS[gait].forEach((t, i) => { if (seen.includes(t)) return; if ((t >= a && t < b) || (t + 1 >= a && t + 1 < b)) { seen.push(t); const fz = i < 2 ? 0.5 : -0.65, hx = x + Math.sin(yaw) * fz, hz = z + Math.cos(yaw) * fz, surf = this.surfaceAt(hx, hz); this.onStep?.({ kind: 'hoof', surf, x: hx, z: hz, own, power, gait }); if (surf !== 'wood' && dist2(x, z, this.eye.x, this.eye.z) < 60) this.fx.dust(hx, y, hz, gait === 'gallop' ? 3 : gait === 'canter' ? 2 : 1, gait === 'walk' ? 0.18 : 0.4, surf === 'water' || this.wet); } });
+  }
+  private aimK = 0; private downT = 0;
 
   render(g: Sim, alpha: number, dt: number, cs: CamState, playing: boolean, showPlayer = true) {
     this.t += dt;
     const s = g.s, p = s.player, ip = g.interp(playing ? alpha : 1), py = this.w.ground(ip.x, ip.z);
-    // Igrač
+    // Player and horse
+    this.frame++; this.nb = 0; this.wet = s.world.weather === 'rain';
     const look = p.coat + p.hat;
-    if (look !== this.playerLook) { if (this.player) this.kill(this.player.root); this.playerLook = look; const h = makeHuman({ skin: 0xc98f68, coat: COATS[p.coat] ?? COATS['default']!, pants: 0x3a3f4a, hat: HATS[p.hat] ?? HATS['default']!, hair: 0x33211a, beard: true }); this.player = { h, phase: 0, root: h.root }; this.scene.add(h.root); }
-    if (s.horses.active !== this.horseType) { if (this.horse) this.kill(this.horse.root); this.horseType = s.horses.active; const d = HORSES[s.horses.active], q = makeHorse(d.color, d.mane); this.horse = { q, phase: 0, root: q.root }; this.scene.add(q.root); }
-    const hx = p.mounted ? ip.x : ip.hx, hz = p.mounted ? ip.z : ip.hz, hy = this.w.ground(hx, hz), hs = playing ? g.horseSpeed : 0;
-    this.horse.phase += hs * dt * (hs > 8 ? 0.95 : 1.5);
+    if (look !== this.playerLook) { if (this.player) this.kill(this.player.root); this.playerLook = look; const h = makeHuman({ skin: 0xc98f68, coat: COATS[p.coat] ?? COATS['default']!, vest: 0x46523f, shirt: 0xd9cdb2, scarf: 0x9a3b2c, pants: 0x3a3f4a, hat: HATS[p.hat] ?? HATS['default']!, hatStyle: 'wide', hair: 0x33211a, beard: true }); this.player = view(h.root, { h }); this.scene.add(h.root); }
+    if (s.horses.active !== this.horseType) { if (this.horse) this.kill(this.horse.root); this.horseType = s.horses.active; const d = HORSES[s.horses.active], q = makeHorse({ color: d.color, mane: d.mane, saddle: true, ...HORSE_LOOK[d.id] }); this.horse = view(q.root, { q, phase: 0 }); this.scene.add(q.root); }
+    const hx = p.mounted ? ip.x : ip.hx, hz = p.mounted ? ip.z : ip.hz, hy = this.w.ground(hx, hz), hs = playing ? g.horseSpeed : 0, hq = this.horse.q!;
     const f = 0.7, sh = Math.sin(ip.hyaw), ch = Math.cos(ip.hyaw), tilt = Math.atan2(this.w.ground(hx - sh * f, hz - ch * f) - this.w.ground(hx + sh * f, hz + ch * f), f * 2);
-    this.horse.root.position.set(hx, hy, hz); this.horse.root.rotation.set(0, ip.hyaw, 0); this.horse.root.rotateX(clamp(tilt, -0.4, 0.4));
-    poseHorse(this.horse.q!, hs, this.horse.phase, this.t, !p.mounted && hs < 0.2 && Math.sin(this.t * 0.21) > 0.35 ? smooth(0.35, 0.6, Math.sin(this.t * 0.21)) : 0);
+    this.horse.stride = lerp(this.horse.stride, clamp(tilt, -0.42, 0.42), damp(9, dt));
+    this.horse.root.position.set(hx, hy, hz); this.horse.root.rotation.set(0, ip.hyaw, 0); this.horse.root.rotateX(this.horse.stride);
+    const hp = this.horse.phase; this.horse.phase = g.gaitPhase;
+    if (playing && g.gaitPhase >= hp && g.gaitPhase - hp < 0.6) this.hooves(hp, g.gaitPhase, g.gait, hx, hz, ip.hyaw, hy, true, clamp(hs / 11, 0.25, 1));
+    poseHorse(hq, { speed: hs, phase: g.gaitPhase, t: this.t, graze: !p.mounted && !g.transition && hs < 0.2 && Math.sin(this.t * 0.21) > 0.35 ? 0.9 : 0 }, dt);
     this.horse.root.visible = this.player.root.visible = showPlayer;
-    const h = this.player.h!, sp = playing ? g.playerSpeed : 0, w = WEAPONS[p.activeWeaponId]!;
-    this.aimK += ((cs.aim || (p.weaponDrawn && g.combat.fireCd > 0) ? 1 : 0) - this.aimK) * Math.min(1, dt * 14);
-    if (p.mounted) this.player.phase = this.horse.phase; else this.player.phase += sp * dt * (sp > 4 ? 2.05 : 2.5);
-    poseHuman(h, this.pose({ speed: p.mounted ? 0 : sp, phase: this.player.phase, aim: this.aimK, ride: p.mounted ? 1 : 0, gallop: clamp((sp - 6) / 6, 0, 1), down: g.downed ? 1 : 0, long: w.long, reload: g.combat.reloadLeft > 0 ? 1 : 0, dodge: g.combat.dodge / 0.42, talk: !!g.dialogue && Math.sin(this.t * 0.7) > 0.4 }));
-    h.gun.visible = p.weaponDrawn && !w.long; h.long.visible = p.weaponDrawn && w.long;
-    const bob = p.mounted ? this.horse.q!.body.position.y : 0;
-    h.root.position.set(ip.x, py + (p.mounted ? 0.64 + bob : 0), ip.z); h.root.rotation.y = p.mounted && this.aimK < 0.3 ? ip.hyaw : ip.yaw;
-    if (p.mounted) h.root.position.add(new THREE.Vector3(-sh * 0.02, 0, -ch * 0.02));
-    // Koraci i prašina
-    this.stepT -= dt * sp;
-    if (playing && sp > 1 && this.stepT <= 0) { const wet = g.inWater, fl = this.w.col.floorAt(ip.x, ip.z) !== undefined; this.stepT = p.mounted ? (sp > 9 ? 3.1 : 2) : 1.35; this.onStep?.(p.mounted ? 'hoof' : 'foot', wet ? 'water' : fl ? 'wood' : 'dirt'); if (!fl) this.fx.dust(ip.x - sh * (p.mounted ? 0.7 : 0), py, ip.z - ch * (p.mounted ? 0.7 : 0), p.mounted ? (sp > 9 ? 6 : 3) : sp > 4 ? 2 : 1, p.mounted ? 0.42 : 0.2, wet || s.world.weather === 'rain'); }
-    // Entiteti
-    const seen = new Set<string>();
+    if (showPlayer) this.blob(hx, hy, hz, 1.15, 2.5, ip.hyaw);
+    const h = this.player.h!, sp = playing ? g.playerSpeed : 0, w = WEAPONS[p.activeWeaponId]!, tr0 = g.transition;
+    this.aimK += ((cs.aim || (p.weaponDrawn && g.combat.fireCd > 0) ? 1 : 0) - this.aimK) * damp(14, dt);
+    this.turn += (clamp(wrapAngle(ip.yaw - this.lastYaw) / Math.max(dt, 0.004) / 4, -1, 1) - this.turn) * damp(8, dt); this.lastYaw = ip.yaw;
+    if (this.footY > 1e8 || Math.abs(py - this.footY) > 0.7) this.footY = py; else this.footY += (py - this.footY) * damp(20, dt);
+    let rx = ip.x, rz = ip.z, ry = this.footY, ryaw = ip.yaw, mount: Pose['mount'], walk = sp; const seatY = 0.75 + hq.body.position.y - hq.by;
+    if (tr0) {
+      const k0 = clamp((tr0.t + (playing ? alpha / 60 : 0)) / tr0.dur, 0, 1), k = tr0.kind === 'mount' ? k0 : 1 - k0, gy = this.w.ground(tr0.to[0], tr0.to[1]);
+      if (tr0.kind === 'mount' && k0 < 0.35) walk = dist2(tr0.from[0], tr0.from[1], tr0.to[0], tr0.to[1]) / (tr0.dur * 0.35);
+      else { const m = smooth(0.56, 0.88, k), lift = smooth(0.52, 0.76, k); mount = { k, side: tr0.side }; walk = 0; rx = lerp(tr0.to[0], hx, m); rz = lerp(tr0.to[1], hz, m); ry = lerp(gy, hy + seatY, lift) + Math.sin(m * Math.PI) * 0.1; ryaw = tr0.kind === 'mount' ? ip.yaw : ip.hyaw; }
+    } else if (p.mounted) { ry = hy + seatY; rx -= sh * 0.02; rz -= ch * 0.02; ryaw = this.aimK < 0.3 ? ip.hyaw : ip.yaw; }
+    if (p.mounted) this.player.phase = 0; else if (playing) this.feet(this.player, rx, rz, walk, dt, true, py);
+    h.root.position.set(rx, ry, rz); h.root.rotation.set(0, ryaw, 0);
+    const riding = p.mounted && !tr0; h.near.visible = true; h.far.visible = false;
+    hold(h, p.weaponDrawn && !tr0 ? 'w_' + w.id : '');
+    poseHuman(h, this.pose({ speed: riding ? 0 : walk, phase: riding ? g.gaitPhase * Math.PI * 2 : this.player.phase * Math.PI * 2, aim: tr0 ? 0 : this.aimK, ride: riding, gait: clamp((hs - 4) / 7, 0, 1), down: g.downed ? (this.downT = Math.min(1, this.downT + dt)) + 0.01 : (this.downT = 0), long: w.long, reload: g.combat.reloadLeft > 0 ? 1 : 0, dodge: g.combat.dodge / 0.42, turn: this.turn, tired: p.stamina < 15, talk: !!g.dialogue && Math.sin(this.t * 0.7) > 0.4, mount }), dt);
+    if (showPlayer) this.blob(rx, p.mounted ? hy : py, rz, 0.8, 0.8, 0);
+    // Entities
+    const seen = new Set<string>(), far = Math.min(this.q.view * 0.5, 190);
     for (const a of g.actors) {
       seen.add(a.id);
       const d = dist2(a.x, a.z, ip.x, ip.z);
-      if (a.hidden || d > Math.min(this.q.view * 0.5, 190)) { const v = this.views.get(a.id); if (v) v.root.visible = false; continue; }
-      const v = this.viewFor(a), k = d < 110 && playing ? alpha : 1, x = lerp(a.px, a.x, k), z = lerp(a.pz, a.z, k);
-      v.root.visible = true;
-      const mv = playing && (d < 110) ? a.moving : a.path.length && playing ? a.speed : 0;
+      if (a.hidden || d > far) { const v = this.views.get(a.id); if (v) { v.root.visible = false; v.x = 1e9; } continue; }
+      const v = this.viewFor(a), k = d < 110 && playing ? alpha : 1, x0 = lerp(a.px, a.x, k), z0 = lerp(a.pz, a.z, k), y0 = a.pyaw + wrapAngle(a.yaw - a.pyaw) * k;
+      // Nearby actors follow the simulation exactly; distant ones, simulated less often, are smoothed.
+      const e = d < 48 || Math.hypot(v.x - x0, v.z - z0) > 5 ? 1 : damp(9, dt); v.x = lerp(v.x, x0, e); v.z = lerp(v.z, z0, e); if (e === 1) { v.x = x0; v.z = z0; } v.yaw += wrapAngle(y0 - v.yaw) * (e === 1 && d < 20 && a.st !== 'idle' ? 1 : damp(9, dt));
+      const x = v.x, z = v.z, y = this.w.ground(x, z), mv = playing ? (d < 110 ? a.moving : a.path.length ? a.speed : 0) : 0, skip = d > 60 && (this.frame + v.root.id) % 2 === 1;
+      v.root.visible = true; v.root.position.set(x, y, z); v.root.rotation.set(0, v.yaw, 0);
       if (v.h) {
-        v.phase += mv * dt * (mv > 3 ? 2.05 : 2.6);
-        const aim = a.st === 'combat' ? 1 : 0, talk = g.dialogueWith(a.id) && Math.sin(this.t * 1.1) > -0.4;
-        poseHuman(v.h, this.pose({ speed: mv, phase: v.phase, t: this.t + v.root.id, aim, down: a.st === 'defeated' ? Math.max(0.05, a.t) : 0, hurt: a.hurtT, surrender: a.st === 'surrender', talk, long: false, work: !mv && !talk && a.def && a.st === 'idle' ? (a.look?.apron || a.id === 'miriam' ? 'bar' : a.id === 'miner1' || a.id === 'miner2' || a.id === 'elsie' ? 'sweep' : undefined) : undefined }));
-        v.h.gun.visible = a.hostile || (a.faction === 'law' && s.law.wantedLevel >= 2 && a.id.startsWith('law'));
-        const al = v.root.getObjectByName('alert')!; al.visible = a.st === 'alert' && (a.hostile || a.faction === 'law'); al.rotation.y = this.t * 3;
-      } else if (v.q) { v.phase += mv * dt * (mv > 7 ? 1 : 1.7); poseHorse(v.q, mv, v.phase, this.t + v.root.id, a.st === 'graze' && mv < 0.2 ? 0.85 : 0); v.root.rotation.z = a.st === 'defeated' ? 1.45 : 0; }
-      else if (v.r) { v.phase += mv * dt * 2.4; v.r.position.y = 0; }
-      v.root.position.set(x, this.w.ground(x, z) + (v.r ? Math.abs(Math.sin(v.phase)) * 0.22 * Math.min(1, mv) : 0), z); v.root.rotation.y = a.pyaw + wrapAngle(a.yaw - a.pyaw) * k;
+        const near = d < this.q.detail; v.h.near.visible = near; v.h.far.visible = !near;
+        if (v.q) {
+          const cart = !!v.cart, before = v.stride, gait = gaitFor(mv); v.stride += (mv * dt) / STRIDE[gait];
+          if (d < 45) this.hooves(before, v.stride, gait, x, z, v.yaw, y, false, clamp(mv / 10, 0.2, 0.8));
+          poseHorse(v.q, { speed: mv, phase: v.stride, t: this.t + v.root.id, graze: 0 }, dt); if (cart) for (const q of v.cart!.wheels) q.rotation.x += (mv * dt) / 0.56;
+          v.h.root.position.set(0, cart ? 0.56 : 0.75 + v.q.body.position.y - v.q.by, cart ? 0.62 : 0); this.blob(x, y, z, 1.2, 2.5, v.yaw);
+          poseHuman(v.h, this.pose({ t: this.t + v.root.id, phase: v.stride * Math.PI * 2, ride: !cart, gait: 0, act: cart ? 'sit' : undefined, seat: cart, talk: !!g.dialogueWith(a.id) }), dt);
+        } else {
+          if (playing) this.feet(v, x, z, mv, dt, false, y);
+          const act = a.act ?? '', key = act + a.station; if (key !== v.act) { v.act = key; v.seat = ['sit', 'drink', 'rest', 'write', 'chat'].includes(act) && SEATS.some(([sx, sz]) => dist2(sx, sz, a.x, a.z) < 0.55); }
+          const aim = a.st === 'combat' ? 1 : 0, talk = g.dialogueWith(a.id) && Math.sin(this.t * 1.1) > -0.4, busy = !mv && !talk && (a.st === 'idle' || a.st === 'wander' || a.st === 'travel') ? a.act : undefined;
+          const armed = a.hostile || (a.faction === 'law' && s.law.wantedLevel >= 2 && a.id.startsWith('law'));
+          if (near) { hold(v.h, armed ? 'w_ember_six' : toolFor(busy)); load(v.h, !!a.carry && !busy); }
+          if (!skip) poseHuman(v.h, this.pose({ speed: mv, phase: v.phase * Math.PI * 2, t: this.t + v.root.id * 0.7, aim, down: a.st === 'defeated' ? Math.max(0.05, a.t) : 0, hurt: a.hurtT, surrender: a.st === 'surrender', talk, act: busy, seat: v.seat && !!busy, carry: !!a.carry && !busy }), dt);
+          this.blob(x, y, z, a.st === 'defeated' ? 0.9 : 0.75, a.st === 'defeated' ? 1.9 : 0.75, v.yaw);
+          const al = v.root.getObjectByName('alert')!; al.visible = a.st === 'alert' && (a.hostile || a.faction === 'law'); al.rotation.y = this.t * 3;
+        }
+      } else if (v.q) {
+        const before = v.stride; v.stride += (mv * dt) / (STRIDE[gaitFor(mv / v.q.k)] * v.q.k);
+        if (a.kind === 'horse' && d < 40) this.hooves(before, v.stride, gaitFor(mv), x, z, v.yaw, y, false, clamp(mv / 10, 0.2, 0.8));
+        const idle = mv < 0.2, gz = idle && (a.st === 'graze' || a.pen !== undefined) && Math.sin(this.t * 0.17 + v.root.id) > -0.35 ? 0.92 : 0;
+        if (!skip) poseHorse(v.q, { speed: mv, phase: v.stride, t: this.t + v.root.id, graze: gz }, dt); v.root.rotation.z = a.st === 'defeated' ? 1.45 : 0;
+        const w0 = a.kind === 'sheep' ? 0.6 : a.kind === 'cow' ? 1.1 : 0.9; this.blob(x, y, z, w0, w0 * 2, v.yaw);
+      } else if (v.r) {
+        v.phase += mv * dt * 2.4; const hen = a.kind === 'hen'; this.blob(x, y, z, 0.34, 0.42, v.yaw);
+        v.r.position.y += hen ? Math.abs(Math.sin(v.phase * 3)) * 0.015 * Math.min(1, mv) : Math.abs(Math.sin(v.phase)) * 0.22 * Math.min(1, mv);
+        if (hen) v.r.rotation.x = mv < 0.1 && Math.sin(this.t * 0.8 + v.root.id) > 0.1 ? 0.55 + Math.sin(this.t * 9 + v.root.id) * 0.25 : 0;
+      }
     }
     for (const [id, v] of this.views) if (!seen.has(id)) { this.kill(v.root); this.views.delete(id); }
+    this.blobs.count = this.nb; this.blobs.instanceMatrix.needsUpdate = true;
     this.objects(g, ip.x, ip.z);
     // Trag i meta
     const tg = playing ? g.target() : undefined;
@@ -220,7 +292,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     const inside = this.w.buildingAt(ip.x, ip.z);
     this.daylight(g, ip.x, ip.z, py);
     if (inside) { this.roomLight.position.set(inside.x, this.w.terrain.height(inside.x, inside.z) + inside.h - 0.5, inside.z); this.roomLight.intensity = 9 + this.night * 14; this.roomLight.distance = Math.max(inside.w, inside.d) * 1.3; } else this.roomLight.intensity = 0;
-    if (showPlayer) this.camera(g, ip.x, py, ip.z, dt, cs, inside);
+    if (showPlayer) this.camera(g, rx, py, rz, dt, cs, inside);
     this.world.update(ip.x, ip.z, this.q.view, this.night, inside?.id, this.t);
     this.fx.update(playing ? dt : 0, this.cam.position, s.world.weather === 'rain' && !inside && !this.reduceFx, py);
     this.sky.position.copy(this.cam.position);
@@ -228,36 +300,50 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
   }
 
   private camera(g: Sim, x: number, y: number, z: number, dt: number, cs: CamState, inside: ReturnType<World['buildingAt']>) {
-    const m = g.s.player.mounted, sp = g.playerSpeed, dlg = g.dialogue && g.lastTalk && !g.lastTalk.hidden ? g.lastTalk : undefined;
-    const want = cs.aim ? (m ? 3.9 : 2.5) : inside ? 4.4 : m ? 8 + clamp((sp - 6) / 7, 0, 1) * 1.6 : 5.9;
+    const m = g.s.player.mounted, sp = g.playerSpeed, dlg = g.dialogue && g.lastTalk && !g.lastTalk.hidden ? g.lastTalk : undefined, calm = this.reducedMotion;
+    // The camera follows a damped anchor: steps, slopes and mounting never jolt it. Damping depends on time, not on frames.
+    if (this.first || Math.hypot(this.eye.x - x, this.eye.z - z) > 6) { this.eye.set(x, y, z); this.rideK = m ? 1 : 0; } else { const e = damp(calm ? 40 : 22, dt); this.eye.x = lerp(this.eye.x, x, e); this.eye.z = lerp(this.eye.z, z, e); this.eye.y = lerp(this.eye.y, y, damp(11, dt)); }
+    const up = m && g.transition?.kind !== 'dismount' ? 1 : g.transition?.kind === 'mount' && g.transition.t / g.transition.dur > 0.55 ? 1 : 0; this.rideK += (up - this.rideK) * damp(4.5, dt);
+    x = this.eye.x; y = this.eye.y; z = this.eye.z; const rk = this.rideK;
+    const want = cs.aim ? lerp(2.5, 3.9, rk) : inside ? 4.4 : lerp(5.7, 8 + (calm ? 0 : clamp((sp - 6) / 7, 0, 1) * 1.6), rk);
     const pitch = inside && !cs.aim ? clamp(cs.pitch, 0.3, 1.15) : cs.pitch;
-    const side = cs.aim ? 0.72 : inside ? 0.2 : 0.35, py = y + (m ? 2.35 : 1.62);
+    const side = cs.aim ? 0.72 : inside ? 0.2 : 0.35, py = y + lerp(1.62, 2.35, rk);
     const cy = Math.cos(cs.yaw), sy = Math.sin(cs.yaw), cp = Math.cos(pitch), spc = Math.sin(pitch);
     // desno od smjera pogleda (sy,cy) je (-cy, sy)
     const tx = x - cy * side, tz = z + sy * side, dx = -sy * cp, dy = spc, dz = -cy * cp;
     let d = want * this.viewScale;
-    const px = x + (tx - x) * Math.max(0, this.w.col.ray(x, py, z, tx, py, tz) - 0.1), pz = z + (tz - z) * Math.max(0, this.w.col.ray(x, py, z, tx, py, tz) - 0.1);
-    const t = this.w.ray(px, py, pz, px + dx * (d + 0.35), py + dy * (d + 0.35), pz + dz * (d + 0.35));
+    const free = Math.max(0, this.w.col.ray(x, py, z, tx, py, tz) - 0.1), px = x + (tx - x) * free, pz = z + (tz - z) * free;
+    // Sweep a small bundle of rays so the lens keeps its distance from wall edges
+    let t = 1; for (const [ox, oy] of [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.2]] as const) t = Math.min(t, this.w.ray(px - cy * ox, py + oy, pz + sy * ox, px + dx * (d + 0.35) - cy * ox, py + dy * (d + 0.35) + oy, pz + dz * (d + 0.35) + sy * ox));
     if (t < 1) d = Math.max(0.55, t * (d + 0.35) - 0.35);
-    this.camDist = d < this.camDist ? d : lerp(this.camDist, d, Math.min(1, dt * 5));
+    this.camDist = d < this.camDist ? lerp(this.camDist, d, damp(30, dt)) : lerp(this.camDist, d, damp(4, dt));
+    if (this.camDist > d + 0.5) this.camDist = d + 0.5;
     if (this.first) this.camDist = d;
     const c = new THREE.Vector3(px + dx * this.camDist, py + dy * this.camDist, pz + dz * this.camDist);
     c.y = Math.max(c.y, this.w.ground(c.x, c.z) + 0.35);
-    this.camPos.lerp(c, this.first ? 1 : Math.min(1, dt * 26)); this.first = false;
+    this.camPos.lerp(c, this.first ? 1 : damp(30, dt)); this.first = false;
     this.cam.position.copy(this.camPos);
-    if (cs.shake > 0 && !this.reduceFx) this.cam.position.add(new THREE.Vector3((Math.random() - 0.5) * cs.shake * 0.16, (Math.random() - 0.5) * cs.shake * 0.16, 0));
+    const sk = calm || this.reduceFx ? 0 : cs.shake * this.shakeScale;
+    if (sk > 0) this.cam.position.add(new THREE.Vector3((Math.random() - 0.5) * sk * 0.16, (Math.random() - 0.5) * sk * 0.16, 0));
     if (dlg && !m) {
       // Razgovor: pogled preko ramena prema sugovorniku
       const ax = dlg.x - x, az = dlg.z - z, l = Math.hypot(ax, az) || 1, ux = ax / l, uz = az / l, ex = x - ux * 1.25 - uz * 0.75, ez = z - uz * 1.25 + ux * 0.75, k = Math.max(0.2, this.w.col.ray(x, y + 1.75, z, ex, y + 1.8, ez) - 0.12);
       this.cam.position.set(x + (ex - x) * k, y + 1.82, z + (ez - z) * k); this.camPos.copy(this.cam.position);
       this.cam.lookAt(dlg.x, this.w.ground(dlg.x, dlg.z) + (dlg.kind === 'human' ? 1.5 : 1.4), dlg.z);
     } else this.cam.lookAt(this.cam.position.x - dx * 10, this.cam.position.y - dy * 10, this.cam.position.z - dz * 10);
-    const f = dlg ? 44 : cs.aim ? 46 : 58 + clamp((sp - 7) / 6, 0, 1) * 7;
-    this.fov = lerp(this.fov, f, Math.min(1, dt * 8));
+    const f = dlg ? 44 : cs.aim ? 46 : 58 + (calm ? 0 : clamp((sp - 7) / 6, 0, 1) * 7);
+    this.fov = lerp(this.fov, f, damp(7, dt));
     if (Math.abs(this.fov - this.cam.fov) > 0.02) { this.cam.fov = this.fov; this.cam.updateProjectionMatrix(); }
     this.player.root.visible = this.camDist > 0.9 || !!dlg;
     // Lik koji zaklanja kadar razgovora ne crta se
     if (dlg) for (const [id, v] of this.views) { if (id === dlg.id || !v.root.visible) continue; const c = this.cam.position, q = v.root.position, ax = dlg.x - c.x, az = dlg.z - c.z, l2 = ax * ax + az * az, u = clamp(((q.x - c.x) * ax + (q.z - c.z) * az) / l2, 0, 1); if (u < 0.9 && Math.hypot(q.x - c.x - ax * u, q.z - c.z - az * u) < 0.75) v.root.visible = false; }
+  }
+  /** Screen position above somebody's head, or undefined when out of view. */
+  screenOf(id: string): { x: number; y: number; d: number } | undefined {
+    const v = this.views.get(id); if (!v?.root.visible) return undefined;
+    const q = v.root.position.clone(), d = q.distanceTo(this.cam.position); q.y += v.cart || v.q ? 2.9 : 2.15; q.project(this.cam);
+    if (q.z > 1 || Math.abs(q.x) > 0.95 || Math.abs(q.y) > 0.92) return undefined;
+    return { x: (q.x * 0.5 + 0.5) * 100, y: (0.5 - q.y * 0.5) * 100, d };
   }
   /** Točka u svijetu na koju pokazuje sredina zaslona. */
   aimPoint(g: Sim, range: number): [number, number, number] {
@@ -267,7 +353,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     let t = this.w.ray(ax, ay, az, bx, by, bz);
     for (const a of g.actors) {
       if (a.hidden || a.st === 'defeated') continue;
-      const y = this.w.ground(a.x, a.z) + (a.kind === 'rabbit' ? 0.25 : 1), dx = bx - ax, dy = by - ay, dz = bz - az, l2 = dx * dx + dy * dy + dz * dz, u = ((a.x - ax) * dx + (y - ay) * dy + (a.z - az) * dz) / l2;
+      const y = this.w.ground(a.x, a.z) + (a.kind === 'rabbit' || a.kind === 'hen' ? 0.25 : 1), dx = bx - ax, dy = by - ay, dz = bz - az, l2 = dx * dx + dy * dy + dz * dz, u = ((a.x - ax) * dx + (y - ay) * dy + (a.z - az) * dz) / l2;
       if (u <= 0 || u >= t) continue;
       if (Math.hypot(ax + dx * u - a.x, az + dz * u - a.z) < 0.5 && Math.abs(ay + dy * u - y) < 1) t = u;
     }

@@ -24,8 +24,13 @@ const P: Record<string, string> = {
   horse: 'M5 21c0-6 2-8 4-10L6 9l1-3 5-2 1-2 2 3c3 1 5 5 5 10v6h-4c0-3-1-5-3-6-2 2-3 3-3 6z', star: 'm12 2 3 6.500 7 .8-5.200 4.700 1.500 7L12 17.500 5.700 21l1.500-7L2 9.300l7-.8z',
   zavoj: 'M8 3 3 8l13 13 5-5zM10 10h4M12 8v4', obrok: 'M3 12h18a9 8 0 0 1-18 0zM8 8c0-2 2-2 2-4M14 8c0-2 2-2 2-4', tonik: 'M10 2h4v5l3 4v11H7V11l3-4zM7 15h10', zob: 'M5 8h14l2 13H3zM8 8c0-6 8-6 8 0',
   koza: 'M7 3c2 2 8 2 10 0l4 4-3 3 2 9-6-1-2 3-2-3-6 1 2-9-3-3z', biljka: 'M12 22V9M12 14c-5 0-7-3-7-7 5 0 7 3 7 7zM12 11c0-5 3-7 7-7 0 5-3 7-7 7z', kopca: 'M4 7h16v10H4zM8 7v10M12 12h5', kaput: 'M9 3h6l5 4-2 5-2-1v11H8V11l-2 1-2-5zM12 5v16', sesir: 'M2 16c4 3 16 3 20 0M6 16c0-6 2-10 4-10h4c2 0 4 4 4 10M6.500 13h11',
+ bed: 'M3 19v-13M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6M5.500 11.500h3', mug: 'M5 7h10v13H5zM15 10h4v6h-4M8 10v7M12 10v7M5 7c0-3 3-2 4-4 1 2 5 1 6 4', roof: 'M3 12 12 4l9 8M6 10v10h12V10M10 20v-6h4v6',
+  bag: 'M5 9h14l1 12H4zM8.500 9c0-6 7-6 7 0', cross: 'M9.500 3h5v6.500H21v5h-6.500V21h-5v-6.500H3v-5h6.500z', shoe: 'M6 20C2 12 4 4 12 4s10 8 6 16h-3.500c3-7 2-12-2.500-12S6.500 13 9.500 20zM4 20h6M14 20h6', wheat: 'M12 22V7M12 7c-2-2-2-4 0-5 2 1 2 3 0 5zM12 12c-3 0-5-2-5-4 3 0 5 1 5 4zM12 12c3 0 5-2 5-4-3 0-5 1-5 4zM12 17c-3 0-5-2-5-4 3 0 5 1 5 4zM12 17c3 0 5-2 5-4-3 0-5 1-5 4z',
+  steer: 'M3 5c0 4 3 5 5 5M21 5c0 4-3 5-5 5M8 9h8l-1 8-3 4-3-4zM10.500 17h3', mail: 'M3 6h18v13H3zM3 7l9 7 9-7', moon: 'M19 15A8.500 8.500 0 1 1 10 4a7 7 0 0 0 9 11z', walk: 'M12 21c4-5 7-8 7-12a7 7 0 1 0-14 0c0 4 3 7 7 12zM12 11.500v-5',
   gun: 'M3 7h17v4h-8l-1 3H8l-2 6H3l2-9H3z', carbine: 'M2 17 16 9l6-2v2l-7 4-3 3-3-.5L4 20z', book: 'M4 4h7l1 1 1-1h7v15h-7l-1 1-1-1H4zM12 5v15', ammo: 'M8 21V9l2-5 2 5v12zM14 21V11l2-5 2 5v10z',
 };
+export const PLACE_ICON: Record<string, string> = { hotel: 'bed', inn: 'roof', saloon: 'mug', store: 'bag', gunsmith: 'gun', doctor: 'cross', stable: 'shoe', sheriff: 'star', farm: 'wheat', ranch: 'steer', post: 'mail' };
+export const iconPath = (id: string) => P[id] ?? P['book']!;
 export function icon(id: string, cls = 'ico'): SVGSVGElement {
   const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', cls); s.setAttribute('aria-hidden', 'true');
   const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', P[id] ?? P['book']!); s.append(p); return s;

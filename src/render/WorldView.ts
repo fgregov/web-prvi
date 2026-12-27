@@ -1,22 +1,23 @@
 import * as THREE from 'three';
 import { hash2, noise2 } from '../core/rng';
 import { clamp, dist2, lerp, smooth } from '../core/math';
-import { BUILDINGS, FENCES, FURN, L, doorYaw, type Building, type Furn, type Prop } from '../world/layout';
+import { BUILDINGS, FENCES, FIELDS, FURN, L, doorYaw, type Building, type Furn, type Prop } from '../world/layout';
 import type { PlantKind, World } from '../world/World';
 import { BRIDGES, POIS, RIVER, ROADS, WORLD } from '../world/worldDefinition';
-import { Geo, glowTexture, plankTexture, signTexture } from './geo';
+import { Geo, MAT, glowTexture, signTexture, surfaceMaterial } from './geo';
 
 const col = (h: number) => new THREE.Color(h);
 const NOISE = `float hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y);}`;
 
-export interface Quality { shadows: number; ratio: number; view: number; grass: number; particles: number }
+export interface Quality { shadows: number; ratio: number; view: number; grass: number; particles: number; /** Distance of the detailed character models. */ detail: number }
 export const QUALITY: Record<'low' | 'medium' | 'high', Quality> = {
-  low: { shadows: 0, ratio: 0.85, view: 300, grass: 0, particles: 0.4 },
-  medium: { shadows: 1024, ratio: 1.25, view: 480, grass: 2600, particles: 0.8 },
-  high: { shadows: 2048, ratio: 2, view: 700, grass: 6000, particles: 1 },
+  low: { shadows: 0, ratio: 0.85, view: 300, grass: 0, particles: 0.4, detail: 16 },
+  medium: { shadows: 1024, ratio: 1.25, view: 480, grass: 2600, particles: 0.8, detail: 32 },
+  high: { shadows: 2048, ratio: 2, view: 700, grass: 6000, particles: 1, detail: 55 },
 };
 
+const win2 = (g: Geo, gl: Geo, x: number, wy: number, z: number, trim: number) => { const o = Math.sign(x); g.box(x + o * 0.13, wy, z, 0.1, 1.5, 1.26, trim); gl.box(x + o * 0.17, wy, z, 0.06, 1.25, 1, 0xffffff); g.box(x + o * 0.2, wy, z, 0.05, 1.25, 0.06, trim); };
 /** Statični dio scene, izgrađen iz istih podataka kao kolizije. */
 export class WorldView {
   readonly group = new THREE.Group();
@@ -28,17 +29,17 @@ export class WorldView {
   readonly gates = new Map<string, THREE.Object3D>();
   private roofs = new Map<string, THREE.Object3D>();
   private wood: THREE.MeshLambertMaterial;
-  private plain = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private plain: THREE.MeshLambertMaterial;
   private foliage = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private mills: THREE.Vector3[] = []; private millRot: number[] = []; private vanes: THREE.Object3D[] = [];
   private chunks: { o: THREE.Object3D; x: number; z: number; near: boolean }[] = [];
   private glow!: THREE.Points;
   private grass: THREE.InstancedMesh | undefined;
   private grassAt = new THREE.Vector2(1e9, 1e9);
 
   constructor(private w: World) {
-    const pt = plankTexture();
-    this.wood = new THREE.MeshLambertMaterial({ vertexColors: true, map: pt });
-    this.terrain(); this.river(); this.structures(); this.plants(); this.lampGlow();
+    this.wood = this.plain = surfaceMaterial();
+    this.terrain(); this.river(); this.structures(); this.fields(); this.grounding(); this.plants(); this.lampGlow();
   }
   private y(x: number, z: number) { return this.w.terrain.height(x, z); }
 
@@ -47,7 +48,7 @@ export class WorldView {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map });
     mat.onBeforeCompile = (s) => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;\n' + NOISE).replace('#include <color_fragment>', '#include <color_fragment>\nfloat n1=vn(vW.xz*.55),n2=vn(vW.xz*2.7),n3=vn(vec2(vW.x+vW.z,vW.y*3.)*.7);diffuseColor.rgb*=.8+.2*n1+.17*n2+.08*n3;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;\n' + NOISE).replace('#include <color_fragment>', '#include <color_fragment>\nfloat n1=vn(vW.xz*.55),n2=vn(vW.xz*2.7),n3=vn(vec2(vW.x+vW.z,vW.y*3.)*.7),n4=vn(vW.xz*11.),n5=vn(vW.xz*.045),nr=1.-smoothstep(14.,46.,distance(vW,cameraPosition));diffuseColor.rgb*=.72+.2*n1+.17*n2+.08*n3+.16*n5;diffuseColor.rgb*=1.+nr*((n4-.5)*.26-smoothstep(.8,.86,vn(vW.xz*5.3+7.))*.2);');
     };
     const rock = col(0x9a5236), rock2 = col(0xc07a4e), dry = col(0xb99a5c), green = col(0x7d8a4a), pine = col(0x5f7044), road = col(0xc9a673), sand = col(0xcdb07c), wet = col(0x6d6a48), red = col(0xb4714a), c = new THREE.Color();
     const color = (i: number, j: number) => {
@@ -119,10 +120,11 @@ export class WorldView {
   private structures() {
     const signs: THREE.Mesh[] = [];
     for (const p of [...POIS.map((q) => q.id), '']) {
-      const wood = new Geo(), plain = new Geo(), glass = new Geo();
+      const wood = new Geo(), plain = new Geo(), glass = new Geo(); plain.mat = MAT.plain;
       const poi = POIS.find((q) => q.id === p);
       for (const b of BUILDINGS.filter((q) => q.poi === p)) { this.building(b, wood, glass); if (b.sign) signs.push(this.sign(b)); }
-      for (const q of this.w.props) { const near = POIS.find((a) => dist2(a.x, a.z, q.x, q.z) < a.r * 1.25)?.id ?? ''; if (near === p) this.prop(q, wood, plain, glass); }
+      for (const q of this.w.props) { wood.mat = MAT.plank; plain.mat = MAT.plain; const near = POIS.find((a) => dist2(a.x, a.z, q.x, q.z) < a.r * 1.25)?.id ?? ''; if (near === p) this.prop(q, wood, plain, glass); }
+      wood.mat = MAT.plank;
       for (const [fp, x0, z0, x1, z1, tall, id] of FENCES) if (fp === p) {
         if (id) { const g = new Geo(); this.fence(g, x0, z0, x1, z1, tall, true); const m = new THREE.Mesh(g.build(), this.wood); m.castShadow = true; this.gates.set(id, m); this.group.add(m); } else this.fence(wood, x0, z0, x1, z1, tall, false);
       }
@@ -147,20 +149,22 @@ export class WorldView {
     g.root.copy(root); gl.root.copy(root);
     const { w, d, h, trim } = b, hw = w / 2, hd = d / 2, c = b.color, T = 0.28, roofC = b.kind === 'church' ? 0x4a4f50 : [0x5a4030, 0x6b4a35, 0x50473c, 0x74503a][Math.floor(hash2(b.x, b.z, 2) * 4)]!;
     const dark = new THREE.Color(c).multiplyScalar(0.8).getHex();
-    g.bx(0, -1.2, 0, w + 0.3, 1.22, d + 0.3, 0x5b5147); // temelj
+    const raw = ['stable', 'warehouse', 'shed', 'mine', 'barracks'].includes(b.kind) || (b.kind === 'deco' && hash2(b.x, b.z, 5) > 0.62), wall = b.id === 'd_bank' ? MAT.brick : b.kind === 'sheriff' ? MAT.stone : raw ? MAT.plank : MAT.paint;
+    g.use(MAT.stone).bx(0, -1.2, 0, w + 0.3, 1.22, d + 0.3, 0x8d8272).use(wall); // temelj
     if (b.enter) {
-      g.bx(0, 0.02, 0, w, 0.12, d, 0x8a6a48);
+      g.use(MAT.plank).bx(0, 0.02, 0, w, 0.12, d, 0x9a7852).use(wall);
       g.bx(-hw, 0, 0, T, h, d, dark).bx(hw, 0, 0, T, h, d, dark);
       const dw = b.doorW / 2, side = (z: number) => { const s = hw - dw; g.bx(-dw - s / 2, 0, z, s, h, T, c).bx(dw + s / 2, 0, z, s, h, T, c).bx(0, 2.6, z, b.doorW, h - 2.6, T, c); };
       side(hd); if (b.back) side(-hd); else g.bx(0, 0, -hd, w, h, T, dark);
       // Otvorena vratnica
       for (const z of b.back ? [hd, -hd] : [hd]) { const lw = Math.min(b.doorW * 0.5, 1.6); g.bx(-dw - 0.05, 0.14, z + 0.14 * Math.sign(z) + (lw / 2) * Math.sign(z), 0.08, 2.35, lw, trim); if (b.doorW > 3) g.bx(dw + 0.05, 0.14, z + 0.14 + lw / 2, 0.08, 2.35, lw, trim); }
-      for (const f of FURN[b.kind] ?? []) this.furn(g, gl, f);
+      g.use(MAT.plank); for (const f of FURN[b.kind] ?? []) this.furn(g, gl, f);
     } else {
       g.bx(0, 0, 0, w, h, d, c);
       if (b.kind !== 'church') g.bx(0, 0.1, hd + 0.04, 1.15, 2.25, 0.1, trim).bx(0, 0.2, hd + 0.09, 0.95, 2, 0.06, new THREE.Color(trim).multiplyScalar(0.7).getHex()); else g.bx(0, 0.1, hd + 0.04, 1.7, 2.6, 0.12, 0x5b4330);
     }
     // Okviri, kutovi, prozori
+    g.use(MAT.paint);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.bx(sx * hw, 0, sz * hd, T + 0.1, h, T + 0.1, trim);
     const win = (x: number, wy: number, z: number, side: boolean, ww = 1, wh = 1.25) => {
       const o = side ? 0 : Math.sign(z), ox = side ? Math.sign(x) : 0;
@@ -176,13 +180,14 @@ export class WorldView {
     // Trijem
     if (!['mine', 'stable', 'church', 'shed', 'warehouse', 'barracks'].includes(b.kind)) {
       const pd = 2.2, pz = hd + pd / 2;
-      g.bx(0, 0, pz, w + 0.2, 0.1, pd, 0x8a6d4c).bx(0, 0, hd + pd + 0.2, 1.8, 0.06, 0.5, 0x77593c);
-      g.box(0, 2.86, pz + 0.05, w + 0.6, 0.1, pd + 0.35, roofC, { rx: 0.13 });
+      g.use(MAT.plank).bx(0, 0, pz, w + 0.2, 0.1, pd, 0x9c7b56).bx(0, 0, hd + pd + 0.2, 1.8, 0.06, 0.5, 0x86654a).use(MAT.shingle);
+      g.box(0, 2.86, pz + 0.05, w + 0.6, 0.1, pd + 0.35, roofC, { rx: 0.13 }).use(MAT.paint);
       for (const x of [-hw + 0.1, hw - 0.1, ...(w > 10 ? [-w * 0.2, w * 0.2] : [])]) g.bx(x, 0, hd + pd - 0.12, 0.15, 2.72, 0.15, trim).box(x, 2.55, hd + pd - 0.12, 0.6, 0.08, 0.1, trim);
-      for (const s of [-1, 1]) { const len = hw - 1.9; if (len > 1) g.bx(s * (hw - len / 2), 0.86, hd + pd - 0.12, len, 0.07, 0.07, trim).bx(s * (hw - len / 2), 0.5, hd + pd - 0.12, len, 0.05, 0.05, trim); }
+      for (const s of [-1, 1]) { const len = hw - 1.9; if (len > 1) { g.bx(s * (hw - len / 2), 0.86, hd + pd - 0.12, len, 0.07, 0.07, trim).bx(s * (hw - len / 2), 0.2, hd + pd - 0.12, len, 0.05, 0.05, trim); for (let q = 0.25; q < len; q += 0.42) g.bx(s * (hw - q), 0.24, hd + pd - 0.12, 0.04, 0.62, 0.04, trim); } }
     }
     // Krov (zasebno za interijere da se može sakriti)
-    const r = b.enter ? new Geo() : g; r.root.copy(root);
+    const r = b.enter ? new Geo() : g; r.root.copy(root); this.detail(b, g, gl, r, y);
+    r.use(MAT.shingle); g.use(wall);
     if (b.roof === 'front') {
       r.box(0, h + 0.2, -0.1, w + 0.3, 0.16, d + 0.3, roofC, { rx: -0.05 });
       g.bx(0, h, hd + 0.14, w + 0.5, 1.9, 0.22, c).bx(0, h + 1.85, hd + 0.16, w + 0.9, 0.18, 0.45, trim).bx(0, h - 0.12, hd + 0.18, w + 0.6, 0.14, 0.34, trim);
@@ -191,13 +196,63 @@ export class WorldView {
       const rh = w * 0.3, a = Math.atan2(rh, hw), sl = Math.hypot(rh, hw) + 0.55;
       g.gable(0, h, hd - 0.14, w, rh, 0.28, c).gable(0, h, -hd + 0.14, w, rh, 0.28, dark);
       for (const s of [-1, 1]) r.box(s * (hw / 2 + 0.16), h + rh / 2 - 0.03, 0, sl, 0.14, d + 1, roofC, { rz: -s * a });
-      r.box(0, h + rh + 0.06, 0, 0.3, 0.12, d + 1.02, trim);
+      r.use(MAT.plank).box(0, h + rh + 0.06, 0, 0.3, 0.12, d + 1.02, trim); for (const s of [-1, 1]) for (const e of [-1, 1]) r.box(s * (hw / 2 + 0.16), h + rh / 2 + 0.02, e * (hd + 0.5), sl, 0.24, 0.07, trim, { rz: -s * a });
     }
-    if (b.kind === 'church') { g.bx(0, h, hd - 1.6, 2.8, 4.6, 2.8, c).bx(0, h + 4.6, hd - 1.6, 3.2, 0.2, 3.2, trim).cyl(0, h + 6.1, hd - 1.6, 0.05, 2.1, 2.8, 0x4a4f50, { ry: Math.PI / 4 }, 4).cyl(0, h + 3.4, hd - 0.15, 0.3, 0.55, 0.8, 0xb58a3a, {}, 10).box(0, h + 7.9, hd - 1.6, 0.1, 1.1, 0.1, trim).box(0, h + 8.05, hd - 1.6, 0.6, 0.1, 0.1, trim); for (const s of [-1, 1]) win(s * hw, 2.2, 1, true, 0.8, 2); }
-    if (!['mine', 'church', 'stable', 'warehouse', 'shed'].includes(b.kind) && hash2(b.x, b.z, 9) > 0.25) { const cx = hw * 0.55, cz = -hd * 0.5; r.bx(cx, h - 0.2, cz, 0.7, b.roof === 'front' ? 1.5 : 2.6, 0.7, 0x7a4a3a).bx(cx, h + (b.roof === 'front' ? 1.3 : 2.4), cz, 0.85, 0.16, 0.85, 0x5a3a2e); const [wx, wz] = L(b, cx, cz); this.chimneys.push(new THREE.Vector3(wx, y + h + 2.2, wz)); }
+    g.use(MAT.paint); if (b.kind === 'church') { g.bx(0, h, hd - 1.6, 2.8, 4.6, 2.8, c).bx(0, h + 4.6, hd - 1.6, 3.2, 0.2, 3.2, trim).cyl(0, h + 6.1, hd - 1.6, 0.05, 2.1, 2.8, 0x4a4f50, { ry: Math.PI / 4 }, 4).cyl(0, h + 3.4, hd - 0.15, 0.3, 0.55, 0.8, 0xb58a3a, {}, 10).box(0, h + 7.9, hd - 1.6, 0.1, 1.1, 0.1, trim).box(0, h + 8.05, hd - 1.6, 0.6, 0.1, 0.1, trim); for (const s of [-1, 1]) win(s * hw, 2.2, 1, true, 0.8, 2); }
+    if (!['mine', 'church', 'stable', 'warehouse', 'shed'].includes(b.kind) && hash2(b.x, b.z, 9) > 0.25) { const cx = hw * 0.55, cz = -hd * 0.5; r.use(b.kind === 'deco' ? MAT.stone : MAT.brick).bx(cx, h - 0.2, cz, 0.7, b.roof === 'front' ? 1.5 : 2.6, 0.7, b.kind === 'deco' ? 0x9a8e7e : 0xa4604a).bx(cx, h + (b.roof === 'front' ? 1.3 : 2.4), cz, 0.85, 0.16, 0.85, 0x5a3a2e); const [wx, wz] = L(b, cx, cz); this.chimneys.push(new THREE.Vector3(wx, y + h + 2.2, wz)); }
     if (b.enter) { const m = new THREE.Mesh(r.build(), this.wood); m.castShadow = true; m.receiveShadow = true; this.roofs.set(b.id, m); this.group.add(m); const p = POIS.find((q) => q.id === b.poi)!; this.chunks.push({ o: m, x: p.x, z: p.z, near: false }); }
   }
+  /** What tells one house from the next: each trade and each farm has its own features. */
+  private detail(b: Building, g: Geo, gl: Geo, r: Geo, y: number) {
+    const { w, d, h, trim } = b, hw = w / 2, hd = d / 2, rh = b.roof === 'gable' ? w * 0.3 : 0, fz = hd + 2.2, D = 0x553823, I = 0x3a3d40;
+    const shutters = (x: number, wy: number, c: number) => { for (const s of [-1, 1]) { g.box(x + s * 0.83, wy, hd + 0.16, 0.42, 1.42, 0.06, c); for (let i = 0; i < 4; i++) g.box(x + s * 0.83, wy - 0.5 + i * 0.33, hd + 0.2, 0.32, 0.05, 0.03, new THREE.Color(c).multiplyScalar(0.75).getHex()); } };
+    const flowers = (x: number, wy: number) => { g.use(MAT.plank).box(x, wy - 0.78, hd + 0.3, 1.2, 0.2, 0.26, D).use(MAT.plain); for (let i = 0; i < 6; i++) g.ico(x - 0.48 + i * 0.19, wy - 0.62, hd + 0.31, 0.1, 0.1, 0.1, [0xc8553a, 0x6f8a45, 0xe0b050][i % 3]!, { ry: i }); g.use(MAT.paint); };
+    const xb = (x: number, y0: number, ww: number, hh: number, z: number) => { const l = Math.hypot(ww, hh), a = Math.atan2(hh, ww); g.box(x, y0 + hh / 2, z, l, 0.1, 0.05, trim, { rz: a }).box(x, y0 + hh / 2, z, l, 0.1, 0.05, trim, { rz: -a }).box(x, y0, z, ww, 0.1, 0.06, trim).box(x, y0 + hh, z, ww, 0.1, 0.06, trim); };
+    const hang = (x: number, f: () => void) => { g.box(x, 2.62, hd + 1.55, 0.05, 0.05, 1.3, I).box(x, 2.45, hd + 1.55, 0.02, 0.3, 0.02, I); f(); };
+    const wx = b.enter ? (hw + b.doorW / 2) / 2 : hw * 0.58;
+    g.use(MAT.paint);
+    if (b.roof === 'gable' && !['mine', 'church'].includes(b.kind)) g.box(0, h + rh * 0.45, hd + 0.03, 0.8, 0.6, 0.08, trim).box(0, h + rh * 0.45, hd + 0.08, 0.6, 0.42, 0.04, 0x2a2420).box(0, h + rh * 0.45, hd + 0.11, 0.6, 0.05, 0.03, trim);
+    switch (b.kind) {
+      case 'salon':
+        for (const s of [-1, 1]) g.box(s * 0.72, 1.25, hd + 0.2, 0.62, 1.05, 0.05, 0x7a3a26, { ry: s * 0.8 }).box(s * 0.72, 1.25, hd + 0.23, 0.44, 0.8, 0.04, 0x5a2a1c, { ry: s * 0.8 });
+        for (const x of [-w * 0.32, w * 0.32]) { g.cyl(x, 2.55, fz - 0.2, 0.05, 0.09, 0.08, I, {}, 7); gl.cyl(x, 2.4, fz - 0.2, 0.08, 0.06, 0.2, 0xffffff, {}, 7); }
+        for (let i = 0; i < 9; i++) g.box(-hw + 1 + i * ((w - 2) / 8), 2.72, fz + 0.1, 0.5, 0.22, 0.04, i % 2 ? 0xe6d6b2 : 0x7a2f22, { rz: 0.785 });
+        break;
+      case 'hotel': // Balcony on the upper floor, carried by the porch posts
+        g.use(MAT.plank).bx(0, 3.02, hd + 1.15, w + 0.4, 0.1, 2.3, 0x9c7b56).use(MAT.paint);
+        for (const x of [-hw + 0.1, -w * 0.2, w * 0.2, hw - 0.1]) g.bx(x, 3.1, fz - 0.1, 0.13, 2.4, 0.13, trim);
+        g.bx(0, 3.95, fz - 0.1, w, 0.07, 0.07, trim); for (let x = -hw + 0.4; x < hw; x += 0.4) g.bx(x, 3.12, fz - 0.1, 0.045, 0.84, 0.045, trim);
+        for (const s of [-1, 1]) { g.bx(s * hw, 3.95, hd + 1.1, 0.07, 0.07, 2.2, trim); for (let z = 0.3; z < 2.1; z += 0.4) g.bx(s * hw, 3.12, hd + z, 0.045, 0.84, 0.045, trim); }
+        g.use(MAT.shingle).box(0, 5.55, hd + 1.2, w + 0.6, 0.1, 2.6, 0x6b4a35, { rx: 0.13 }).use(MAT.paint);
+        for (const x of [-wx, wx]) { flowers(x, 1.7); shutters(x, 4.6, 0x3f5f5a); }
+        for (const s of [-1, 1]) win2(g, gl, s * hw, 4.6, -d * 0.2, trim);
+        break;
+      case 'inn': for (const x of [-wx, wx]) { shutters(x, 1.7, 0x7a3a2c); flowers(x, 1.7); } g.bx(-hw - 0.5, 0, fz + 1.2, 0.14, 3.1, 0.14, D).box(-hw + 0.05, 2.95, fz + 1.2, 1.2, 0.08, 0.08, D).box(-hw + 0.15, 2.5, fz + 1.2, 0.9, 0.6, 0.06, 0xe6d6b2).cyl(-hw + 0.15, 2.52, fz + 1.25, 0.17, 0.17, 0.03, 0xd79a3a, { rx: Math.PI / 2 }, 14); break;
+      case 'store': for (let i = 0; i < 12; i++) g.box(-hw + (i + 0.5) * (w / 12), 2.6, fz + 0.45, w / 12, 0.04, 0.95, i % 2 ? 0xe6dcc4 : 0x9a3b2c, { rx: 0.5 }); for (const s of [-1, 1]) { g.use(MAT.plank).bx(s * wx, 0.1, hd + 0.6, 1.7, 0.6, 0.6, 0x9a7446).use(MAT.plain); for (let i = 0; i < 10; i++) g.ico(s * wx - 0.65 + (i % 5) * 0.32, 0.78, hd + 0.45 + (i > 4 ? 0.28 : 0), 0.13, 0.12, 0.13, s > 0 ? 0xb5402c : 0xc99a3c, { ry: i }); g.use(MAT.paint); } break;
+      case 'sheriff': for (const x of [-wx, wx]) for (let i = 0; i < 5; i++) g.bx(x - 0.4 + i * 0.2, 1.08, hd + 0.24, 0.035, 1.25, 0.035, I); hang(hw * 0.4, () => g.cyl(hw * 0.4, 2.1, hd + 1.55, 0.3, 0.3, 0.05, 0xd8ab4c, { rx: Math.PI / 2, ry: Math.PI / 2 }, 5)); break;
+      case 'post': g.cyl(-hw + 0.3, 5.6, hd + 0.1, 0.03, 0.04, 3.4, 0xd8ccb0, {}, 7).use(MAT.cloth).box(-hw + 0.95, 6.8, hd + 0.1, 1.2, 0.7, 0.03, 0x5c8d92, { rz: 0.04 }).box(-hw + 0.95, 6.8, hd + 0.1, 1.2, 0.2, 0.04, 0xe6d6b2, { rz: 0.04 }).use(MAT.paint).bx(wx, 0.75, hd + 0.3, 0.55, 0.7, 0.35, 0x7a2f22).box(wx, 1.25, hd + 0.49, 0.36, 0.04, 0.02, 0x1c1511); break;
+      case 'doctor': hang(-hw * 0.45, () => { g.box(-hw * 0.45, 2.05, hd + 1.55, 0.04, 0.55, 0.7, 0xf0ead8).cyl(-hw * 0.45 + 0.03, 1.98, hd + 1.55, 0.16, 0.1, 0.22, 0x4a7a80, {}, 10).cyl(-hw * 0.45 + 0.03, 2.16, hd + 1.62, 0.02, 0.03, 0.26, 0x4a7a80, { rx: 0.6 }, 6); }); for (const x of [-wx, wx]) shutters(x, 1.7, 0x4a7a80); break;
+      case 'gunsmith': hang(hw * 0.42, () => g.box(hw * 0.42, 2.1, hd + 1.5, 0.06, 0.09, 1.0, I).box(hw * 0.42, 2.06, hd + 1.2, 0.1, 0.17, 0.26, 0x6d7176).box(hw * 0.42, 1.9, hd + 1.0, 0.08, 0.36, 0.14, 0x7a4a28, { rx: -0.35 })); for (const x of [-wx, wx]) for (let i = 0; i < 4; i++) g.box(x, 1.25 + i * 0.3, hd + 0.23, 1, 0.025, 0.025, I); break;
+      case 'stable': g.box(0, h + rh * 0.42, hd + 0.05, 1.7, 1.5, 0.08, trim).use(MAT.plank).box(0, h + rh * 0.42, hd + 0.1, 1.45, 1.28, 0.05, 0x6a4a34).use(MAT.paint); xb(0, h + rh * 0.42 - 0.62, 1.4, 1.24, hd + 0.14); g.box(0, h + rh * 0.86, hd + 0.8, 0.14, 0.14, 1.7, D).cyl(0, h + rh * 0.86 - 0.6, hd + 1.45, 0.015, 0.015, 1, 0xb39a6a, {}, 5);
+        for (const s of [-1, 1]) if (hw - b.doorW / 2 > 2) xb(s * (hw + b.doorW / 2) / 2, 0.35, (hw - b.doorW / 2) * 0.72, 2.4, hd + 0.18);
+        r.use(MAT.paint).bx(0, h + rh, -hd * 0.25, 1.3, 0.9, 1.3, b.color).use(MAT.shingle).cyl(0, h + rh + 1.25, -hd * 0.25, 0.05, 1.05, 0.7, 0x5a4030, { ry: Math.PI / 4 }, 4).use(MAT.plain).cyl(0, h + rh + 1.9, -hd * 0.25, 0.02, 0.02, 0.8, I, {}, 5).box(0, h + rh + 2.1, -hd * 0.25, 0.04, 0.12, 0.7, I); break;
+      case 'warehouse': case 'barracks': for (const s of [-1, 1]) xb(s * wx, 0.3, 1.9, 2.4, hd + 0.2); break;
+      case 'office': for (const x of [-wx, wx]) for (let i = 0; i < 3; i++) g.bx(x - 0.3 + i * 0.3, 1.08, hd + 0.24, 0.035, 1.25, 0.035, I); break;
+      case 'deco': {
+        const v = Math.floor(hash2(b.x, b.z, 11) * 4), c = [0x4f6a58, 0x7a3a2c, 0x4a5a6a, 0x8a6a3a][v]!;
+        if (b.id === 'd_bank') { for (const x of [-hw + 0.5, -w * 0.17, w * 0.17, hw - 0.5]) g.cyl(x, 3, hd + 0.35, 0.2, 0.25, 6, 0xe0d5ba, {}, 12).bx(x, 0, hd + 0.35, 0.6, 0.3, 0.6, 0xcfc4a8).bx(x, 5.8, hd + 0.35, 0.6, 0.22, 0.6, 0xcfc4a8); g.cyl(0, 6.9, hd + 0.3, 0.55, 0.55, 0.1, 0xf0ead8, { rx: Math.PI / 2 }, 20).box(0, 7.03, hd + 0.37, 0.05, 0.36, 0.02, I).box(0.1, 6.9, hd + 0.37, 0.26, 0.05, 0.02, I); break; }
+        if (v !== 1) for (const x of [-wx, wx]) shutters(x, 1.7, c); if (v !== 2) flowers(-wx, 1.7);
+        if (b.roof === 'gable' && b.floors === 1 && w > 9.5) { const x = hw * 0.45; r.use(MAT.paint).bx(x, h + 0.35, hd * 0.35, 1.5, 1.2, 1.4, b.color).use(MAT.shingle).gable(x, h + 1.5, hd * 0.35, 1.9, 0.6, 1.7, 0x5a4030); gl.box(x, h + 1, hd * 0.35 + 0.73, 0.75, 0.75, 0.04, 0xffffff); }
+        // A rocking chair waits on the porch
+        g.use(MAT.plank).box(wx, 0.5, hd + 1.1, 0.5, 0.05, 0.5, 0x7a5335).box(wx, 0.86, hd + 0.86, 0.5, 0.75, 0.05, 0x7a5335, { rx: -0.2 }); for (const s of [-1, 1]) g.box(wx + s * 0.24, 0.16, hd + 1.08, 0.05, 0.05, 0.85, D).box(wx + s * 0.24, 0.34, hd + 1.1, 0.04, 0.36, 0.04, D).box(wx + s * 0.26, 0.74, hd + 1.1, 0.05, 0.04, 0.5, 0x7a5335);
+        break;
+      }
+      case 'church': g.use(MAT.stone).bx(0, 0, hd + 0.5, 2.6, 0.14, 1, 0x9a9080); break;
+    }
+    void y;
+  }
   private furn(g: Geo, gl: Geo, f: Furn) {
+    g.use(MAT.plank);
     const { x, z, w, d, h } = f, br = 0x7a5335, dk = 0x553823, b = 0.14, jit = (i: number) => hash2(i, Math.round(x * 10), 3);
     const goods = [0xb96b42, 0x5c8d92, 0xe6d6b2, 0x8a3a2a, 0xd7b06d, 0x6a7a4a];
     switch (f.k) {
@@ -206,7 +261,7 @@ export class WorldView {
         const long = w > d; g.bx(x, b, z, w, h, d, dk);
         for (let r = 0; r < 4; r++) { const sy = 0.45 + r * 0.5; if (sy > h) break; g.box(x, sy, z, w + (long ? 0 : 0.14), 0.05, d + (long ? 0.14 : 0), br); const n = Math.floor((long ? w : d) / 0.34); for (let i = 0; i < n; i++) { const o = -(long ? w : d) / 2 + 0.2 + i * 0.34, sgn = long ? 1 : -Math.sign(x), c = goods[Math.floor(jit(i + r * 20) * 6)]!; const px = long ? x + o : x + sgn * (w / 2 + 0.02), pz = long ? z + d / 2 + 0.02 : z + o; if (f.k === 'bottles') g.cyl(px, sy + 0.16, pz, 0.03, 0.055, 0.27, [0x4a6a3a, 0x8a5a2a, 0x5c8d92, 0x6a2a2a][Math.floor(jit(i * 3 + r) * 4)]!, {}, 6); else g.bx(px, sy + 0.03, pz, long ? 0.22 : 0.16, 0.18 + jit(i + r) * 0.14, long ? 0.16 : 0.22, c); } } break;
       }
-      case 'table': g.cyl(x, h, z, w / 2, w / 2, 0.07, br, {}, 10).cyl(x, 0.45, z, 0.07, 0.1, 0.7, dk).cyl(x, 0.18, z, 0.35, 0.4, 0.06, dk); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.78, cx = x + Math.sin(a) * 1, cz = z + Math.cos(a) * 1; g.cyl(cx, 0.52, cz, 0.2, 0.2, 0.05, br, {}, 7).cyl(cx, 0.33, cz, 0.03, 0.12, 0.36, dk, {}, 5); } g.box(x + 0.15, h + 0.05, z, 0.12, 0.01, 0.17, 0xf0e6cc, { ry: 0.4 }).box(x - 0.1, h + 0.05, z + 0.15, 0.12, 0.01, 0.17, 0xf0e6cc, { ry: -0.5 }).cyl(x - 0.25, h + 0.1, z - 0.15, 0.045, 0.04, 0.13, 0xc9a050, {}, 7); break;
+      case 'table': g.cyl(x, h, z, w / 2, w / 2, 0.07, br, {}, 10).cyl(x, 0.45, z, 0.07, 0.1, 0.7, dk).cyl(x, 0.18, z, 0.35, 0.4, 0.06, dk); g.box(x + 0.15, h + 0.05, z, 0.12, 0.01, 0.17, 0xf0e6cc, { ry: 0.4 }).box(x - 0.1, h + 0.05, z + 0.15, 0.12, 0.01, 0.17, 0xf0e6cc, { ry: -0.5 }).cyl(x - 0.25, h + 0.1, z - 0.15, 0.045, 0.04, 0.13, 0xc9a050, {}, 7); break;
       case 'longtable': g.bx(x, h - 0.08, z, w, 0.08, d, br); for (const s of [-1, 1]) g.bx(x, b, z + s * (d / 2 - 0.4), w * 0.7, h - 0.2, 0.12, dk).bx(x + s * (w / 2 + 0.35), 0.42, z, 0.3, 0.06, d * 0.9, br).bx(x + s * (w / 2 + 0.35), b, z, 0.12, 0.3, d * 0.6, dk); break;
       case 'desk': g.bx(x, h - 0.07, z, w, 0.07, d, br).bx(x - w / 2 + 0.25, b, z, 0.45, h - 0.2, d * 0.9, dk).bx(x + w / 2 - 0.25, b, z, 0.45, h - 0.2, d * 0.9, dk).box(x - 0.4, h + 0.01, z, 0.3, 0.02, 0.22, 0xf0e6cc).cyl(x + w * 0.38, h + 0.1, z - 0.2, 0.05, 0.07, 0.18, 0xc9a050); gl.cyl(x + w * 0.38, h + 0.25, z - 0.2, 0.05, 0.05, 0.14, 0xffffff); break;
       case 'bed': g.bx(x, b, z, w, h - 0.24, d, dk).bx(x, h - 0.12, z, w - 0.1, 0.16, d - 0.1, 0xd8ccb0).bx(x, h - 0.05, z + d * 0.14, w - 0.04, 0.13, d * 0.66, goods[Math.floor(jit(4) * 6)]!).bx(x, h, z - d / 2 + 0.3, w * 0.7, 0.13, 0.36, 0xf4ecd8).bx(x, b, z - d / 2, w, 1, 0.1, br); break;
@@ -219,28 +274,39 @@ export class WorldView {
       case 'stove': g.bx(x, b, z, w * 0.8, 0.8, d * 0.8, 0x2c2c2e).cyl(x, 2.4, z, 0.09, 0.09, 3, 0x2c2c2e); gl.box(x, 0.5, z + d * 0.41, 0.35, 0.22, 0.03, 0xffffff); break;
       case 'safe': g.bx(x, b, z, w, h - 0.15, d, 0x33383a).cyl(x, 0.75, z + d / 2 + 0.03, 0.12, 0.12, 0.06, 0xb0a070, { rx: Math.PI / 2 }); break;
       case 'post': g.bx(x, b, z, w, h, d, dk); if (x > 0) g.bx(0, h - 0.25, z, Math.abs(x) * 2 + 0.6, 0.35, 0.4, dk); break;
+      case 'chair': { const a = f.rot ?? 0, S = Math.sin(a), C = Math.cos(a), at = (lx: number, lz: number): [number, number] => [x + lx * C + lz * S, z - lx * S + lz * C]; g.box(x, 0.5 + b * 0.3, z, 0.44, 0.05, 0.44, br, { ry: a }); for (const [i, k] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) { const [cx, cz] = at(i * 0.18, k * 0.18); g.box(cx, 0.33, cz, 0.045, 0.42, 0.045, dk, { ry: a }); if (k < 0) g.box(cx, 0.8, cz, 0.045, 0.52, 0.045, dk, { ry: a }); } const [bx, bz] = at(0, -0.19); g.box(bx, 1.0, bz, 0.4, 0.12, 0.035, br, { ry: a }).box(bx, 0.8, bz, 0.4, 0.07, 0.03, br, { ry: a }); break; }
+      case 'iwall': g.use(MAT.paint).bx(x, b, z, w, h, d, 0xcdbd98).use(MAT.plank).bx(x, b, z, w + (w > d ? 0 : 0.05), 0.95, d + (w > d ? 0.05 : 0), 0x8a6444).bx(x, b + 0.95, z, w + (w > d ? 0 : 0.09), 0.06, d + (w > d ? 0.09 : 0), dk); break;
+      case 'washstand': g.bx(x, b, z, w, h - 0.2, d, br).use(MAT.plain).cyl(x, h + 0.02, z, 0.2, 0.12, 0.13, 0xf0ead8, {}, 14).cyl(x, h + 0.07, z, 0.17, 0.17, 0.01, 0x7aa0a4, {}, 14).loft(x + w * 0.3, h - 0.04, z - 0.08, [[0, 0.05, 0.05], [0.09, 0.08, 0.08], [0.19, 0.04, 0.04], [0.24, 0.055, 0.055]], 0xf0ead8, undefined, 10).use(MAT.cloth).box(x - w * 0.38, h - 0.2, z + d / 2 + 0.02, 0.16, 0.42, 0.02, 0xe8dfc8).use(MAT.plain).box(x, 1.65, z - d / 2 + 0.04, 0.42, 0.56, 0.03, 0x6a4226).box(x, 1.65, z - d / 2 + 0.06, 0.34, 0.48, 0.02, 0xa9bcc0); break;
+      case 'wardrobe': g.bx(x, b, z, w, h, d, 0x6a4226).bx(x, b + h, z, w + 0.1, 0.08, d + 0.1, dk); for (const s of [-1, 1]) g.box(x + w / 2 + 0.01, b + h / 2, z + s * d * 0.24, 0.03, h * 0.86, d * 0.42, 0x7f5232).box(x + w / 2 + 0.04, b + h / 2, z + s * 0.06, 0.03, 0.08, 0.02, 0xc7a04e); break;
+      case 'keys': g.bx(x, 1, z, w, 1.1, 0.1, br); for (let i = 0; i < 8; i++) g.box(x - w / 2 + 0.25 + (i % 4) * ((w - 0.5) / 3), 1.75 - Math.floor(i / 4) * 0.45, z + 0.08, 0.05, 0.13, 0.02, 0xc7a04e); break;
+      case 'stairs': { const n = 13; for (let i = 0; i < n; i++) { const sz = z + d / 2 - (i + 0.5) * (d / n), sh = ((i + 1) / n) * 3.0; g.bx(x, b + sh - 0.24, sz, w, 0.24, d / n + 0.02, i % 2 ? br : 0x86603f); if (i % 2 === 0) g.bx(x - w / 2 + 0.05, b + sh, sz, 0.05, 0.85, 0.05, dk); } g.box(x - w / 2 + 0.05, b + 2.42, z, 0.08, 0.08, Math.hypot(d, 3), dk, { rx: Math.atan2(3, d) }).box(x - w / 2 + 0.03, b + 0.75, z - d * 0.2, 0.05, 1.5, d * 0.6, 0x7a5a3c); break; }
+      case 'plant': g.use(MAT.plain).cyl(x, b + 0.2, z, 0.2, 0.15, 0.4, 0xa4603e, {}, 10); for (let i = 0; i < 9; i++) g.ell(x + Math.sin(i * 2.4) * 0.17, 0.75 + (i % 3) * 0.16, z + Math.cos(i * 2.4) * 0.17, 0.05, 0.26, 0.13, i % 2 ? 0x5f7d42 : 0x70904c, { rx: Math.cos(i * 2.4) * 0.6, rz: -Math.sin(i * 2.4) * 0.6 }, 6); break;
+      case 'rug': g.use(MAT.cloth).box(x, b + 0.012, z, w, 0.02, d, 0x8a3a2c).box(x, b + 0.018, z, w * 0.82, 0.02, d * 0.86, 0xd7b06d).box(x, b + 0.024, z, w * 0.7, 0.02, d * 0.78, 0x4a6a6c); break;
+      case 'gunrack': { const long = w > d, n = Math.floor((long ? w : d) / 0.55), sx = long ? 0 : 1; g.bx(x, b, z, w, h, d * (long ? 0.4 : 1), dk); for (let i = 0; i < n; i++) { const o = -(long ? w : d) / 2 + 0.35 + i * 0.55, px = long ? x + o : x + w / 2 + 0.05, pz = long ? z + 0.17 : z + o; g.use(MAT.plain).box(px, 1.55, pz, 0.03, 0.75, 0.03, 0x4a4e54, { rx: sx ? 0 : 0.06 }).box(px, 1.0, pz, 0.05, 0.42, 0.06, [0x7a4a28, 0x5f3a20, 0x8a5530][i % 3]!, { rx: sx ? 0 : 0.06 }); } g.use(MAT.plank).box(x, 1.55, z + (long ? 0.13 : 0), long ? w : w + 0.1, 0.07, long ? 0.12 : d, br).box(x, 0.75, z + (long ? 0.13 : 0), long ? w : w + 0.16, 0.07, long ? 0.2 : d, br); break; }
+      case 'workbench': g.bx(x, h - 0.1, z, w, 0.1, d, br).bx(x, b, z, w * 0.8, h - 0.25, d * 0.85, dk).use(MAT.plain).box(x, h + 0.05, z - 0.4, 0.2, 0.1, 0.3, 0x4a4e54).box(x - 0.1, h + 0.02, z + 0.3, 0.05, 0.04, 0.6, 0x4a4e54, { ry: 0.4 }).cyl(x + 0.2, h + 0.07, z + 0.7, 0.05, 0.05, 0.14, 0xb98a4a, {}, 9); break;
       case 'ore': for (let i = 0; i < 9; i++) g.ico(x + (jit(i) - 0.5) * w, b + 0.2 + jit(i + 9) * 0.4, z + (jit(i + 20) - 0.5) * d, 0.35, 0.3, 0.35, i % 3 ? 0x6a5a50 : 0xb9774a, { ry: i }); break;
     }
   }
   private prop(p: Prop, g: Geo, r: Geo, gl: Geo) {
     const y = this.y(p.x, p.z), m = new THREE.Matrix4().makeRotationY(p.rot).scale(new THREE.Vector3(p.s, p.s, p.s)).setPosition(p.x, y, p.z);
     g.root.copy(m); r.root.copy(m); gl.root.copy(m);
-    const W = 0x8a6644, D = 0x553823, I = 0x3a3d40;
+    const W = 0x9a7450, D = 0x5f3f28, I = 0x3a3d40;
+    const spoke = (x: number, wy: number, z: number, rad: number) => { for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.box(x, wy + Math.cos(a) * rad * 0.94, z + Math.sin(a) * rad * 0.94, 0.07, rad * 0.12, rad * 0.54, D, { rx: a }); if (i % 2) g.box(x, wy + Math.cos(a) * rad * 0.48, z + Math.sin(a) * rad * 0.48, 0.04, rad * 0.9, 0.045, W, { rx: a }); } };
     const wheel = (x: number, wy: number, z: number, rad: number) => { g.cyl(x, wy, z, rad, rad, 0.08, D, { rz: Math.PI / 2 }, 12).cyl(x, wy, z, rad * 0.72, rad * 0.72, 0.1, 0xa98a62, { rz: Math.PI / 2 }, 12).cyl(x, wy, z, 0.12, 0.12, 0.2, D, { rz: Math.PI / 2 }); };
     switch (p.k) {
       case 'barrel': g.cyl(0, 0.28, 0, 0.42, 0.34, 0.56, W, {}, 10).cyl(0, 0.82, 0, 0.34, 0.42, 0.54, W, {}, 10).cyl(0, 0.3, 0, 0.42, 0.42, 0.06, I, {}, 10).cyl(0, 0.8, 0, 0.42, 0.42, 0.06, I, {}, 10); break;
       case 'crate': g.bx(0, 0, 0, 1, 0.95, 1, 0x9a7446).bx(0, 0.4, 0, 1.04, 0.14, 1.04, D); break;
       case 'cratestack': g.bx(-0.45, 0, 0, 0.95, 0.95, 1.3, 0x9a7446).bx(0.5, 0, 0.1, 0.9, 0.95, 1.2, 0x8a6840, { ry: 0.1 }).bx(0, 0.95, 0, 1.1, 0.95, 1.1, 0xa07c4c, { ry: 0.3 }).bx(0, 1.35, 0, 1.14, 0.12, 1.14, D, { ry: 0.3 }); break;
-      case 'well': r.cyl(0, 0.4, 0, 1.1, 1.2, 0.85, 0x8b8276, {}, 10); g.bx(-1, 0, 0, 0.16, 2.3, 0.16, D).bx(1, 0, 0, 0.16, 2.3, 0.16, D).box(0, 1.8, 0, 2, 0.14, 0.14, W); for (const s of [-1, 1]) g.box(0, 2.45, s * 0.42, 2.6, 0.08, 1.1, 0x6b4a35, { rx: s * 0.6 }); r.cyl(0, 0.84, 0, 0.85, 0.85, 0.02, 0x1c2a2c, {}, 10); break;
+      case 'well': r.use(MAT.stone).cyl(0, 0.4, 0, 1.1, 1.2, 0.85, 0x8b8276, {}, 10); g.bx(-1, 0, 0, 0.16, 2.3, 0.16, D).bx(1, 0, 0, 0.16, 2.3, 0.16, D).box(0, 1.8, 0, 2, 0.14, 0.14, W); for (const s of [-1, 1]) g.box(0, 2.45, s * 0.42, 2.6, 0.08, 1.1, 0x6b4a35, { rx: s * 0.6 }); r.cyl(0, 0.84, 0, 0.85, 0.85, 0.02, 0x1c2a2c, {}, 10); break;
       case 'watertower': for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) g.bx(a * 1.3, 0, b * 1.3, 0.22, 5, 0.22, D, { rz: a * 0.03 }); g.box(0, 2.4, 1.3, 2.9, 0.12, 0.1, W, { rz: 0.7 }).box(0, 2.4, -1.3, 2.9, 0.12, 0.1, W, { rz: -0.7 }).bx(0, 5, 0, 3.4, 0.16, 3.4, W).cyl(0, 6.6, 0, 1.6, 1.7, 3, 0x9a7148, {}, 12).cyl(0, 5.8, 0, 1.73, 1.73, 0.1, I, {}, 12).cyl(0, 7.4, 0, 1.67, 1.67, 0.1, I, {}, 12).cyl(0, 8.7, 0, 0.1, 1.9, 1.2, 0x6b4a35, {}, 12); break;
-      case 'wagon': g.bx(0, 0.75, 0, 1.4, 0.14, 2.9, W).bx(-0.7, 0.85, 0, 0.08, 0.5, 2.9, W).bx(0.7, 0.85, 0, 0.08, 0.5, 2.9, W).box(0, 0.55, 2.1, 0.09, 0.09, 1.8, D); for (const a of [-0.85, 0.85]) { wheel(a, 0.55, 0.95, 0.5); wheel(a, 0.62, -0.95, 0.6); } r.cyl(0, 1.35, 0, 0.78, 0.78, 2.7, 0xddd0b0, { rx: Math.PI / 2 }, 10); break;
+      case 'wagon': g.bx(0, 0.75, 0, 1.4, 0.14, 2.9, W).bx(-0.7, 0.85, 0, 0.08, 0.5, 2.9, W).bx(0.7, 0.85, 0, 0.08, 0.5, 2.9, W).box(0, 0.55, 2.1, 0.09, 0.09, 1.8, D); for (const a of [-0.85, 0.85]) { spoke(a, 0.55, 0.95, 0.5); spoke(a, 0.62, -0.95, 0.6); } r.use(MAT.cloth).cyl(0, 1.35, 0, 0.78, 0.78, 2.7, 0xe6dabc, { rx: Math.PI / 2 }, 10); break;
       case 'cart': g.bx(0, 0.5, 0, 1, 0.55, 1.4, D).box(0, 1.02, 0, 0.85, 0.05, 1.25, 0x3a332c); for (const a of [-0.5, 0.5]) for (const b of [-0.45, 0.45]) wheel(a, 0.28, b, 0.28); for (let i = 0; i < 6; i++) r.ico((hash2(i, 1, 1) - 0.5) * 0.7, 1.08, (hash2(i, 2, 1) - 0.5) * 1, 0.24, 0.2, 0.24, i % 2 ? 0xb9774a : 0x6a5a50); break;
-      case 'hay': r.bx(0, 0, 0, 1.4, 0.55, 0.9, 0xc9a24a).bx(0.1, 0.55, 0, 1.1, 0.5, 0.85, 0xbd9642, { ry: 0.3 }); break;
+      case 'hay': r.use(MAT.straw).bx(0, 0, 0, 1.4, 0.55, 0.9, 0xc9a24a).bx(0.1, 0.55, 0, 1.1, 0.5, 0.85, 0xbd9642, { ry: 0.3 }); break;
       case 'lamp': g.bx(0, 0, 0, 0.13, 3, 0.13, D).box(0.25, 2.95, 0, 0.6, 0.08, 0.08, D).cyl(0.5, 2.88, 0, 0.03, 0.15, 0.1, I, {}, 6); gl.cyl(0.5, 2.68, 0, 0.1, 0.08, 0.26, 0xffffff, {}, 6); this.lamps.push(new THREE.Vector3(0.5, 2.65, 0).applyMatrix4(m)); break;
       case 'board': g.bx(-0.7, 0, 0, 0.12, 2.2, 0.12, D).bx(0.7, 0, 0, 0.12, 2.2, 0.12, D).bx(0, 0.9, 0, 1.5, 1.1, 0.08, W).box(0, 2.15, 0.05, 1.9, 0.08, 0.5, 0x6b4a35, { rx: 0.2 }); for (const [a, b, c] of [[-0.45, 1.55, 0.05], [0, 1.35, -0.06], [0.42, 1.6, 0.03], [0.35, 1.15, 0.08], [-0.4, 1.12, -0.04]] as const) r.box(a, b, 0.06, 0.32, 0.4, 0.02, 0xe6d6b2, { rz: c }); break;
       case 'campfire': for (let i = 0; i < 8; i++) r.ico(Math.sin(i * 0.785) * 0.55, 0.08, Math.cos(i * 0.785) * 0.55, 0.17, 0.14, 0.17, 0x7a7268, { ry: i }); for (let i = 0; i < 3; i++) g.cyl(0, 0.16, 0, 0.06, 0.07, 0.85, D, { rz: 1.3, ry: i * 1.05 }, 6); this.fires.push(new THREE.Vector3(p.x, y + 0.25, p.z)); break;
-      case 'tent': r.gable(0, 0, 0, 2.3, 1.7, 2.6, 0xcbbd98).gable(0, 0, 1.31, 1.1, 1.3, 0.04, 0x3a332a); break;
-      case 'grave': r.bx(0, 0, 0, 0.55, 0.75, 0.13, 0x8f8a80).cyl(0, 0.75, 0, 0.275, 0.275, 0.13, 0x8f8a80, { rx: Math.PI / 2 }, 10).bx(0, 0, 0.75, 0.7, 0.1, 1.4, 0x7a6248); break;
+      case 'tent': r.use(MAT.cloth).gable(0, 0, 0, 2.3, 1.7, 2.6, 0xcbbd98).gable(0, 0, 1.31, 1.1, 1.3, 0.04, 0x3a332a); break;
+      case 'grave': r.use(MAT.stone).bx(0, 0, 0, 0.55, 0.75, 0.13, 0x8f8a80).cyl(0, 0.75, 0, 0.275, 0.275, 0.13, 0x8f8a80, { rx: Math.PI / 2 }, 10).bx(0, 0, 0.75, 0.7, 0.1, 1.4, 0x7a6248); break;
       case 'headframe': for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) g.box(a * 1.5, 4.5, b * 1.5, 0.3, 9.2, 0.3, D, { rz: a * 0.11, rx: -b * 0.11 }); for (const q of [2.5, 5, 7.5]) g.box(0, q, 1.6 - q * 0.1, 3.8 - q * 0.22, 0.2, 0.2, W).box(0, q, -1.6 + q * 0.1, 3.8 - q * 0.22, 0.2, 0.2, W); g.bx(0, 9, 0, 2.4, 0.2, 2.4, W); wheel(0, 9.9, 0, 1); r.cyl(0, 0.1, 0, 1.5, 1.5, 0.2, 0x15110e, {}, 10); break;
       case 'pole': g.cyl(0, 3.5, 0, 0.1, 0.15, 7, 0x6a4c33, {}, 6).box(0, 6.4, 0, 1.9, 0.12, 0.12, D); for (const s of [-0.8, -0.35, 0.35, 0.8]) r.cyl(s, 6.55, 0, 0.04, 0.05, 0.16, 0x5c8d92, {}, 5); break;
       case 'log': g.cyl(0, 0.28, 0, 0.28, 0.3, 2, 0x6f5237, { rz: Math.PI / 2, ry: 0.5 }, 8); break;
@@ -250,6 +316,19 @@ export class WorldView {
       case 'tower': for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) g.bx(a * 1.1, 0, b * 1.1, 0.24, 7.6, 0.24, D); g.bx(0, 5, 0, 3, 0.16, 3, W); for (const s of [-1, 1]) g.bx(s * 1.45, 5.1, 0, 0.1, 1, 3, W).bx(0, 5.1, s * 1.45, 3, 1, 0.1, W); g.cyl(0, 8.1, 0, 0.1, 2.4, 1.1, 0x4a4f50, { ry: Math.PI / 4 }, 4); gl.cyl(0, 7, 0, 0.18, 0.14, 0.4, 0xffffff); this.lamps.push(new THREE.Vector3(p.x, y + 6.9, p.z)); break;
       case 'boat': g.ell(0, 0.4, 0, 0.75, 0.42, 1.9, W, {}, 8).box(0, 0.8, 0, 0.12, 0.1, 3.5, D); break;
       case 'garden': for (let i = 0; i < 4; i++) { r.bx(-2.4 + i * 1.6, 0, 0, 1, 0.12, 5.4, 0x5b3f2a); for (let k = 0; k < 6; k++) r.ico(-2.4 + i * 1.6, 0.26, -2.3 + k * 0.92, 0.26, 0.24, 0.26, i % 2 ? 0x6a8a3a : 0x84953f, { ry: k }).ico(-2.2 + i * 1.6, 0.2, -2.1 + k * 0.92, 0.12, 0.11, 0.12, i % 2 ? 0xc96a2a : 0x7a9a4a); } break;
+      case 'bench': g.bx(0, 0.42, 0, 1.6, 0.06, 0.42, W).box(0, 0.72, -0.2, 1.6, 0.14, 0.04, W, { rx: -0.12 }).box(0, 0.9, -0.23, 1.6, 0.1, 0.04, W, { rx: -0.12 }); for (const s of [-1, 1]) g.bx(s * 0.68, 0, 0.14, 0.07, 0.44, 0.07, D).bx(s * 0.68, 0, -0.17, 0.07, 0.95, 0.07, D, { rx: -0.06 }); break;
+      case 'rainbarrel': g.cyl(0, 0.3, 0, 0.44, 0.36, 0.6, W, {}, 14).cyl(0, 0.86, 0, 0.37, 0.44, 0.54, W, {}, 14).cyl(0, 0.3, 0, 0.445, 0.43, 0.05, I, {}, 14).cyl(0, 0.85, 0, 0.445, 0.445, 0.05, I, {}, 14); r.cyl(0, 1.1, 0, 0.33, 0.33, 0.02, 0x4a7a80, {}, 14); g.box(0.1, 2, -0.3, 0.09, 1.8, 0.09, D); break;
+      case 'windmill': for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) g.box(a * 0.72, 4.2, b * 0.72, 0.12, 8.5, 0.12, W, { rz: a * 0.12, rx: -b * 0.12 }); for (let i = 0; i < 4; i++) { const q = 1.3 + i * 1.9, ww = 2.5 - i * 0.46; for (const s of [-1, 1]) g.box(0, q, s * ww / 2, ww, 0.07, 0.07, W).box(s * ww / 2, q, 0, 0.07, 0.07, ww, W).box(0, q + 0.9, s * (ww - 0.22) / 2, Math.hypot(ww, 1.8), 0.05, 0.05, D, { rz: s * 0.7 }); } r.box(0, 8.6, -0.9, 0.05, 0.7, 1.2, 0x9aa0a2).box(0, 8.6, 0.1, 0.12, 0.14, 1.6, I); this.mills.push(new THREE.Vector3(0, 8.6, 0.95).applyMatrix4(m)); this.millRot.push(p.rot); break;
+      case 'appletree': g.cyl(0, 0.85, 0, 0.13, 0.2, 1.8, 0x6a5038, { rz: 0.05 }, 8).cyl(0.35, 1.85, 0.05, 0.06, 0.1, 1, 0x6a5038, { rz: -0.8 }, 6).cyl(-0.3, 1.9, 0, 0.06, 0.1, 0.9, 0x6a5038, { rz: 0.8 }, 6); r.ico(0, 2.75, 0, 1.25, 0.95, 1.2, 0x6f8a3f).ico(0.75, 2.4, 0.3, 0.8, 0.65, 0.8, 0x7d9a48).ico(-0.75, 2.45, -0.2, 0.85, 0.68, 0.8, 0x648038); for (let i = 0; i < 16; i++) { const a = i * 2.4, q = 0.9 + (i % 4) * 0.12; r.ico(Math.sin(a) * q * 1.15, 2.15 + (i % 5) * 0.24, Math.cos(a) * q * 1.1, 0.075, 0.075, 0.075, i % 3 ? 0xb8402c : 0xd3a03c); } break;
+      case 'scarecrow': g.bx(0, 0, 0, 0.09, 1.9, 0.09, D).box(0, 1.4, 0, 1.5, 0.07, 0.07, D); r.use(MAT.cloth).box(0, 1.2, 0, 0.46, 0.62, 0.22, 0x7a4a34).box(0.45, 1.4, 0, 0.55, 0.18, 0.16, 0x7a4a34, { rz: -0.08 }).box(-0.45, 1.4, 0, 0.55, 0.18, 0.16, 0x7a4a34, { rz: 0.08 }).ell(0, 1.75, 0, 0.14, 0.17, 0.14, 0xd8c59a, {}, 9).cyl(0, 1.87, 0, 0.3, 0.3, 0.03, 0xb08a4a, {}, 12).cyl(0, 1.96, 0, 0.11, 0.15, 0.17, 0xb08a4a, {}, 10); break;
+      case 'stand': g.bx(0, 0.7, 0.3, 2.3, 0.08, 0.9, W).bx(0, 0, 0.6, 2.2, 0.7, 0.06, D); for (const s of [-1, 1]) g.bx(s * 1.1, 0, 0.7, 0.09, 2.2, 0.09, D).bx(s * 1.1, 0, -0.6, 0.09, 2.45, 0.09, D); r.use(MAT.cloth); for (let i = 0; i < 8; i++) r.box(-1.05 + i * 0.3, 2.33, 0.05, 0.3, 0.04, 1.6, i % 2 ? 0xe6dcc4 : 0x6f8a45, { rx: 0.17 }); r.use(MAT.plain); for (let i = 0; i < 18; i++) r.ico(-0.95 + (i % 9) * 0.235, 0.87, 0.12 + Math.floor(i / 9) * 0.32, 0.1, 0.09, 0.1, [0xb8402c, 0x7d9a48, 0xd3a03c][Math.floor(i / 3) % 3]!, { ry: i }); break;
+      case 'beehive': g.bx(0, 0, 0, 0.6, 0.25, 0.5, D).bx(0, 0.25, 0, 0.5, 0.35, 0.45, 0xe0d5ba).bx(0, 0.62, 0, 0.5, 0.3, 0.45, 0xd2c6a8).bx(0, 0.92, 0, 0.6, 0.07, 0.55, W).box(0, 0.33, 0.235, 0.24, 0.04, 0.02, 0x1c1511); break;
+      case 'firewood': for (let i = 0; i < 17; i++) { const row = i < 7 ? 0 : i < 13 ? 1 : 2, k = i - [0, 7, 13][row]!; g.cyl(-0.72 + k * 0.24 + row * 0.12, 0.13 + row * 0.21, 0, 0.12, 0.12, 0.9, i % 2 ? 0x8a6a48 : 0x7a5a3c, { rx: Math.PI / 2, j: (i % 3) * 0.02 }, 7); } break;
+      case 'outhouse': g.bx(0, 0, 0, 1.2, 2.1, 1.2, 0x8a7050).bx(0, 0.1, 0.61, 0.75, 1.75, 0.05, 0x6a5038).cyl(0, 1.5, 0.65, 0.09, 0.09, 0.02, 0x1c1511, { rx: Math.PI / 2 }, 10).use(MAT.shingle).box(0, 2.22, 0, 1.45, 0.08, 1.55, 0x6b4a35, { rx: -0.16 }); break;
+      case 'laundry': for (const s of [-1, 1]) g.bx(s * 2.1, 0, 0, 0.09, 1.95, 0.09, D).box(s * 2.1, 1.85, 0, 0.07, 0.07, 0.7, D); r.box(0, 1.86, 0, 4.2, 0.012, 0.012, 0xd8ccb0).use(MAT.cloth); for (const [x, ww, hh, c] of [[-1.5, 0.7, 0.95, 0xe8dfc8], [-0.6, 0.5, 0.7, 0x7a9aa0], [0.2, 0.75, 1.05, 0xe8dfc8], [1.1, 0.5, 0.75, 0xb0604a], [1.7, 0.4, 0.55, 0xd7b06d]] as const) r.box(x, 1.85 - hh / 2, 0.02, ww, hh, 0.02, c, { rx: 0.06 }); break;
+      case 'coop': g.bx(0, 0.35, 0, 1.6, 0.9, 1.1, 0xa0805a).use(MAT.shingle); for (const s of [-1, 1]) g.box(0, 1.42, s * 0.33, 1.85, 0.06, 0.85, 0x6b4a35, { rx: s * 0.6 }); g.use(MAT.plank).box(0.3, 0.7, 0.56, 0.36, 0.45, 0.04, 0x1c1511).box(0.3, 0.24, 0.95, 0.34, 0.04, 0.95, W, { rx: 0.5 }); for (const a of [-0.7, 0.7]) for (const b of [-0.45, 0.45]) g.bx(a, 0, b, 0.08, 0.4, 0.08, D); break;
+      case 'anvil': g.cyl(0, 0.25, 0, 0.26, 0.3, 0.5, 0x6f5237, {}, 10); r.box(0, 0.56, 0, 0.3, 0.1, 0.2, I).box(0, 0.65, 0, 0.16, 0.1, 0.12, I).box(0, 0.74, 0, 0.44, 0.11, 0.17, 0x5a5e62).cyl(0.31, 0.75, 0, 0.012, 0.07, 0.24, 0x5a5e62, { rz: -Math.PI / 2 }, 8); break;
+      case 'sacks': r.use(MAT.cloth); for (const [x, y, z, a] of [[-0.3, 0.17, 0, 0.1], [0.3, 0.17, 0.05, -0.2], [0, 0.17, 0.42, 1.4], [0, 0.45, 0.1, 0.5]] as const) r.loft(x, y, z, [[-0.34, 0.05, 0.05], [-0.27, 0.19, 0.13], [0.2, 0.2, 0.15], [0.31, 0.08, 0.06], [0.37, 0.1, 0.05]], 0xc8b48a, { rx: Math.PI / 2, ry: a }, 10); break;
       case 'scaffold': for (const a of [-1.3, 1.3]) for (const b of [-0.8, 0.8]) g.bx(a, 0, b, 0.16, 4.6, 0.16, D); g.bx(0, 2, 0, 3, 0.1, 1.9, W).bx(0, 4, 0, 3, 0.1, 1.9, W).box(0, 2.3, 0.85, 3.7, 0.1, 0.08, W, { rz: 0.9 }); break;
     }
   }
@@ -275,6 +354,41 @@ export class WorldView {
       for (let x = b.x0 + 4; x <= b.x1 - 3; x += 3) g.bx(x, b.y, z, 0.16, 1.15, 0.16, 0x553823);
       for (let x = b.x0 + 8; x <= b.x1 - 7; x += 7) g.bx(x, -4.5, z, 0.4, 4.6, 0.4, 0x4a3323);
     }
+  }
+
+  /** Rows of crops on turned soil; the same rectangles are used by farm hands and by the map. */
+  private fields() {
+    const soil = new Geo(); soil.mat = MAT.plain;
+    const crop: Record<string, Geo> = { corn: new Geo(), wheat: new Geo(), cabbage: new Geo() };
+    const c = crop['corn']!, wh = crop['wheat']!, cb = crop['cabbage']!; for (const q of [c, wh, cb]) q.mat = MAT.plain;
+    c.cyl(0, 0.85, 0, 0.014, 0.024, 1.7, 0x7f9a48, {}, 5); for (let i = 0; i < 7; i++) { const a = i * 2.3; c.box(Math.sin(a) * 0.1, 0.5 + i * 0.16, Math.cos(a) * 0.1, 0.045, 0.01, 0.24, i % 2 ? 0x86a34c : 0x748f40, { ry: a, rx: -0.7 }).box(Math.sin(a) * 0.27, 0.52 + i * 0.16, Math.cos(a) * 0.27, 0.035, 0.01, 0.24, i % 2 ? 0x86a34c : 0x748f40, { ry: a, rx: 0.55 }); } c.ell(0.05, 1.05, 0.03, 0.04, 0.12, 0.04, 0xd9b04c, { rz: -0.3 }, 6).cyl(0, 1.75, 0, 0.005, 0.03, 0.2, 0xcdb46a, {}, 5);
+    for (let i = 0; i < 9; i++) { const a = i * 2.4, q = 0.06 + (i % 3) * 0.07; wh.box(Math.sin(a) * q, 0.4, Math.cos(a) * q, 0.014, 0.8, 0.014, 0xcda850, { rx: Math.cos(a) * 0.16, rz: -Math.sin(a) * 0.16 }).ell(Math.sin(a) * q * 2, 0.84, Math.cos(a) * q * 2, 0.022, 0.08, 0.022, 0xdcbc62, {}, 5); }
+    cb.ico(0, 0.16, 0, 0.17, 0.15, 0.17, 0x9ab86a); for (let i = 0; i < 6; i++) cb.ell(Math.sin(i * 1.05) * 0.2, 0.1, Math.cos(i * 1.05) * 0.2, 0.13, 0.03, 0.15, i % 2 ? 0x6f9250 : 0x7da05a, { rx: Math.cos(i * 1.05) * 0.5, rz: -Math.sin(i * 1.05) * 0.5 }, 6);
+    const geo = { corn: c.build(), wheat: wh.build(), cabbage: cb.build() }, m = new THREE.Matrix4(), col2 = new THREE.Color();
+    for (const f of FIELDS) {
+      const gap = f.crop === 'cabbage' ? 1.4 : f.crop === 'corn' ? 1.25 : 0.62, step = f.crop === 'wheat' ? 0.5 : f.crop === 'corn' ? 0.62 : 0.85, at: [number, number][] = [];
+      for (let x = f.x0 + 0.5; x < f.x1; x += gap) { for (let z = f.z0 + 0.4; z < f.z1; z += step) if (!this.w.props.some((p) => dist2(p.x, p.z, x, z) < 0.9) && hash2(Math.round(x * 9), Math.round(z * 9), 6) > 0.06) at.push([x, z]); if (f.crop !== 'wheat') for (let z = f.z0; z < f.z1; z += 2) { const a = this.y(x, z), b = this.y(x, z + 2); soil.box(x, (a + b) / 2 + 0.015, z + 1, 0.62, 0.14, 2.03, 0x6a4a32, { rx: -Math.atan2(b - a, 2), j: hash2(x, z, 2) * 0.03 }); } }
+      const im = new THREE.InstancedMesh(geo[f.crop], this.plain, at.length);
+      at.forEach(([x, z], i) => { const q = 0.82 + hash2(i, 3, 7) * 0.36; m.makeRotationY(hash2(i, 1, 7) * 6.28).scale(new THREE.Vector3(q, q, q)).setPosition(x + (hash2(i, 4, 7) - 0.5) * 0.16, this.y(x, z) + 0.05, z); im.setMatrixAt(i, m); const v = 0.86 + hash2(i, 2, 7) * 0.22; im.setColorAt(i, col2.setRGB(v, v, v)); });
+      im.castShadow = f.crop === 'corn'; im.receiveShadow = true; im.computeBoundingSphere(); this.group.add(im); this.chunks.push({ o: im, x: (f.x0 + f.x1) / 2, z: (f.z0 + f.z1) / 2, near: true });
+    }
+    const sm = new THREE.Mesh(soil.build(), this.plain); sm.receiveShadow = true; this.group.add(sm);
+    // Wind pumps turn slowly
+    const v = new Geo(); v.mat = MAT.plain; for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; v.box(Math.sin(a) * 0.75, Math.cos(a) * 0.75, 0, 0.19, 0.95, 0.02, 0xb0b4b2, { rz: -a, ry: 0 }); } v.cyl(0, 0, 0, 0.13, 0.13, 0.16, 0x3a3d40, { rx: Math.PI / 2 }, 9); const vg = v.build();
+    this.mills.forEach((q, i) => { const o = new THREE.Mesh(vg, this.plain), h = new THREE.Group(); h.position.copy(q); h.rotation.y = this.millRot[i]!; h.add(o); o.castShadow = true; this.vanes.push(o); this.group.add(h); this.chunks.push({ o: h, x: q.x, z: q.z, near: false }); });
+  }
+  /** Darkening where walls meet the ground: works without shadow maps, so Low is not left floating. */
+  private grounding() {
+    const pos: number[] = [], cl: number[] = [], idx: number[] = [], O = 1.5;
+    const ring = (x: number, z: number, hw: number, hd: number, a: number, o: number) => {
+      const n = pos.length / 3, c: [number, number, number][] = [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]];
+      for (const [sx, sz, e] of c) { const px = x + sx * (hw + e * o), pz = z + sz * (hd + e * o); pos.push(px, this.y(px, pz) + 0.045, pz); cl.push(0.1, 0.07, 0.05, e ? 0 : a); }
+      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; idx.push(n + i, n + 4 + i, n + j, n + j, n + 4 + i, n + 4 + j); }
+    };
+    for (const b of BUILDINGS) { const s = b.door === 'e' || b.door === 'w'; ring(b.x, b.z, (s ? b.d : b.w) / 2, (s ? b.w : b.d) / 2, 0.55, O); }
+    for (const p of this.w.props) if (!['garden', 'pole', 'lamp', 'laundry', 'signpost'].includes(p.k)) { const r = Math.min(1.6, (p.k === 'appletree' ? 0.25 : 0.42) * p.s); ring(p.x, p.z, r, r, 0.4, 0.45); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 4)); g.setIndex(idx);
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.renderOrder = 1; this.group.add(m);
   }
 
   /* ── Vegetacija ── */
@@ -309,7 +423,7 @@ export class WorldView {
     this.grassAt.set(1e9, 1e9);
     if (!n) return;
     const pos: number[] = [], cl: number[] = [];
-    for (let i = 0; i < 5; i++) { const a = i * 1.26, dx = Math.cos(a) * 0.05, dz = Math.sin(a) * 0.05, ox = Math.sin(a * 2) * 0.14, oz = Math.cos(a * 3) * 0.14, h = 0.32 + (i % 3) * 0.1; pos.push(ox - dx, 0, oz - dz, ox + dx, 0, oz + dz, ox + Math.sin(a) * 0.16, h, oz + Math.cos(a) * 0.16); cl.push(0.55, 0.5, 0.36, 0.55, 0.5, 0.36, 1, 0.95, 0.72); }
+    for (let i = 0; i < 9; i++) { const a = i * 2.4, dx = Math.cos(a) * 0.022, dz = Math.sin(a) * 0.022, ox = Math.sin(a * 2) * 0.13, oz = Math.cos(a * 3) * 0.13, h = 0.2 + (i % 4) * 0.075; pos.push(ox - dx, 0, oz - dz, ox + dx, 0, oz + dz, ox + Math.sin(a) * 0.16, h, oz + Math.cos(a) * 0.16); cl.push(0.55, 0.5, 0.36, 0.55, 0.5, 0.36, 1, 0.95, 0.72); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     this.grass = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), n);
     this.grass.frustumCulled = false; this.grass.receiveShadow = true;
@@ -342,6 +456,7 @@ export class WorldView {
     this.water.value = t;
     for (const c of this.chunks) c.o.visible = dist2(c.x, c.z, px, pz) < view * (c.near ? 0.5 : 1) + 145;
     for (const [id, r] of this.roofs) if (id === inside) r.visible = false; // chunk petlja iznad vraća vidljivost
+    this.vanes.forEach((v, i) => (v.rotation.z = -t * (0.8 + i * 0.13)));
     this.layGrass(px, pz);
     this.glass.color.setRGB(lerp(0.16, 1, night), lerp(0.2, 0.72, night), lerp(0.24, 0.34, night));
     (this.glow.material as THREE.PointsMaterial).opacity = night * 0.85;

@@ -8,9 +8,11 @@ import { QUEST_ITEMS } from '../content/dialogues';
 import type { EndingId } from '../state';
 import type { Tx } from '../systems/EconomySystem';
 import { SLOTS, parseSave, serialize, type SaveSummary, type SlotId } from '../systems/SaveSystem';
-import { POIS } from '../world/worldDefinition';
 import { clear, h, icon, kbd } from './dom';
-import { drawMarkers, type Filters } from './map';
+import { mapBody } from './MapScreen';
+import { INNS } from '../content/inns';
+import { levelName } from '../systems/WellbeingSystem';
+import type { SleepChoice } from '../systems/LodgingSystem';
 
 export interface Modal { id: string; el: HTMLElement; back: HTMLElement | null; closable: boolean; onClose?: () => void }
 const SLOT_NAMES: Record<SlotId, string> = { auto: 'Autosave', slot1: 'Slot 1', slot2: 'Slot 2', slot3: 'Slot 3' };
@@ -107,7 +109,7 @@ export class Screens {
         const load = () => { const go = () => void a.loadSlot(id); if (a.unsaved()) this.confirm('Load Game', 'Progress since your last save will be lost.', 'Load', go); else go(); };
         const save = () => { const go = () => void a.saveTo(id).then(async (e) => { await render(); say(e ?? 'Save completed.', !e); }); if (s) this.confirm('Overwrite this save?', `${SLOT_NAMES[id]} already holds a saved game.`, 'Overwrite', go); else go(); };
         list.append(h('article', { class: 'slot', data: { slot: id } },
-          h('div', {}, h('h3', {}, SLOT_NAMES[id]), !s ? h('p', { class: 'dim' }, 'Empty') : s.ok ? h('p', {}, `${s.place} · Day ${s.day}, ${s.time} · ${s.progress} · ${s.money}`) : h('p', { class: 'why' }, 'Damaged: ' + (s.error ?? '')), s?.ok && h('p', { class: 'dim' }, new Date(s.updatedAt).toLocaleString('hr-HR'))),
+          h('div', {}, h('h3', {}, SLOT_NAMES[id]), !s ? h('p', { class: 'dim' }, 'Empty') : s.ok ? h('p', {}, `${s.place} · Day ${s.day}, ${s.time} · ${s.progress} · ${s.money}`) : h('p', { class: 'why' }, 'Damaged: ' + (s.error ?? '')), s?.ok && h('p', { class: 'dim' }, new Date(s.updatedAt).toLocaleString('en-US'))),
           h('div', { class: 'row' }, mode === 'save' && id !== 'auto' && h('button', { class: 'pri', click: save }, 'Save Here'), mode === 'load' && s?.ok && h('button', { class: 'pri', click: load }, 'Load'),
             s?.ok && h('button', { click: () => void this.exportSlot(id) }, 'Export'), id !== 'auto' && s && h('button', { click: () => this.confirm('Delete this save?', SLOT_NAMES[id] + ' will be permanently deleted.', 'Delete', () => void a.saves.del(id).then(render)) }, 'Delete'))));
       });
@@ -139,12 +141,12 @@ export class Screens {
   /* ── Postavke i kontrole ── */
   settings() {
     const a = this.app, s = a.settings, ch = () => a.applySettings();
-    const range = (l: string, k: 'master' | 'effects' | 'ambient' | 'sens', lo: number, hi: number) => { const out = h('output', {}, Math.round(s[k] * 100) + ' %'); return h('label', { class: 'field' }, l, h('input', { type: 'range', min: lo, max: hi, step: 0.05, value: s[k], on: { input: (e) => { s[k] = Number((e.target as HTMLInputElement).value); out.textContent = Math.round(s[k] * 100) + ' %'; ch(); } } }), out); };
-    const chk = (l: string, k: 'mute' | 'invertY' | 'aimToggle' | 'pointerLock' | 'captions' | 'reduceFx', sub = '') => h('label', { class: 'field chk' }, h('input', { type: 'checkbox', checked: s[k], on: { change: (e) => { s[k] = (e.target as HTMLInputElement).checked; ch(); } } }), h('span', {}, l, sub && h('small', {}, sub)));
+    const range = (l: string, k: 'master' | 'effects' | 'horse' | 'ambient' | 'dialogue' | 'shake' | 'sens', lo: number, hi: number) => { const out = h('output', {}, Math.round(s[k] * 100) + ' %'); return h('label', { class: 'field' }, l, h('input', { type: 'range', min: lo, max: hi, step: 0.05, value: s[k], on: { input: (e) => { s[k] = Number((e.target as HTMLInputElement).value); out.textContent = Math.round(s[k] * 100) + ' %'; ch(); } } }), out); };
+    const chk = (l: string, k: 'mute' | 'invertY' | 'aimToggle' | 'pointerLock' | 'captions' | 'reduceFx' | 'reducedMotion' | 'barks', sub = '') => h('label', { class: 'field chk' }, h('input', { type: 'checkbox', checked: s[k], on: { change: (e) => { s[k] = (e.target as HTMLInputElement).checked; ch(); } } }), h('span', {}, l, sub && h('small', {}, sub)));
     const sel = <T extends string>(l: string, v: T, os: [T, string][], set: (v: T) => void) => h('label', { class: 'field' }, l, h('select', { on: { change: (e) => { set((e.target as HTMLSelectElement).value as T); ch(); } } }, os.map(([k, n]) => h('option', { value: k, selected: k === v }, n))));
     this.open('settings', 'Settings', [h('div', { class: 'cols' },
-      h('div', {}, h('h2', {}, 'Graphics'), sel('Quality', s.quality, [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], (v) => (s.quality = v)), h('p', { class: 'dim' }, 'Changes shadows, view distance, grass, particles, crowd size and resolution.'), sel('Text size', s.textSize, [['m', 'Normal'], ['l', 'Large'], ['xl', 'Extra large']], (v) => (s.textSize = v)), chk('Sound captions', 'captions', 'Describes important sounds in text.'), chk('Reduced motion (less shake and flashing)', 'reduceFx'),
-        h('h2', {}, 'Sound'), range('Master', 'master', 0, 1), range('Sound Effects', 'effects', 0, 1), range('Ambient', 'ambient', 0, 1), chk('Mute everything', 'mute')),
+      h('div', {}, h('h2', {}, 'Graphics'), sel('Quality', s.quality, [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], (v) => (s.quality = v)), h('p', { class: 'dim' }, 'Changes shadows, view distance, grass, particles, crowd size and resolution.'), sel('Text size', s.textSize, [['m', 'Normal'], ['l', 'Large'], ['xl', 'Extra large']], (v) => (s.textSize = v)), chk('Sound captions', 'captions', 'Describes important sounds in text.'), chk('Passing remarks', 'barks', 'Short captions when townsfolk speak to you or each other.'), chk('Reduced motion', 'reducedMotion', 'Steadier camera, no gallop sway or widening view.'), chk('Reduced flashing', 'reduceFx'), range('Camera shake', 'shake', 0, 1),
+        h('h2', {}, 'Sound'), range('Master', 'master', 0, 1), range('Sound Effects', 'effects', 0, 1), range('Horse', 'horse', 0, 1), range('Ambient', 'ambient', 0, 1), range('Dialogue', 'dialogue', 0, 1), chk('Mute everything', 'mute')),
       h('div', {}, h('h2', {}, 'Input'), range('Mouse sensitivity', 'sens', 0.2, 3), chk('Invert vertical axis', 'invertY'), chk('Toggle aim', 'aimToggle', 'Off: hold the right button or the key.'), chk('Lock the pointer while playing', 'pointerLock', 'Off: drag with the mouse to turn the camera.'), h('button', { click: () => this.controls() }, 'Change Keys')))], { cls: 'wide' });
   }
   controls() {
@@ -162,12 +164,20 @@ export class Screens {
     const row = (ic: string, name: string, qty: string, desc: string, btn?: Node | false) => h('li', { class: 'item' }, icon(ic), h('div', {}, h('b', {}, name), h('p', { class: 'dim' }, desc)), h('span', { class: 'qty' }, qty), btn);
     const cat = (c: ItemCat) => { const l = g.s.player.inventory.filter((i) => ITEMS[i.itemId]!.cat === c); return l.length ? h('ul', { class: 'items' }, l.map((i) => { const d = ITEMS[i.itemId]!; return row(d.icon, d.name, '×' + i.quantity, d.desc, d.use && h('button', { data: { k: d.id }, click: () => act(g.eco.use(d.id)) }, d.use === 'coat' ? (g.s.player.coat === d.look ? 'Take Off' : 'Wear') : d.use === 'hat' ? (g.s.player.hat === d.look ? 'Take Off' : 'Put On') : 'Use')); })) : h('p', { class: 'dim empty' }, c === 'potrosno' ? 'You have no provisions. Stores, saloons and clinics sell them.' : 'You have no goods to sell.'); };
     const k = this.app.settings.keys;
-    this.open('inventory', 'Inventory', [msg, this.tabs('inventory', [['oruzje', 'Weapons'], ['potrosno', 'Provisions'], ['roba', 'Goods'], ['dokazi', 'Evidence']], (t) => {
+    this.open('inventory', 'Inventory', [msg, this.tabs('inventory', [['oruzje', 'Weapons'], ['stanje', 'Condition'], ['potrosno', 'Provisions'], ['roba', 'Goods'], ['dokazi', 'Evidence']], (t) => {
       if (t === 'dokazi') return this.evidence();
+      if (t === 'stanje') return this.condition();
       if (t === 'roba') { const qi = Object.entries(QUEST_ITEMS).filter(([f]) => g.flag(f)); return [cat('roba'), qi.length > 0 && h('h2', {}, 'Entrusted for Delivery'), qi.length > 0 && h('ul', { class: 'items' }, qi.map(([, [n, d]]) => row('book', n, '', d)))]; }
       if (t !== 'oruzje') return [cat(t as ItemCat)];
-      return [h('ul', { class: 'items' }, g.s.player.weapons.map((id, i) => { const w = WEAPONS[id]!, on = g.s.player.activeWeaponId === id; return row(w.long ? 'carbine' : 'gun', w.name, `${g.s.player.weaponStates[id]!.currentAmmo}/${w.cap}`, `${w.desc} Damage ${w.damage}, range ${w.range} m. Key ${keyName(k[('slot' + (i + 1)) as Action])}.`, h('button', { disabled: on, data: { k: id }, click: () => { g.combat.equip(id); redo(); } }, on ? 'Equipped' : 'Equip')); }), row('ammo', 'Ammunition', '×' + g.s.player.reserveAmmo, `Shared supply, ${AMMO.max} at most.`))];
+      return [h('ul', { class: 'items' }, g.s.player.weapons.map((id) => { const w = WEAPONS[id]!, on = g.s.player.activeWeaponId === id; return row(w.long ? 'carbine' : 'gun', w.name, `${g.s.player.weaponStates[id]!.currentAmmo}/${w.cap}`, `${w.desc} Damage ${w.damage}, range ${w.range} m. ${(() => { const q = g.s.player.loadout.indexOf(id); return q < 0 ? 'In the saddlebags.' : `Quick key ${keyName(k[('slot' + (q + 1)) as Action])}.`; })()}`, h('button', { disabled: on, data: { k: id }, click: () => { g.combat.equip(id); redo(); } }, on ? 'Equipped' : 'Equip')); }), row('ammo', 'Ammunition', '×' + g.s.player.reserveAmmo, `Shared supply, ${AMMO.max} at most.`))];
     }), h('p', { class: 'quick' }, 'Quick keys: ', kbd(keyName(k.bandage)), ` bandage (${g.count('bandage')}) `, kbd(keyName(k.meal)), ` trail ration (${g.count('meal')}) `, kbd(keyName(k.tonic)), ` tonic (${g.count('tonic')})`), h('p', { class: 'dim' }, `${g.fmt(g.s.player.moneyCents)} · ${g.s.player.inventory.length}/24 slots`)], {});
+  }
+  /** Health, food and rest in plain words, with the reason behind each effect. */
+  private condition(): Node[] {
+    const g = this.app.sim!, p = g.s.player, reg = Math.round(g.well.staminaRegenMultiplier() * 100), meter = (l: string, v: number, sub: string) => h('div', { class: 'cond' }, h('b', {}, l), h('div', { class: 'bar st', role: 'img', 'aria-label': `${l} ${Math.round(v)} of 100` }, h('i', { style: `transform:scaleX(${v / 100})` })), h('span', {}, Math.round(v) + ' / 100'), h('p', { class: 'dim' }, sub));
+    const stays = Object.values(INNS).filter((i) => g.lodge.stay(i.id)).map((i) => h('p', {}, `${i.name}: ${i.rooms.find((r) => r.id === g.lodge.stay(i.id)!.room)!.name} is yours for another ${Math.max(1, Math.floor((g.lodge.stay(i.id)!.until - g.minutes()) / 60))} h.`));
+    return [meter('Health', p.hp, 'Bandages, meals and sleep restore it.'), meter('Nourishment', p.nourishment, `${levelName(p.nourishment)}. Eat at the hotel, the inn or the saloon, or carry food with you.`), meter('Rest', p.rest, `${levelName(p.rest)}. Rent a room and sleep, or rest at a campfire.`),
+      h('p', {}, `Stamina recovers at ${reg} % of the normal rate${g.well.bonusActive() ? ', helped by a good meal' : ''}. Hunger and fatigue slow you down, but they never injure you or stop the story.`), ...stays];
   }
   private evidence(): Node[] {
     const g = this.app.sim!, e = g.s.campaign.evidenceIds;
@@ -189,35 +199,11 @@ export class Screens {
   }
 
   /* ── Karta ── */
-  map() {
-    const g = this.app.sim!, p = g.s.player.position, cv = h('canvas', { class: 'mapc', tabindex: '0', 'aria-label': 'Map of the county. Arrow keys pan, plus and minus zoom, Enter sets a waypoint.' });
-    const v = { cx: p.x, cz: p.z, ppm: 0.75 }, f = this.app.mapFilters, info = h('p', { class: 'why', role: 'status' });
-    const draw = () => {
-      if (!cv.isConnected) return; const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1), W = r.width, H = r.height; if (!W) return;
-      if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-      const c = cv.getContext('2d')!; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#2f3a3a'; c.fillRect(0, 0, cv.width, cv.height); const z = v.ppm * 2 * dpr;
-      c.setTransform(z, 0, 0, z, (W / 2) * dpr - ((v.cx + 800) / 2) * z, (H / 2) * dpr - ((v.cz + 800) / 2) * z); c.drawImage(this.app.mapImage, 0, 0); c.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawMarkers(c, g, { S: W, H, cx: v.cx, cz: v.cz, ppm: v.ppm, clampEdge: false, filters: f, labels: true, yaw: this.app.input.yaw });
-    };
-    const clampV = () => { v.ppm = Math.min(3, Math.max(0.3, v.ppm)); v.cx = Math.max(-800, Math.min(800, v.cx)); v.cz = Math.max(-800, Math.min(800, v.cz)); draw(); };
-    const zoom = (k: number) => { v.ppm *= k; clampV(); };
-    const mark = (x: number, z: number) => { const w = g.s.waypoint; if (w && Math.hypot(w.x - x, w.z - z) < 14 / v.ppm) g.s.waypoint = null; else g.s.waypoint = { x: Math.max(-765, Math.min(765, x)), z: Math.max(-765, Math.min(765, z)) }; info.className = 'okmsg'; info.textContent = g.s.waypoint ? 'Waypoint set.' : 'Waypoint cleared.'; draw(); };
-    let dn: [number, number, number, number] | undefined, moved = false;
-    cv.addEventListener('pointerdown', (e) => { dn = [e.clientX, e.clientY, v.cx, v.cz]; moved = false; cv.setPointerCapture(e.pointerId); });
-    cv.addEventListener('pointermove', (e) => { if (!dn) return; const dx = e.clientX - dn[0], dy = e.clientY - dn[1]; if (Math.hypot(dx, dy) > 5) moved = true; if (moved) { v.cx = dn[2] - dx / v.ppm; v.cz = dn[3] - dy / v.ppm; clampV(); } });
-    cv.addEventListener('pointerup', (e) => { if (dn && !moved) { const r = cv.getBoundingClientRect(); mark(v.cx + (e.clientX - r.left - r.width / 2) / v.ppm, v.cz + (e.clientY - r.top - r.height / 2) / v.ppm); } dn = undefined; });
-    cv.addEventListener('wheel', (e) => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.18 : 0.85); }, { passive: false });
-    cv.addEventListener('keydown', (e) => { const s = 40 / v.ppm, m: Record<string, () => void> = { ArrowLeft: () => (v.cx -= s), ArrowRight: () => (v.cx += s), ArrowUp: () => (v.cz -= s), ArrowDown: () => (v.cz += s), '+': () => (v.ppm *= 1.2), '=': () => (v.ppm *= 1.2), '-': () => (v.ppm *= 0.83), Enter: () => mark(v.cx, v.cz) }; const q = m[e.key]; if (q) { e.preventDefault(); e.stopPropagation(); q(); clampV(); } });
-    const chk = (k: keyof Filters, l: string, sym: string) => h('label', { class: 'leg' }, h('input', { type: 'checkbox', checked: f[k], on: { change: (e) => { f[k] = (e.target as HTMLInputElement).checked; draw(); } } }), h('i', { class: 'sym ' + sym }), l);
-    const block = g.canFastTravel();
-    const travel = h('div', { class: 'travel' }, h('h2', {}, 'Fast Travel'), block ? h('p', { class: 'why' }, block) : h('p', { class: 'dim' }, 'Available between discovered places. Time passes.'), POIS.filter((q) => g.s.player.discoveredPoIs.includes(q.id)).map((q) => h('button', { disabled: !!block, title: q.desc, click: () => { const w = g.fastTravel(q.id); if (w) { info.className = 'why'; info.textContent = w; } else this.close('map'); } }, q.name)));
-    this.open('map', 'World Map', [h('div', { class: 'mapwrap' }, h('div', { class: 'mapbox' }, cv, h('div', { class: 'mapbtn' }, h('button', { 'aria-label': 'Zoom In', click: () => zoom(1.35) }, '+'), h('button', { 'aria-label': 'Zoom Out', click: () => zoom(0.74) }, '−'), h('button', { click: () => { v.cx = p.x; v.cz = p.z; clampV(); } }, 'Center on Player'), h('button', { click: () => { v.cx = v.cz = 0; v.ppm = 0.42; clampV(); } }, 'Fit Whole Map'))),
-      h('aside', {}, h('h2', {}, 'Show'), chk('main', 'Main story', 'dia gold'), chk('side', 'Side quests', 'dia cream'), chk('shops', 'Shops and services', 'sq teal'), chk('stables', 'Stables', 'sq clay'), chk('places', 'Places', 'q'), h('p', { class: 'dim' }, 'Click the map to set a waypoint. Click the flag again to clear it.'), info, travel))], { cls: 'full' });
-    requestAnimationFrame(draw); this.app.onResizeMap = draw;
-  }
+  map() { this.open('map', 'World Map', [mapBody(this.app, () => this.close('map'))], { cls: 'full', onClose: () => { this.app.onResizeMap = undefined; } }); this.top?.el.querySelector<HTMLElement>('.mapc')?.focus({ preventScroll: true }); }
 
   /* ── Trgovina, staja, karte ── */
   shop(id: string) {
+    if (id === 'gunsmith') { this.gunsmith(); return; }
     const g = this.app.sim!, d = SHOPS[id]!, msg = h('p', { class: 'why', role: 'status' }), qty = new Map<string, number>(), L = h('div'), R = h('div'), purse = h('b');
     const draw = (focus?: string) => {
       clear(L); clear(R); purse.textContent = g.fmt(g.s.player.moneyCents);
@@ -238,6 +224,56 @@ export class Screens {
     };
     draw();
     this.open('shop', d.name, [h('div', { class: 'row sp' }, h('p', { class: 'dim' }, `Served by ${NPC[d.keeper]?.name ?? 'a traveling peddler'}. Stock is refilled every morning.`), h('p', {}, 'You have ', purse)), msg, h('div', { class: 'cols' }, h('div', {}, h('h2', {}, 'For Sale'), L), h('div', {}, h('h2', {}, 'Your Goods'), R))], { cls: 'wide', onClose: () => this.app.autosave('shop') });
+  }
+  /** Weapons at the gunsmith: every number is compared with the weapon in hand. */
+  gunsmith() {
+    const g = this.app.sim!, id = 'gunsmith', d = SHOPS[id]!, msg = h('p', { class: 'why', role: 'status' }), L = h('div', { class: 'guns' }), A = h('div'), purse = h('b');
+    const draw = (focus?: string) => {
+      clear(L); clear(A); const p = g.s.player, cur = WEAPONS[p.activeWeaponId]!; purse.textContent = g.fmt(p.moneyCents);
+      const say = (t: string, ok: boolean) => { msg.className = ok ? 'okmsg' : 'why'; msg.textContent = t; };
+      const rows: [string, (w: typeof cur) => number, (n: number) => string, number, boolean][] = [['Damage', (w) => w.damage, String, 62, true], ['Range', (w) => w.range, (n) => n + ' m', 80, true], ['Capacity', (w) => w.cap, String, 10, true], ['Shots per second', (w) => 1 / w.cd, (n) => n.toFixed(1), 3, true], ['Accuracy', (w) => Math.round(100 - w.spread * 2000), (n) => n + ' %', 100, true], ['Reload', (w) => w.reload, (n) => n.toFixed(1) + ' s', 3.5, false]];
+      for (const wid of Object.keys(WEAPONS)) {
+        const w = WEAPONS[wid]!, own = p.weapons.includes(wid), on = p.activeWeaponId === wid, price = w.buy ? g.eco.buyPrice(wid) : 0; if (!own && !d.weapons!.includes(wid)) continue;
+        L.append(h('article', { class: 'gcard' + (on ? ' on' : ''), data: { w: wid } }, h('div', { class: 'row sp' }, h('h3', {}, w.name), h('span', { class: 'tag' }, on ? 'Equipped' : own ? 'Owned' : g.fmt(price))), h('p', { class: 'dim' }, w.desc),
+          h('table', {}, h('tbody', {}, rows.map(([l, val, fmt, max, up]) => { const a = val(w), b = val(cur), diff = a - b, good = up ? diff > 0 : diff < 0; return h('tr', {}, h('th', { scope: 'row' }, l), h('td', {}, h('div', { class: 'bar st' }, h('i', { style: `transform:scaleX(${Math.min(1, a / max)})` }))), h('td', {}, fmt(a)), h('td', { class: Math.abs(diff) < 1e-6 ? 'dim' : good ? 'up' : 'dn' }, on ? '' : Math.abs(diff) < 1e-6 ? 'same' : good ? 'better' : 'worse')); }))),
+          on ? h('button', { disabled: true, data: { f: wid } }, 'Equipped') : own ? h('button', { data: { f: wid }, click: () => { g.combat.equip(wid); say(`${w.name} is now in hand.`, true); draw(wid); } }, 'Equip')
+            : h('button', { class: 'pri', data: { f: wid }, disabled: p.moneyCents < price, click: () => { const r = g.eco.buy(id, wid, 1); say(r.ok ? `You bought the ${w.name}.` : r.why, r.ok); draw(wid); } }, p.moneyCents < price ? 'Insufficient Funds' : 'Buy Weapon')));
+      }
+      const st = g.eco.stock(id)['ammo'] ?? 0, buy = (n: number) => { const c = g.eco.buyPrice('ammo') * n, full = p.reserveAmmo + AMMO.pack * n > AMMO.max; return h('button', { data: { f: 'ammo' + n }, disabled: st < n || full || p.moneyCents < c, click: () => { const r = g.eco.buy(id, 'ammo', n); say(r.ok ? `Bought ${n * AMMO.pack} rounds.` : r.why, r.ok); draw('ammo' + n); } }, `${n * AMMO.pack} rounds for ${g.fmt(c)}`); };
+      A.append(h('h2', {}, 'Ammunition'), h('p', { class: 'dim' }, `You carry ${p.reserveAmmo} of ${AMMO.max} rounds. In stock: ${st * AMMO.pack}.`), h('div', { class: 'row' }, buy(1), buy(3), buy(5)));
+      if (focus) this.top?.el.querySelector<HTMLElement>(`[data-f="${focus}"]:not(:disabled)`)?.focus();
+    };
+    draw();
+    this.open('shop', d.name, [h('div', { class: 'row sp' }, h('p', { class: 'dim' }, `Compared with your ${WEAPONS[g.s.player.activeWeaponId]!.name}. Weapons you own can be equipped here or in the inventory.`), h('p', {}, 'You have ', purse)), msg, L, A], { cls: 'wide', onClose: () => this.app.autosave('shop') });
+  }
+  lodging(id: string) {
+    const g = this.app.sim!, d = INNS[id]!, msg = h('p', { class: 'why', role: 'status' }), box = h('div', { class: 'tabbody' }); let pick: SleepChoice = 'morning';
+    const draw = (focus?: string) => {
+      clear(box); const p = g.s.player, stay = g.lodge.stay(id), danger = g.lodge.danger();
+      if (danger) box.append(h('p', { class: 'why' }, danger));
+      if (stay) {
+        const r = d.rooms.find((q) => q.id === stay.room)!, near = g.lodge.nearBed(id), v = g.lodge.preview(id, pick), left = Math.max(1, Math.round((stay.until - g.minutes()) / 60)), pt = (l: string, t: string) => h('div', {}, h('dt', {}, l), h('dd', {}, t));
+        const o = (c: SleepChoice, l: string) => h('button', { 'aria-pressed': String(pick === c), data: { f: 'o' + c }, click: () => { pick = c; draw('o' + c); } }, l);
+        box.append(h('h2', {}, r.name), h('p', {}, `Paid for another ${left} h. ${near ? 'The bed is made up.' : 'Your room is waiting. Walk over to the bed to sleep.'}`), h('div', { class: 'row' }, o('morning', 'Sleep Until Morning'), o(6, 'Rest for 6 Hours'), o(8, 'Rest for 8 Hours'), o(12, 'Rest for 12 Hours')),
+          h('dl', { class: 'prev' }, pt('Current Time', v.now), pt('Wake Up At', v.wake), pt('Estimated Recovery', `Rest +${v.rest}, health +${v.hp}, full stamina`)),
+          h('div', { class: 'row' }, h('button', { class: 'pri', data: { f: 'sleep' }, disabled: !near || !!danger, click: () => { const q = g.lodge.sleep(id, pick); if (q.ok) this.close('lodging'); else msg.textContent = q.why; } }, near ? 'Go to Sleep' : 'Not at Your Bed'), !near && h('button', { click: () => { const b = g.lodge.bed(id); if (b) { g.setWaypoint(b[0], b[1]); this.close('lodging'); g.toast('Your room is marked on the minimap.', 'info'); } } }, 'Show My Room')));
+      } else box.append(h('p', { class: 'dim' }, `A room is yours for 24 hours. Current Time ${g.clock()}.`), h('ul', { class: 'items' }, d.rooms.map((r) => { const s = g.lodge.status(id, r), poor = p.moneyCents < r.priceCents; return h('li', { class: 'item' }, icon('bed'), h('div', {}, h('b', {}, r.name), h('p', { class: 'dim' }, `${r.tier === 'better' ? 'A wide bed and a quiet corner. Rest +14 per hour.' : 'A clean bed and a lamp. Rest +11 per hour.'}`)), h('span', { class: 'qty' }, h('small', { class: 'dim' }, 'Room Price '), g.fmt(r.priceCents)), h('button', { class: 'pri buy', data: { f: r.id }, disabled: s === 'occupied' || poor || !!danger, click: () => { const q = g.lodge.rent(id, r.id); msg.className = q.ok ? 'okmsg' : 'why'; msg.textContent = q.ok ? 'The key is yours.' : q.why; draw('sleep'); } }, s === 'occupied' ? 'Room Unavailable' : poor ? 'Not Enough Money' : 'Rent a Room')); })), h('p', { class: 'dim' }, `${d.rooms.filter((r) => g.lodge.status(id, r) === 'available').length} of ${d.rooms.length}: Room Available`));
+      if (focus) this.top?.el.querySelector<HTMLElement>(`[data-f="${focus}"]:not(:disabled)`)?.focus();
+    };
+    draw();
+    this.open('lodging', d.name, [h('div', { class: 'row sp' }, h('p', { class: 'dim' }, `Rest: ${levelName(g.s.player.rest)}`), h('p', {}, 'You have ', h('b', {}, g.fmt(g.s.player.moneyCents)))), msg, box], { onClose: () => this.app.autosave('rent') });
+  }
+  meals(id: string) {
+    const g = this.app.sim!, d = INNS[id]!, msg = h('p', { class: 'why', role: 'status' }), box = h('div'), head = h('p');
+    const draw = (focus?: string) => {
+      clear(box); const p = g.s.player; head.textContent = `You have ${g.fmt(p.moneyCents)}. Nourishment ${Math.round(p.nourishment)} / 100 (${levelName(p.nourishment).toLowerCase()}).`;
+      const run = (r: Tx, ok: string, f: string) => { msg.className = r.ok ? 'okmsg' : 'why'; msg.textContent = r.ok ? ok : r.why; draw(f); };
+      box.append(h('ul', { class: 'items' }, g.well.menu(d.meals).map((m) => h('li', { class: 'item' }, icon(m.id === 'coffee' ? 'mug' : 'obrok'), h('div', {}, h('b', {}, m.name), h('p', { class: 'dim' }, `${m.desc} Nourishment +${m.nourish}${m.rest ? `, rest +${m.rest}` : ''}${m.hp ? `, health +${m.hp}` : ''}${m.bonus ? `, better stamina for ${m.bonus / 60} h` : ''}.`)), h('span', { class: 'qty' }, g.fmt(m.priceCents)),
+        h('div', { class: 'row' }, h('button', { class: 'pri', data: { f: m.id }, disabled: p.moneyCents < m.priceCents, click: () => run(g.well.eatHere(m.id), `You ate: ${m.name}.`, m.id) }, p.moneyCents < m.priceCents ? 'Not Enough Money' : 'Eat Here'), m.item && h('button', { data: { f: m.id + 'c' }, disabled: p.moneyCents < m.priceCents, click: () => run(g.well.buyToCarry(m.id), `Packed for the road: ${m.name}.`, m.id + 'c') }, 'Buy to Carry'))))));
+      if (focus) this.top?.el.querySelector<HTMLElement>(`[data-f="${focus}"]:not(:disabled)`)?.focus();
+    };
+    draw();
+    this.open('meals', `Order a Meal: ${d.name}`, [head, msg, box], { onClose: () => this.app.autosave('meal') });
   }
   stable() {
     const g = this.app.sim!, msg = h('p', { class: 'why', role: 'status' }), stat = (l: string, v: number) => h('div', { class: 'stat' }, h('span', {}, l), h('div', { class: 'bar st' }, h('i', { style: `transform:scaleX(${v})` })));

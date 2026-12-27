@@ -4,6 +4,7 @@ import { newGameState, type EndingId, type GameSave, type GameState } from '../s
 import { Sim } from '../systems/Sim';
 import { SaveManager, openRepository, toState, type SlotId } from '../systems/SaveSystem';
 import { dist2 } from '../core/math';
+import { buildingById } from '../world/layout';
 import { World } from '../world/World';
 import { Nav } from '../world/nav';
 import { POIS } from '../world/worldDefinition';
@@ -11,7 +12,7 @@ import { SceneRenderer, type CamState } from '../render/Renderer';
 import { paintMap } from '../render/WorldView';
 import { Hud } from '../ui/Hud';
 import { Screens } from '../ui/Screens';
-import type { Filters } from '../ui/map';
+import { defaultFilters } from '../ui/map';
 import { h } from '../ui/dom';
 import { AudioBus } from './Audio';
 import { Input } from './Input';
@@ -19,7 +20,7 @@ import { keyName, loadSettings, saveSettings, type Action } from './Settings';
 import { Touch } from './Touch';
 
 const STEP = 1 / 60;
-const CAPS: Record<string, string> = { alarm: 'uzbuna', whistle: 'a whistle', gate: 'a door creaks', shot: 'pucanj', shot2: 'a loud gunshot', alert: 'someone has noticed you', fall: 'pad' };
+const CAPS: Record<string, string> = { alarm: 'alarm bell', whistle: 'you whistle', neigh: 'your horse answers', gate: 'a door creaks', shot: 'gunshot', shot2: 'a loud gunshot', alert: 'someone has noticed you', fall: 'someone falls' };
 interface Tut { text: string; keys: string[]; done: (g: Sim) => boolean }
 
 export class App {
@@ -27,7 +28,7 @@ export class App {
   audio = new AudioBus(() => this.settings);
   input: Input; screens: Screens; hud!: Hud; touch: Touch;
   saves!: SaveManager; sim: Sim | null = null; mapImage!: HTMLCanvasElement;
-  mapFilters: Filters = { main: true, side: true, shops: true, stables: true, places: true };
+  mapFilters = defaultFilters(); mapLegend = true;
   onResizeMap: (() => void) | undefined; refreshSaves: (() => Promise<void>) | undefined;
   private world!: World; private nav!: Nav; private r!: SceneRenderer;
   private mode: 'loading' | 'menu' | 'playing' = 'loading';
@@ -46,7 +47,7 @@ export class App {
     for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => this.audio.unlock(), { passive: true });
     addEventListener('resize', () => { this.r?.resize(); this.onResizeMap?.(); });
     addEventListener('keydown', (e) => { if (this.sim?.dialogue && !this.screens.top && /^(Digit|Numpad)[1-9]$/.test(e.code)) { e.preventDefault(); this.screens.pick(Number(e.code.slice(-1)) - 1); } });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.input.reset(); if (this.gameplay()) this.screens.pause(); } });
+    document.addEventListener('visibilitychange', () => { this.audio.suspend(document.hidden); if (document.hidden) { this.input.reset(); if (this.gameplay()) this.screens.pause(); } });
     addEventListener('blur', () => { if (this.gameplay()) this.screens.pause(); });
     addEventListener('pagehide', () => { if (this.sim && !this.saveBlock()) void this.saveTo('auto'); });
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; if (this.sim && !this.saveBlock()) void this.saveTo('auto'); this.screens.open('lost', 'Display interrupted', [h('p', {}, 'The graphics context was lost. Your progress was saved if that was possible. Wait a moment or reload the page.')], { cls: 'small', closable: false, foot: [h('button', { class: 'pri', click: () => location.reload() }, 'Reload')] }); });
@@ -58,9 +59,9 @@ export class App {
     await phase('Shaping the terrain and the river', 0.1); this.world = new World();
     await phase('Laying out roads and trails', 0.35); this.nav = new Nav(this.world);
     await phase('Building towns and wilderness', 0.5); this.r = new SceneRenderer(this.canvas, this.world);
-    this.r.onStep = (k, s) => this.audio.play(`${k}_${s}`);
+    this.r.onStep = (e) => { if (this.sim) this.audio.step(e); };
     await phase('Drawing the map', 0.78); this.mapImage = paintMap(this.world);
-    this.hud = new Hud(this.mapImage, () => this.settings, () => this.toggleTutorial()); this.ui.prepend(this.hud.root);
+    this.hud = new Hud(this.mapImage, () => this.settings, () => this.toggleTutorial(), () => this.action('map')); this.ui.prepend(this.hud.root);
     await phase('Opening saved games', 0.88); this.saves = new SaveManager(await openRepository());
     await phase("Planning the townsfolk's routes", 0.94); for (const p of POIS) { this.nav.prebuild(p.id); await new Promise((r) => setTimeout(r)); }
     this.applySettings();
@@ -84,11 +85,13 @@ export class App {
     this.acc = 0; this.autoT = 0; this.savedAt = state.world.playSeconds; this.shake = 0;
     this.input.yaw = state.player.yaw; this.input.pitch = 0.22;
     g.bus.on('toast', (e) => this.hud.toast(e.text, e.kind));
-    g.bus.on('sfx', (e) => { const p = g.s.player.position, d = e.x === undefined ? 0 : dist2(e.x, e.z!, p.x, p.z); this.audio.play(e.id, d); if (CAPS[e.id] && (e.x !== undefined ? d < 60 : e.id === 'alarm' || e.id === 'gate')) this.hud.caption(CAPS[e.id]!); });
+    g.bus.on('sfx', (e) => { const p = g.s.player.position, d = e.x === undefined ? 0 : dist2(e.x, e.z!, p.x, p.z); this.audio.play(e.id, e.x === undefined ? undefined : { x: e.x, z: e.z! }); if (CAPS[e.id] && (e.x !== undefined ? d < 60 : e.id === 'alarm' || e.id === 'gate')) this.hud.caption(CAPS[e.id]!); });
     g.bus.on('shot', (e) => { this.r.fx.shot(e.from, e.to, e.hit, this.settings.reduceFx); if (e.by === 'player') this.shake = Math.min(1, this.shake + (e.long ? 0.55 : 0.35)); });
     g.bus.on('hit', () => this.hud.hit());
     g.bus.on('hurt', () => { this.hud.hurt(); this.shake = Math.min(1, this.shake + 0.5); if (g.dialogue) g.closeDialogue(); });
-    g.bus.on('ui', (e) => { if (e.kind === 'shop') this.screens.shop(e.arg); else if (e.kind === 'stable') this.screens.stable(); else this.screens.cards(); });
+    g.bus.on('ui', (e) => { if (e.kind === 'shop') this.screens.shop(e.arg); else if (e.kind === 'stable') this.screens.stable(); else if (e.kind === 'lodging') this.screens.lodging(e.arg); else if (e.kind === 'meals') this.screens.meals(e.arg); else this.screens.cards(); });
+    g.bus.on('bark', (e) => { const a = g.actors.find((q) => q.id === e.id); if (!a || !this.settings.barks) return; this.hud.bark(e.id, e.name, e.text); this.audio.play('bark', a); });
+    g.life.density = this.settings.quality;
     g.bus.on('dialogue', () => { this.screens.dialogue(); this.modalChanged(); });
     g.bus.on('downed', () => { this.screens.closeAll(); this.screens.downed(); });
     g.bus.on('ending', (e) => setTimeout(() => { if (this.sim === g) this.screens.ending(e.id as EndingId); }, 350));
@@ -134,7 +137,7 @@ export class App {
   applySettings() {
     const s = this.settings; saveSettings(s); this.audio.apply();
     document.documentElement.dataset['text'] = s.textSize;
-    if (this.r) { this.r.reduceFx = s.reduceFx; if (this.qKey !== s.quality) { this.qKey = s.quality; this.r.setQuality(s.quality); } }
+    if (this.r) { this.r.reduceFx = s.reduceFx; this.r.reducedMotion = s.reducedMotion; this.r.shakeScale = s.reducedMotion ? 0 : s.shake; if (this.sim && this.sim.life.density !== s.quality) { this.sim.life.density = s.quality; this.sim.life.resettle(); } if (this.qKey !== s.quality) { this.qKey = s.quality; this.r.setQuality(s.quality); } }
   }
   private qKey = '';
 
@@ -225,9 +228,20 @@ export class App {
     this.r.render(g, Math.min(1, this.acc / STEP), dt, cs, !paused);
     this.hud.update(g, dt, cs.aim, this.input.yaw, !paused && !g.dialogue ? this.tut() : undefined);
     this.touch.update(g);
-    const p = g.s.player.position, inside = !!g.world.buildingAt(p.x, p.z), hr = g.hour(), rv = Math.abs(g.world.terrain.riverAt(p.x, p.z));
-    this.audio.ambience(dt, { wind: paused ? 0.3 : inside ? 0.25 : 1, river: inside || paused ? 0 : Math.max(0, 1 - rv / 55), fire: this.nearFire(p.x, p.z), rain: g.s.world.weather === 'rain' ? (inside ? 0.45 : 1) : 0, night: hr > 20.5 || hr < 5 ? 1 : 0, wild: inside || paused ? 0 : 1 });
+    this.hud.placeBarks((id) => this.r.screenOf(id));
+    if (!paused) this.workSounds(g, dt);
+    const p = g.s.player.position, bd = g.world.buildingAt(p.x, p.z), inside = !!bd, hr = g.hour(), rv = Math.abs(g.world.terrain.riverAt(p.x, p.z)), day = hr > 6 && hr < 22, k = paused ? 0.25 : 1;
+    this.audio.listener(p.x, p.z, this.input.yaw);
+    const poi = g.nav.poiFor(p.x, p.z), town = poi && (poi.kind === 'town' || poi.kind === 'village') ? Math.max(0, 1 - dist2(p.x, p.z, poi.x, poi.z) / (poi.r * 1.3)) : 0, farm = poi?.kind === 'farm' ? Math.max(0, 1 - dist2(p.x, p.z, poi.x, poi.z) / (poi.r * 1.3)) : 0;
+    const sal = buildingById('saloon'), sd = dist2(p.x, p.z, sal.x, sal.z), open = hr > 10 || hr < 1;
+    this.audio.ambience(dt, { wind: (inside ? 0.25 : 1) * k, river: inside ? 0 : Math.max(0, 1 - rv / 55) * k, fire: this.nearFire(p.x, p.z) * k, rain: g.s.world.weather === 'rain' ? (inside ? 0.45 : 1) * k : 0, night: hr > 20.5 || hr < 5 ? 1 : 0, wild: inside ? 0 : (1 - town * 0.7) * k, crowd: day ? town * (inside ? 0.4 : 1) * k : 0, saloon: !open ? 0 : (bd?.id === 'saloon' ? 1 : inside ? 0 : Math.max(0, 1 - sd / 34) * 0.45) * k, farm: (inside ? 0.3 : 1) * farm * k, forest: inside ? 0 : Math.max(0, Math.min(1, (-420 - p.z) / 120)) * k, ride: this.settings.reducedMotion ? 0 : Math.min(1, g.horseSpeed / 13) * (g.s.player.mounted ? 1 : 0) });
   };
+  /** Tools of the people around: each worker sounds in step with their own swing. */
+  private workT = new Map<string, number>();
+  private workSounds(g: Sim, dt: number) {
+    const p = g.s.player.position, W: Partial<Record<string, [string, number]>> = { hammer: ['hammer', 1.1], chop: ['chop', 1.5], hoe: ['hoe', 1.6], sweep: ['sweep', 1.3] };
+    for (const a of g.actors) { const w = a.act && !a.hidden && !a.path.length ? W[a.act] : undefined; if (!w || dist2(a.x, a.z, p.x, p.z) > 26) { if (this.workT.size) this.workT.delete(a.id); continue; } const t = (this.workT.get(a.id) ?? w[1] * 0.5) - dt; this.workT.set(a.id, t > 0 ? t : w[1]); if (t <= 0) this.audio.play(w[0], a, {}, 0.8); }
+  }
   private nearFire(x: number, z: number) { let d = 99; for (const f of this.r.world.fires as THREE.Vector3[]) d = Math.min(d, dist2(f.x, f.z, x, z)); return Math.max(0, 1 - d / 14); }
   private perf(raw: number, dt: number) {
     if (raw > 0.5) return; this.fps += ((raw > 0 ? 1 / raw : 60) - this.fps) * 0.05; this.slowT = this.fps < 24 ? this.slowT + dt : 0;

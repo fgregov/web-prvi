@@ -63,6 +63,8 @@ export class LodgingSystem {
     return { hours: h, now: g.clock(), wake: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, rest: Math.round(Math.min(100 - g.s.player.rest, h * (better ? 14 : 11))), hp: Math.round(100 - g.s.player.hp) };
   }
   private better(inn: string) { const s = this.stay(inn); return INNS[inn]!.rooms.find((r) => r.id === s?.room)?.tier === 'better'; }
+  /** Where to stand to use the rented bed. */
+  bed(inn: string): [number, number] | undefined { const s = this.stay(inn); return s && bedside(this.g.world, s.room); }
   nearBed(inn: string) { const s = this.stay(inn); if (!s) return false; const b = bedAt(s.room), p = this.g.s.player.position; return dist2(b.x, b.z, p.x, p.z) < 3; }
   /** One synchronous transaction: time, body and position change together or not at all. */
   sleep(inn: string, c: SleepChoice): Tx {

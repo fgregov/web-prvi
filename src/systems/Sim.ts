@@ -186,6 +186,20 @@ export class Sim {
     if (Object.values(this.s.escort).includes('follow')) return 'Someone is depending on your escort.';
     return undefined;
   }
+  /** Sets a waypoint on ground the player can reach; a click on water or a cliff moves it to the nearest bank. */
+  setWaypoint(x: number, z: number): { x: number; z: number; moved: boolean } | undefined {
+    const E = 760, cx = Math.max(-E, Math.min(E, x)), cz = Math.max(-E, Math.min(E, z)), q = this.world.freeNear(cx, cz, 0.6, 60);
+    if (!q) return undefined;
+    this.s.waypoint = { x: q[0], z: q[1] };
+    return { x: q[0], z: q[1], moved: dist2(q[0], q[1], x, z) > 3 };
+  }
+  /** Route from the player: along roads where they lead there, otherwise a plain direct distance, labelled as such. */
+  routeTo(x: number, z: number): { path: [number, number][]; length: number; road: boolean } {
+    const p = this.s.player.position, direct = dist2(p.x, p.z, x, z), path = this.nav.find(p.x, p.z, x, z), full: [number, number][] = [[p.x, p.z], ...(path ?? [[x, z]])], end = full[full.length - 1]!;
+    if (dist2(end[0], end[1], x, z) > 1) full.push([x, z]);
+    let length = 0; for (let i = 1; i < full.length; i++) length += dist2(full[i - 1]![0], full[i - 1]![1], full[i]![0], full[i]![1]);
+    return path && full.length > 2 && length < direct * 4 + 200 ? { path: full, length, road: true } : { path: [[p.x, p.z], [x, z]], length: direct, road: false };
+  }
   fastTravel(id: string): string | undefined {
     const why = this.canFastTravel();
     if (why) return why;
