@@ -4,3 +4,4 @@ dist-single/
 *.log
 .DS_Store
 e2e/out/
+__pycache__/

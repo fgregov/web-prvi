@@ -12,6 +12,7 @@ import { BEATS, STRIDE, charMat, hold, load, makeCart, makeCow, makeDeer, makeHe
 import { QUALITY, WorldView, type Quality } from './WorldView';
 import { ceiling, openRoof } from './interior';
 import { light, loadSurfaces } from './material';
+import { loadPeople } from './people';
 
 // A filmic curve with a little more contrast and colour than plain AgX: deep shade, no neon highlights
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `vec3 CustomToneMapping( vec3 color ) {
@@ -26,7 +27,7 @@ const SEATS: [number, number][] = [];
 const HORSE_LOOK: Record<string, Pick<HorseLook, 'pattern' | 'blanket'>> = { cinder: { pattern: 'socks', blanket: 0x8c3f2c }, dustrunner: { pattern: 'solid', blanket: 0x3f6a70 }, ironhoof: { pattern: 'dapple', blanket: 0x6a3a5a } };
 const damp = (r: number, dt: number) => 1 - Math.exp(-r * dt);
 const COATS: Record<string, number> = { default: 0x6b4a35, teal: 0x3f7378, dark: 0x2c2a2e };
-const HATS: Record<string, number> = { default: 0x4a3423, light: 0xcdb587 };
+const HATS: Record<string, number> = { default: 0x2f2b28, light: 0xcdb587 };
 
 /** Čita stanje simulacije i crta ga. Nikad ne mijenja domensko stanje. */
 export class SceneRenderer {
@@ -86,7 +87,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
   }
   private surf = 0;
   /** Fetches the local textures; awaited once while the game starts. */
-  async load(k: 'low' | 'medium' | 'high') { this.surf = QUALITY[k].tex; await loadSurfaces(QUALITY[k].tex); }
+  async load(k: 'low' | 'medium' | 'high') { this.surf = QUALITY[k].tex; await Promise.all([loadSurfaces(QUALITY[k].tex), loadPeople(k === 'low' ? 512 : 1024)]); }
   setQuality(k: 'low' | 'medium' | 'high') {
     this.q = QUALITY[k]; this.world.cropNear = { low: 13, medium: 20, high: 30 }[k]; this.world.streetRange = this.q.street; this.world.treeRange = { low: 70, medium: 130, high: 190 }[k];
     this.three.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.ratio));
@@ -95,7 +96,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     this.sun.castShadow = on; (this.blobs.material as THREE.MeshBasicMaterial).opacity = on ? 0.42 : 0.62;
     if (on && this.sun.shadow.mapSize.x !== this.q.shadows) { this.sun.shadow.mapSize.set(this.q.shadows, this.q.shadows); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     light.uSunIn.value = on ? 1 : 0; light.uBump.value = this.q.bump; this.envKey = '';
-    if (this.surf && this.surf !== this.q.tex) { this.surf = this.q.tex; void loadSurfaces(this.q.tex); }
+    if (this.surf && this.surf !== this.q.tex) { this.surf = this.q.tex; void loadSurfaces(this.q.tex); void loadPeople(k === 'low' ? 512 : 1024); }
     this.world.setGrass(this.q.grass);
     this.fx.scale = this.q.particles;
     this.resize();
@@ -112,7 +113,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     if (this.horse) { this.kill(this.horse.root); this.horseType = ''; }
     this.first = true; this.eye.x = 1e9; this.footY = 1e9;
   }
-  private kill(o: THREE.Object3D) { this.scene.remove(o); o.traverse((m) => { const x = m as THREE.SkinnedMesh; if (x.isMesh && x.geometry !== this.alertGeo && !x.geometry.userData['shared']) x.geometry.dispose(); if (x.isSkinnedMesh) x.skeleton.dispose(); }); }
+  private kill(o: THREE.Object3D) { this.scene.remove(o); o.traverse((m) => { const x = m as THREE.SkinnedMesh; if (x.isMesh && x.geometry !== this.alertGeo && !x.geometry.userData['shared']) x.geometry.dispose(); if (x.isSkinnedMesh) { x.skeleton.dispose(); for (const q of Array.isArray(x.material) ? x.material : [x.material]) if (q.name === 'person') q.dispose(); } }); }
 
   private viewFor(a: Actor): View {
     let v = this.views.get(a.id);
@@ -226,7 +227,9 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     const f0 = Math.floor(before), a = before - f0, b = after - f0, seen: number[] = [];
     BEATS[gait].forEach((t, i) => { if (seen.includes(t)) return; if ((t >= a && t < b) || (t + 1 >= a && t + 1 < b)) { seen.push(t); const fz = i < 2 ? 0.5 : -0.65, hx = x + Math.sin(yaw) * fz, hz = z + Math.cos(yaw) * fz, surf = this.surfaceAt(hx, hz); this.onStep?.({ kind: 'hoof', surf, x: hx, z: hz, own, power, gait }); if (surf !== 'wood' && dist2(x, z, this.eye.x, this.eye.z) < 60) this.fx.dust(hx, y, hz, gait === 'gallop' ? 3 : gait === 'canter' ? 2 : 1, gait === 'walk' ? 0.18 : 0.4, surf === 'water' || this.wet); } });
   }
-  private aimK = 0; private downT = 0; private roomK = 0;
+  private aimK = 0; private downT = 0; private roomK = 0; private lean = 0; private lastSp = 0;
+  /** Ground under each foot of somebody standing at x, z. */
+  private under(x: number, z: number, yaw: number, y: number, k = 1) { const c = Math.cos(yaw) * 0.105 * k, s = Math.sin(yaw) * 0.105 * k; return { fl: this.w.ground(x + c, z - s) - y, fr: this.w.ground(x - c, z + s) - y }; }
 
   render(g: Sim, alpha: number, dt: number, cs: CamState, playing: boolean, showPlayer = true) {
     this.t += dt;
@@ -234,7 +237,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     // Player and horse
     this.frame++; this.nb = 0; this.wet = s.world.weather === 'rain';
     const look = p.coat + p.hat;
-    if (look !== this.playerLook) { if (this.player) this.kill(this.player.root); this.playerLook = look; const h = makeHuman({ skin: 0xc98f68, coat: COATS[p.coat] ?? COATS['default']!, vest: 0x46523f, shirt: 0xd9cdb2, scarf: 0x9a3b2c, pants: 0x3a3f4a, hat: HATS[p.hat] ?? HATS['default']!, hatStyle: 'wide', hair: 0x33211a, beard: true }); this.player = view(h.root, { h }); this.scene.add(h.root); }
+    if (look !== this.playerLook) { if (this.player) this.kill(this.player.root); this.playerLook = look; const h = makeHuman({ skin: 0xc98f68, coat: COATS[p.coat] ?? COATS['default']!, pants: 0x3a3f4a, hat: HATS[p.hat] ?? HATS['default']!, hair: 0x33211a, beard: true, hero: true, ...(p.coat === 'default' ? {} : { heroCoat: COATS[p.coat]! }) }); this.player = view(h.root, { h }); this.scene.add(h.root); }
     if (s.horses.active !== this.horseType) { if (this.horse) this.kill(this.horse.root); this.horseType = s.horses.active; const d = HORSES[s.horses.active], q = makeHorse({ color: d.color, mane: d.mane, saddle: true, ...HORSE_LOOK[d.id] }); this.horse = view(q.root, { q, phase: 0 }); this.scene.add(q.root); }
     const hx = p.mounted ? ip.x : ip.hx, hz = p.mounted ? ip.z : ip.hz, hy = this.w.ground(hx, hz), hs = playing ? g.horseSpeed : 0, hq = this.horse.q!;
     const f = 0.7, sh = Math.sin(ip.hyaw), ch = Math.cos(ip.hyaw), tilt = Math.atan2(this.w.ground(hx - sh * f, hz - ch * f) - this.w.ground(hx + sh * f, hz + ch * f), f * 2);
@@ -248,6 +251,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     const h = this.player.h!, sp = playing ? g.playerSpeed : 0, w = WEAPONS[p.activeWeaponId]!, tr0 = g.transition;
     this.aimK += ((cs.aim || (p.weaponDrawn && g.combat.fireCd > 0) ? 1 : 0) - this.aimK) * damp(14, dt);
     this.turn += (clamp(wrapAngle(ip.yaw - this.lastYaw) / Math.max(dt, 0.004) / 4, -1, 1) - this.turn) * damp(8, dt); this.lastYaw = ip.yaw;
+    this.lean += (clamp((sp - this.lastSp) / Math.max(dt, 0.004), -12, 9) - this.lean) * damp(9, dt); this.lastSp = sp;
     if (this.footY > 1e8 || Math.abs(py - this.footY) > 0.7) this.footY = py; else this.footY += (py - this.footY) * damp(20, dt);
     let rx = ip.x, rz = ip.z, ry = this.footY, ryaw = ip.yaw, mount: Pose['mount'], walk = sp; const seatY = 0.75 + hq.body.position.y - hq.by;
     if (tr0) {
@@ -259,7 +263,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     h.root.position.set(rx, ry, rz); h.root.rotation.set(0, ryaw, 0);
     const riding = p.mounted && !tr0; h.near.visible = true; h.far.visible = false;
     hold(h, p.weaponDrawn && !tr0 ? 'w_' + w.id : '');
-    poseHuman(h, this.pose({ speed: riding ? 0 : walk, phase: riding ? g.gaitPhase * Math.PI * 2 : this.player.phase * Math.PI * 2, aim: tr0 ? 0 : this.aimK, ride: riding, gait: clamp((hs - 4) / 7, 0, 1), down: g.downed ? (this.downT = Math.min(1, this.downT + dt)) + 0.01 : (this.downT = 0), long: w.long, reload: g.combat.reloadLeft > 0 ? 1 : 0, dodge: g.combat.dodge / 0.42, turn: this.turn, tired: p.stamina < 15, talk: !!g.dialogue && Math.sin(this.t * 0.7) > 0.4, ...(g.seat ? { act: 'sit' as const, seat: true } : {}), mount }), dt);
+    poseHuman(h, this.pose({ speed: riding ? 0 : walk, phase: riding ? g.gaitPhase * Math.PI * 2 : this.player.phase * Math.PI * 2, aim: tr0 ? 0 : this.aimK, ride: riding, gait: clamp((hs - 4) / 7, 0, 1), down: g.downed ? (this.downT = Math.min(1, this.downT + dt)) + 0.01 : (this.downT = 0), long: w.long, reload: g.combat.reloadLeft > 0 ? 1 : 0, dodge: g.combat.dodge / 0.42, turn: this.turn, dir: cs.aim && sp > 0.3 ? wrapAngle(Math.atan2(g.vel[0], g.vel[1]) - ip.yaw) : 0, lean: this.lean, ...this.under(rx, rz, ryaw, py, h.k), tired: p.stamina < 15, talk: !!g.dialogue && Math.sin(this.t * 0.7) > 0.4, ...(g.seat ? { act: 'sit' as const, seat: true } : {}), mount }), dt);
     if (showPlayer) this.blob(rx, p.mounted ? hy : py, rz, 0.8, 0.8, 0);
     // Entities
     const seen = new Set<string>(), far = Math.min(this.q.view * 0.5, 190);
@@ -286,7 +290,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
           const aim = a.st === 'combat' ? 1 : 0, talk = g.dialogueWith(a.id) && Math.sin(this.t * 1.1) > -0.4, busy = !mv && !talk && (a.st === 'idle' || a.st === 'wander' || a.st === 'travel') ? a.act : undefined;
           const armed = a.hostile || (a.faction === 'law' && s.law.wantedLevel >= 2 && a.id.startsWith('law'));
           if (near) { hold(v.h, armed ? 'w_ember_six' : toolFor(busy)); load(v.h, !!a.carry && !busy); }
-          if (!skip) poseHuman(v.h, this.pose({ speed: mv, phase: v.phase * Math.PI * 2, t: this.t + v.root.id * 0.7, aim, down: a.st === 'defeated' ? Math.max(0.05, a.t) : 0, hurt: a.hurtT, surrender: a.st === 'surrender', talk, act: busy, seat: v.seat && !!busy, carry: !!a.carry && !busy }), dt);
+          if (!skip) poseHuman(v.h, this.pose({ speed: mv, phase: v.phase * Math.PI * 2, t: this.t + v.root.id * 0.7, aim, down: a.st === 'defeated' ? Math.max(0.05, a.t) : 0, ...(near && mv < 0.3 && d < 14 ? this.under(x, z, v.yaw, y, v.h.k) : {}), hurt: a.hurtT, surrender: a.st === 'surrender', talk, act: busy, seat: v.seat && !!busy, carry: !!a.carry && !busy }), dt);
           this.blob(x, y, z, a.st === 'defeated' ? 0.9 : 0.75, a.st === 'defeated' ? 1.9 : 0.75, v.yaw);
           const al = v.root.getObjectByName('alert')!; al.visible = a.st === 'alert' && (a.hostile || a.faction === 'law'); al.rotation.y = this.t * 3;
         }

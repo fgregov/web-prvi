@@ -63,6 +63,8 @@ export class Geo {
   bx(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, t?: Tf) { return this.box(x, y + h / 2, z, w, h, d, color, t); }
   cyl(x: number, y: number, z: number, rt: number, rb: number, h: number, color: Col, t?: Tf, seg = 8) { const r = Math.max(rt, rb, 0.001); this.add(base(`cyl${seg}_${(rt / r).toFixed(2)}_${(rb / r).toFixed(2)}`, () => new THREE.CylinderGeometry(rt / r, rb / r, 1, seg)), x, y, z, r, h, r, color, t); return this; }
   ell(x: number, y: number, z: number, rx: number, ry: number, rz: number, color: Col, t?: Tf, seg = 8) { this.add(base('sph' + seg, () => new THREE.SphereGeometry(1, seg, Math.max(5, seg - 2))), x, y, z, rx, ry, rz, color, t); return this; }
+  /** Any prepared geometry. */
+  raw(q: THREE.BufferGeometry, x: number, y: number, z: number, color: Col, t?: Tf) { this.add(q.index ? q.toNonIndexed() : q, x, y, z, 1, 1, 1, color, t); return this; }
   ico(x: number, y: number, z: number, rx: number, ry: number, rz: number, color: Col, t?: Tf) { this.add(base('ico', () => new THREE.IcosahedronGeometry(1, 0)), x, y, z, rx, ry, rz, color, t); return this; }
   /** Trostrana prizma (zabat): širina w po x, dubina d po z. */
   gable(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, t?: Tf) {
