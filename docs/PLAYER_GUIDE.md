@@ -14,11 +14,13 @@
 
 **Voices.** People speak, and Elias says the answer you pick. Press E to skip a line; your choice counts at once either way. Settings has separate volumes for voices, remarks in passing and music, the size and background of subtitles, speaker names and automatic advance. A line without a recording is always shown as text.
 
-**In the saloon.** The piano plays when somebody sits at it, mostly from the afternoon into the night. Order at the bar, sit down with E and watch the card tables. People come and go with the hours; the evening is the busiest time.
+**In the saloon.** The piano plays when somebody sits at it, mostly from the afternoon into the night. Order at the bar, sit down with E and watch the card tables. People come and go with the hours; the evening is the busiest time. The guests drink from real glasses, and the barkeeper pours what you order.
+
+**Picture.** Settings has four quality levels, Low to Ultra, and three camera distances, Close, Standard and Far. Ultra is meant for strong graphics cards. If the picture is not smooth, go down one level.
 
 **Work.** Follow the gold diamond for the main story and blue ones for side jobs. Every town has a notice board; the one in Last Ember has bounties and the mail route. You can put a side job down in the journal and take it again later. Farms have crates to haul to Miller's store.
 
-**Talking.** Anyone can tell you about the town, give directions (which can be marked on the map), pass on news or point you to work. If your reputation has suffered, ask to make amends.
+**Talking.** The questions of the story stand on top. Below them are small buttons that everybody answers in their own way: Greet, Small talk, Ask for directions (which can be marked on the map), Ask for information, Compliment, Antagonize and Farewell. People remember. A compliment warms a friendly person and annoys a distrustful one, an insult lasts for days, and Apologize appears when there is something to make good. Some people do not want to talk just then; everybody who sells or offers something always does.
 
 **After the campaign.** When the first story is finished, talk to Miriam Bell in the saloon. The Frontier Accord takes ten chapters and leads through all seven towns. The journal's Story So Far page keeps track of what you decided.
 

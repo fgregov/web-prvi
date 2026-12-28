@@ -71,12 +71,13 @@ export function surfaceMaterial(p: THREE.MeshStandardMaterialParameters = {}, fa
 uniform mediump sampler2DArray uSurf;uniform mediump sampler2DArray uRel;uniform float uBump;varying float vMt;varying vec2 vSu,vWe;float sAo=1.;const float RG[${LAYERS}]=${arr(ROUGH)},MT[${LAYERS}]=${arr(METAL)},BP[${LAYERS}]=${arr(BUMP)};`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 int li=int(vMt+.5);vec4 sf=texture(uSurf,vec3(vSu,float(li)));diffuseColor.rgb*=sf.rgb*4.;diffuseColor.rgb*=.9+.2*vn(vWp.xz*.6+vWp.y*.8);
-if(vWe.x>0.){float hg=vWe.x-1.,ev=vWe.y-1.,al=vWp.x+vWp.z,up=normalize(cross(dFdx(vWp),dFdy(vWp))).y,n1=vn(vec2(al*1.3,vWp.y*.5)),n2=vn(vec2(al*9.,vWp.y*.5)),n3=vn(vec2(al*.35,vWp.y*.35)),lu=dot(sf.rgb,vec3(1.33));
+if(vWe.x>0.&&uBump>0.){float hg=vWe.x-1.,ev=vWe.y-1.,al=vWp.x+vWp.z,up=normalize(cross(dFdx(vWp),dFdy(vWp))).y,n1=vn(vec2(al*1.3,vWp.y*.5)),n2=vn(vec2(al*9.,vWp.y*.5)),n3=vn(vec2(al*.35,vWp.y*.35)),lu=dot(sf.rgb,vec3(1.33));
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.33)))*vec3(1.08,1.02,.92),.3*n3);
 diffuseColor.rgb*=1.-.36*smoothstep(.58,.95,n2)*smoothstep(2.4,0.,ev)*(1.-abs(up))-.14*smoothstep(.7,1.,vn(vec2(al*3.,vWp.y*.3)));
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.225,.13)*lu,smoothstep(1.05,0.,hg+(n1-.5)*.8)*.6*(1.-abs(up)*.6));
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.31,.2)*(.7+.3*lu),max(0.,up)*(.16+.3*n1)*(1.-uWet));}
-diffuseColor.rgb*=1.-.3*uWet*rmOut();`)
+else if(vWe.x>0.)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.225,.13)*dot(sf.rgb,vec3(1.33)),smoothstep(1.05,0.,vWe.x-1.)*.5); // Low: only the dust along the foot of the wall
+if(uWet>0.)diffuseColor.rgb*=1.-.3*uWet*rmOut();`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(roughness*RG[li]*(1.16-.3*sf.a)-uWet*rmOut()*(.3+.25*(1.-sf.a)),.1,1.);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=metalness*MT[li]*smoothstep(.16,.3,sf.b);')
       .replace('#include <normal_fragment_maps>', `if(uBump>0.){vec2 rn=texture(uRel,vec3(vSu,float(li))).rg*2.-1.;float bk=uBump*BP[li];sAo=mix(1.,smoothstep(-.15,.5,sf.a),.55*bk);

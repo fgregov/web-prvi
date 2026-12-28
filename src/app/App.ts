@@ -77,6 +77,7 @@ export class App {
     await phase('Opening saved games', 0.88); this.saves = new SaveManager(await openRepository());
     await phase("Planning the townsfolk's routes", 0.94); for (const id of ['last_ember', 'tanner', 'sweetwater']) { this.nav.prebuild(id); await new Promise((r) => setTimeout(r)); }
     this.applySettings();
+    void this.speech.load(); // the list of recordings only, so that the very first line of a new game is already heard
     await this.showMenu();
     requestAnimationFrame((t) => { this.lastT = t; this.loop(t); });
   }

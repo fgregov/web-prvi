@@ -1,4 +1,4 @@
-# Asset manifest, version 1.3
+# Asset manifest, version 1.4
 
 Everything the game shows or plays is in the project and in the packages. Nothing is fetched from another server at any time.
 
@@ -6,10 +6,10 @@ Everything the game shows or plays is in the project and in the packages. Nothin
 
 | Asset | Size | Made with | Rights |
 |---|---|---|---|
-| `public/voice`: 3763 spoken lines in 69 packs | 42.3 MB | Kokoro-82M v1.0, run offline (`tools/voice`) | Model: Apache License 2.0. The voices are synthetic blends made for this game. No actor or other real person was recorded, imitated or cloned for it |
+| `public/voice`: 5085 spoken lines in 72 packs, and `visemes.bin` with the lip shapes for each | 51.0 MB | Kokoro-82M v1.0, run offline (`tools/voice`). Lip shapes measured from the recordings by `tools/voice/visemes.py` | Model: Apache License 2.0. The voices are synthetic blends made for this game. No actor or other real person was recorded, imitated or cloned for it |
 | `public/music`: six piano pieces with their note lists | 5.9 MB | Composed and played by `tools/music/compose.py` | Project. No existing tune, score or recording was used |
-| `public/people`: five body models, their textures, horse and cattle coats | 1.0 MB | `tools/people.py`, `tools/animals.py` from the supplied sheets 01–05, 14, 15 | Supplied by the project owner with the 1.3 request as authorised original material |
-| `public/tex/surfaces.webp`: sixteen tiling surfaces | 0.7 MB | `tools/materials.py` from the supplied references 16–20 and generated patterns | As above; generated layers: project |
+| `public/people`: five body models, twelve heads, hands, their textures, horse and cattle coats | 1.1 MB | `tools/people.py`, `tools/animals.py` from the supplied sheets 01–05, 14, 15 | Supplied by the project owner with the 1.3 request as authorised original material |
+| `public/tex/surfaces.webp`, `relief.webp`: twenty tiling surfaces of 1024 px with height and roughness | 5.2 MB | `tools/materials.py` from the supplied references 16–20 and generated patterns | As above; generated layers: project |
 | `desktop/icon.*`, `desktop/sidebar.bmp` | 0.8 MB | `tools/icon/icon.py`; the setup picture is a screenshot of the game | Project |
 | Buildings, furniture, plants, terrain, weapons, signs, map | none | Built in code at start-up (`src/render`) | Project |
 | Footsteps, hooves, tools, weather, animals, card and glass sounds | none | Synthesised with Web Audio (`src/app/Audio.ts`) | Project |
@@ -57,6 +57,6 @@ How each picture shows up in the game, and where it does not, is described in [A
 |---|---|---|
 | Main story and Elias's answers in it | 388 | 388 |
 | Named people, side stories, jobs, Elias's other answers | 938 | 938 |
-| Residents, greetings, remarks in passing, opponents | 2437 | 2437 |
+| Residents, greetings, remarks in passing, opponents | 3759 | 3759 |
 
-247 minutes in 19 voice profiles; 578 lines are Elias. Texts that contain a number or a name that is only known while playing are cut into sentences: the fixed sentences are spoken, the changing part is shown as a subtitle only. Notices, books and menus are not read aloud.
+296 minutes in 19 voice profiles; 665 lines are Elias. Texts that contain a number or a name that is only known while playing are cut into sentences: the fixed sentences are spoken, the changing part is shown as a subtitle only. Notices, books and menus are not read aloud.

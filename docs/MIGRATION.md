@@ -1,6 +1,6 @@
 # Save migration
 
-Saves are converted step by step: schema 1 (version 1.0) → 2 (1.1) → 3 (1.2) → 4 (1.3).
+Saves are converted step by step: schema 1 (version 1.0) → 2 (1.1) → 3 (1.2) → 4 (1.3 and 1.4).
 
 # Schema 3 (1.2) to schema 4 (1.3)
 
@@ -48,3 +48,7 @@ Saves keep their storage names (`prah-i-prisega`), so an existing browser save i
 **Checked with:** four saves exported from the 1.0 code before the upgrade (`src/tests/fixtures/v1`): a fresh game, the saloon stage of chapter one, a mounted save in chapter two and a finished campaign. The saloon save also went through the browser import screen.
 
 **Not checked:** saves made by players over long sessions, and conversion in Firefox or Safari.
+
+# Version 1.4 (still schema 4)
+
+The schema number does not change, so 1.3 and 1.4 saves are equally valid here. One optional block is new: `people`, what each person remembers of Elias (opinion, day of the last talk, talks that day, insults not made good). A save without it loads with no memories; its checksum is checked before the block is added. The settings gained `camera` and the quality value `ultra`; unknown values fall back to the defaults.

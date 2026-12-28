@@ -16,7 +16,7 @@ let bad = 0; const t0 = Date.now();
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'} ${((Date.now() - t0) / 1000).toFixed(1)}s ${m}`); if (!c) bad++; };
 const errors = [];
 async function open(vp = which === 'interface' ? { width: 1366, height: 768 } : { width: 960, height: 540 }) {
-  const ctx = await browser.newContext({ viewport: vp, permissions: ['clipboard-read', 'clipboard-write'] }), p = await ctx.newPage(); p.setDefaultTimeout(12000);
+  const ctx = await browser.newContext({ viewport: vp, permissions: ['clipboard-read', 'clipboard-write'] }), p = await ctx.newPage(); p.setDefaultTimeout(45000);
   // Software WebGL is slow: start on Low unless settings already exist.
   await p.addInitScript(() => { const k = 'prah-i-prisega:postavke'; if (!localStorage.getItem(k)) localStorage.setItem(k, '{"quality":"low"}'); });
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text())); p.on('pageerror', (e) => errors.push(e.message)); p.on('requestfailed', (r) => errors.push('request: ' + r.url()));
@@ -39,7 +39,7 @@ async function game() {
   const d0 = await dist(p); await p.keyboard.down('KeyW'); ok(await until(async () => (await dist(p)) < d0 - 3), 'W moves the character toward the goal'); await p.keyboard.up('KeyW');
   await p.waitForTimeout(400); const d1 = await dist(p); await p.waitForTimeout(500); ok(Math.abs((await dist(p)) - d1) <= 1, 'the character stops when the key is released');
   await p.keyboard.press('KeyH'); ok(await until(() => p.locator('.prompt', { hasText: 'mount Cinder' }).isVisible()), 'the called horse arrives'); await p.keyboard.press('KeyF');
-  await p.keyboard.down('ShiftLeft'); await p.keyboard.down('KeyW'); ok(await until(async () => (await txt(p, '.tr .quest')).includes('Miriam'), 45000), 'riding to Last Ember opens the next stage'); await p.keyboard.up('KeyW'); await p.keyboard.up('ShiftLeft');
+  await p.keyboard.down('ShiftLeft'); await p.keyboard.down('KeyW'); ok(await until(async () => (await txt(p, '.tr .quest')).includes('Miriam'), 120000), 'riding to Last Ember opens the next stage'); await p.keyboard.up('KeyW'); await p.keyboard.up('ShiftLeft');
   await p.screenshot({ path: OUT + 'riding.png' }); await p.waitForTimeout(900); await p.keyboard.press('KeyF');
   await p.keyboard.press('KeyM'); await p.locator('.travel summary').click(); await p.locator('.travel').getByRole('button', { name: 'Last Ember' }).click(); await p.waitForTimeout(2500);
   ok(await save(p), 'manual save'); let s = JSON.parse(await exported(p)); await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
@@ -51,7 +51,7 @@ async function game() {
   ok(m < 26, `walking the main street to the saloon (${m} m)`);
   // From the street in front of the door, through it with real keys, then along the bar
   const keep = base; base = JSON.stringify(s); await p.reload(); await p.waitForSelector('.menu'); await withSave(p, place(-13, 38, Math.PI)); base = keep; await p.keyboard.down('KeyW');
-  const sees = () => p.locator('.prompt', { hasText: 'Miriam' }).isVisible(); let at = await until(sees, 14000); await p.keyboard.up('KeyW');
+  const sees = () => p.locator('.prompt', { hasText: 'Miriam' }).isVisible(); let at = await until(sees, 45000); await p.keyboard.up('KeyW');
   for (let i = 0; i < 24 && !at; i++) { await p.keyboard.down('KeyA'); await p.waitForTimeout(220); await p.keyboard.up('KeyA'); at = await until(sees, 900); } // step by step along the bar
   await p.screenshot({ path: OUT + 'saloon.png' }); ok(at, 'entering the saloon shows the talk prompt');
   if (at) { await p.keyboard.press('KeyE'); ok(await until(() => p.locator('.talk').isVisible()), 'E starts the conversation'); for (let i = 0; i < 8 && await p.locator('.talk').isVisible(); i++) { await p.keyboard.press('Digit1'); await p.waitForTimeout(250); } ok(await until(async () => (await txt(p, '.tr .quest')).match(/envelope|seed/i)), 'the conversation starts the envelope stage'); }
@@ -164,7 +164,7 @@ async function frontier() {
 }
 /** Sound: count what the page really starts. */
 async function sound() {
-  const q = await browser.newContext({ viewport: { width: 1000, height: 600 } }), s = await q.newPage(); s.on('pageerror', (e) => errors.push(e.message)); s.setDefaultTimeout(12000);
+  const q = await browser.newContext({ viewport: { width: 1000, height: 600 } }), s = await q.newPage(); s.on('pageerror', (e) => errors.push(e.message)); s.setDefaultTimeout(45000);
   await s.addInitScript(() => { if (!localStorage.getItem('prah-i-prisega:postavke')) localStorage.setItem('prah-i-prisega:postavke', '{"quality":"low","pointerLock":false}'); window.__snd = { loops: 0, one: 0, osc: 0, ctx: [] }; const b = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { if (this.loop) window.__snd.loops++; else window.__snd.one++; return b.apply(this, a); }; const o = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (...a) { window.__snd.osc++; return o.apply(this, a); }; const C = window.AudioContext; window.AudioContext = class extends C { constructor(...a) { super(...a); window.__snd.ctx.push(this); } }; });
   const snd = () => s.evaluate(() => ({ ...window.__snd, ctx: window.__snd.ctx.map((c) => c.state) })); await s.goto(URL_); await s.waitForSelector('.menu', { timeout: 60000 }); await btn(s, 'New Game').click(); await s.keyboard.press('Enter'); await s.waitForTimeout(600);
   const s0 = await snd(); ok(s0.ctx.length === 1 && s0.ctx[0] === 'running' && s0.loops === 6, `one audio context with six ambient beds (${s0.ctx} ${s0.loops})`); await s.keyboard.press('KeyH'); await s.waitForTimeout(200); const s1 = await snd(); ok(s1.osc > s0.osc, 'the whistle starts'); await s.keyboard.down('KeyW'); await s.waitForTimeout(2500); await s.keyboard.up('KeyW'); ok((await snd()).one > s1.one + 2, 'footsteps sound while walking');

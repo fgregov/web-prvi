@@ -2,7 +2,7 @@
 
 An original single-player open-world western that runs in the browser and as a Windows program. Elias Reed, a former courier, looks for his missing sister and finds a company that holds people in invented debt. The plot, places and characters are fictional. All text is in English.
 
-Version 1.3, "The Immersive Frontier". It is an upgrade in place of 1.0 (*Prah i prisega: Dolina vranaca*), 1.1 and 1.2: the same campaign, the same places and the same saves, now with speech, closed interiors, living saloons and a county twice as wide.
+Version 1.4, "Human Realism & World Immersion". It is an upgrade in place of 1.0 (*Prah i prisega: Dolina vranaca*), 1.1, 1.2 and 1.3: the same campaign, the same places and the same saves, now with faces that speak, people with characters of their own, new movement for people and horses, a new country of grass and trees, and rebuilt houses inside and out.
 
 ![The Hollow Bell saloon on an evening](docs/screenshots/evening.webp)
 
@@ -21,6 +21,7 @@ npm run build     # type check and production build in dist/
 npm run preview   # serve the build locally
 npm run test      # rules, saves, map and sound (Vitest)
 npm run e2e       # the build in Chromium with real input (needs Playwright)
+npm run e2e:people      # twenty-four conversations in a running game
 npm run e2e:immersive   # speech, piano, rooms and a save in the new country
 ```
 
@@ -29,17 +30,17 @@ npm run e2e:immersive   # speech, piano, rooms and a save in the new country
 ## What is in the game
 
 - One continuous 6400 × 6400 m county without loading screens: seven towns with 48 named streets, inns on the road, farms, ranches and camps, 62 places on the map and 43 landmarks to find.
-- Recorded English speech for all fixed lines, 247 minutes of it. Elias says the answers you choose. Subtitles are always available.
+- Recorded English speech for all fixed lines, 296 minutes of it, with lip shapes to match. Elias says the answers you choose. Subtitles are always available.
 - Saloons with a pianist, card tables, a barkeeper and guests who come and go. 136 buildings can be entered, all with real ceilings.
 - The original nine-chapter story with six pieces of evidence and four endings. After it, the Frontier Accord: ten more chapters, seven regional records and four further endings of its own.
 - 31 side stories and 11 kinds of repeatable work.
-- 613 named people with homes, work and daily routines. Everyone can be asked about the town, directions, work and news. 32 shops and 16 places to sleep.
+- 613 named people with homes, work and daily routines. Each has one of eleven characters, remembers how you treated them, and can be greeted, asked, complimented or antagonized. 32 shops and 16 places to sleep.
 - Stagecoaches between all seven towns, and one small boat.
 - Three horses with walk, trot, canter and gallop, and timed mounting from either side.
 - Rooms with real beds in every town, hot meals, food to carry, and light hunger and rest.
 - Seven weapons, a gunsmith with side-by-side comparison, cover, dodging and surrender.
 - An interactive county map with services, opening hours, waypoints and road distances.
-- Autosave, three manual slots, export and import. Saves from 1.0, 1.1 and 1.2 are converted on loading.
+- Autosave, three manual slots, export and import. Saves from every earlier version are converted on loading.
 
 How to play: [docs/PLAYER_GUIDE.md](docs/PLAYER_GUIDE.md).
 
@@ -76,12 +77,12 @@ The result is the static folder `dist/`. There is no server part, account or key
 
 - A browser with WebGL 2 is required. Only Chromium was checked automatically; Firefox and Safari were not.
 - Frame rate was not measured on a real graphics card. Use Low quality on slower computers.
-- The Windows files were built on Linux and are not signed. They have not been run on a real Windows computer: see [docs/QA_v1.3.md](docs/QA_v1.3.md).
+- The Windows files were built on Linux and are not signed. They have not been run on a real Windows computer: see [docs/QA_v1.4.md](docs/QA_v1.4.md).
 - The voices are synthetic. A speech recogniser understood most of a sample; no person has judged them by ear.
-- The look is stylised, not photorealistic, and simpler than the reference pictures. [docs/ART_BIBLE.md](docs/ART_BIBLE.md) compares them one by one.
+- The look has moved towards realism but is not photographic, and simpler than the reference pictures. [docs/ART_BIBLE.md](docs/ART_BIBLE.md) compares them one by one.
 - The pianist's hands follow the notes only approximately.
 - There are no children in the game world, by choice: weapons and pursuits can happen in any street.
 - Trains do not run; the railway and the depot are scenery and a coach stop.
 - Not included: gamepad support, PWA installation, a caravan escort job.
 
-More: [CHANGELOG.md](CHANGELOG.md) · [docs/QA_v1.3.md](docs/QA_v1.3.md) ([1.2](docs/QA_v1.2.md), [1.1](docs/QA.md)) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) · [docs/ART_BIBLE.md](docs/ART_BIBLE.md) · [docs/ASSET_MANIFEST.md](docs/ASSET_MANIFEST.md)
+More: [CHANGELOG.md](CHANGELOG.md) · [docs/QA_v1.4.md](docs/QA_v1.4.md) ([1.3](docs/QA_v1.3.md), [1.2](docs/QA_v1.2.md), [1.1](docs/QA.md)) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) · [docs/ART_BIBLE.md](docs/ART_BIBLE.md) · [docs/ASSET_MANIFEST.md](docs/ASSET_MANIFEST.md)

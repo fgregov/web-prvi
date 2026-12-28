@@ -1,5 +1,62 @@
 # Changelog
 
+## 1.4.0: Human Realism & World Immersion
+
+An upgrade in place. Coordinates, collision, missions, IDs, controls and the save schema (4) are unchanged; saves from 1.0 to 1.3 load.
+
+### Added: people
+- A face that speaks. Every close model has a jaw, lips, eyelids, brows and eyes of its own. Lip shapes come from a track made for each recording, so the mouth closes on b, m and p and purses on o. Eyes look at whoever speaks, blink and wander.
+- Eleven characters (friendly, talkative, shy, distrustful, measured, uninterested, rude, nervous, aggressive, confident, worried), with age, temper and wish for company. Everybody keeps theirs between sessions.
+- Seven small buttons in a conversation: Greet, Small talk, Ask for directions, Ask for information, Compliment, Antagonize and Farewell, and Apologize when there is a reason. People remember insults, apologies and how often you came; some turn you down. The questions of the story stand above the buttons as before.
+- 1,322 more recorded lines (5,085 in all, 296 minutes, 19 voice profiles). Two people with the same profile differ in pitch and colour.
+- Voices and sounds come from where they are made, are dulled by walls and get the sound of a small room indoors.
+
+### Added: movement
+- Walking, jogging, running and sprinting grow out of one another. A planted foot stays where it is, turning on the spot takes steps, feet find slopes and stairs.
+- Horses move from the hooves up: walk, trot, canter and gallop each in their own order, with reins, stirrups and a rider who follows. Mounting and dismounting have weight.
+- The hand goes out to a door you knock on, and down to a herb or a body.
+- Camera distance Close, Standard or Far in Settings.
+
+### Added: saloon
+- Guests hold the glass they drink from: they reach for it, lift it, sip, put it down, order another and have it poured. The level of the drink stays level.
+- Card players hold a fan of real cards, choose one, lay it down and take the trick.
+- The pianist sits at the right height with both hands on the keys, and presses the keys of the notes you hear.
+- The barkeeper wipes the bar, polishes glasses, fetches a bottle, pours, draws beer from a keg and serves.
+
+### Added: country and buildings
+- Six kinds of country (grassland, dry plains, pine forest, river country, red desert, foothills) that change into one another. Modelled blades at one's feet, painted tufts, flowers and stones beyond. Grass bends in the wind and under feet and hooves, and stands up again.
+- Trees with bark and leaves lit from behind, and pictures of the same trees out to the horizon.
+- Buildings of timber, brick, plaster, stone and logs with real boards, frames, sills, shutters, gutters and foundations, each house with its own mixture of them. Rain darkens and wets them, dust gathers low, windows are lit at night.
+- Rooms furnished by trade, such as a forge, a courtroom, stalls, a barber's chair, an oven, a counting desk, a gun rack and beds, with things on the walls and in the corners.
+- Twenty surface layers, each with its own relief and roughness.
+- An Ultra quality level.
+
+### Changed
+- The country is built ahead of the rider, further the faster you go, in slices that fit in a frame.
+- The game needs 62 MB instead of 50 MB, mostly speech.
+
+### Fixed
+- The arms of the woman at the piano were twisted.
+- Blocks of a town were rebuilt again and again while the player stood still, which cost up to 5 ms of every frame. Found while testing 1.4; it never reached a release.
+- The first sentence of a new game could stay silent because the list of recordings was loaded too late.
+- Ground, woods and houses appeared out of nothing in front of a galloping rider on High.
+- Seated people sat beside or in their chairs, and card players held nothing.
+- Untouched saves from 1.0 to 1.2 failed their own checksum after conversion in a development build. Also found by the tests before release.
+
+### Test results
+@@RESULTS@@
+
+### Remaining limitations
+- **Not measured: frame rate, video memory and temperature on a real graphics card, and any run on a real Windows computer.** This version was built and tested on Linux with a software renderer.
+- **Nobody has listened to it.** Voices, room sound and volume were checked by measurement and by a speech recogniser, not by ear.
+- Models and movement are made in code from the five supplied character sheets. They are not photographic. A higher level needs outside assets: scanned or sculpted character models with facial rigs, a motion-capture library for people and horses, and photographed 4K material sets. None were supplied, and none could be bought or downloaded under the terms of this project.
+- Voices are synthetic. Acted speech with shouting, laughter or crying needs recordings with real actors.
+- Surfaces are 1024 px per tile instead of 2K or 4K, to keep the download within 62 MB.
+- Glass shows a reflection and a slightly shifted view, not true refraction. Reflections come from the sky, not from the street.
+- The pianist's hands follow the notes; single fingers only hit the keys approximately (half of them within 5 mm).
+- Residents share five body models. Clothes move at coats and skirts only.
+- Exact quantities of residents, story, places and rules are those of 1.3.
+
 ## 1.3.0: The Immersive Frontier
 
 An upgrade in place. Existing IDs, coordinates, controls and saves are kept; the county grew around the old map again.

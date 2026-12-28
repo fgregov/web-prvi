@@ -5,7 +5,7 @@ npm ci
 npm run build
 ```
 
-The result is `dist/`, about 50 MB in some 90 files: `index.html`, one script, one stylesheet, fonts, `licence.txt`, and the folders `voice` (42 MB), `music`, `people` and `tex`. The script is about 1400 kB, 450 kB after gzip. Voice packs load only when a voice is first needed.
+The result is `dist/`, about 65 MB in some 100 files: `index.html`, one script, one stylesheet, fonts, `licence.txt`, and the folders `voice` (51 MB), `music`, `people` and `tex`. The script is about 1400 kB, 450 kB after gzip. Voice packs load only when a voice is first needed.
 
 Any static file server is enough.
 
@@ -22,4 +22,4 @@ Any static file server is enough.
 
 **Saves** belong to the domain and browser. Moving to another domain leaves them behind, so players should export first.
 
-Version 1.3 has not been deployed to a public address as part of this work.
+Version 1.4 has not been deployed to a public address as part of this work.

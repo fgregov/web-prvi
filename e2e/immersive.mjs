@@ -37,9 +37,9 @@ try {
   // Speech over the piano
   await ev(() => { const g = a.sim, m = g.actors.find((x) => x.id === 'miriam'); g.teleport(m.x, m.z + 2.2); g.talkTo(m); }); ok(await until(async () => (await snd()).st.started > 0), 'Miriam is heard'); await wait(500); s = await snd();
   const sub = await ev(() => [document.querySelector('.talk .line')?.textContent, a.speech.current?.text]); ok(sub[0] && sub[0] === sub[1], 'the subtitle is the spoken line'); ok(s.duck < 0.6, `the piano steps back while somebody speaks (${s.duck.toFixed(2)})`);
-  ok(await until(async () => (await ev(() => a.speech.level('miriam'))) > 0.05, 6000), 'her mouth follows her own voice');
+  ok(await until(async () => (await ev(() => (a.speech.mouth('miriam')?.jaw ?? 0))) > 0.05, 6000), 'her mouth follows her own voice');
   await p.keyboard.press('KeyE'); await wait(1200); s = await snd(); ok(s.phase === 'awaitingChoice' && s.st.skipped === 1 && s.duck > 0.7, 'E skips the line and the piano returns');
-  await ev(() => a.screens.pick(0)); ok(await until(() => ev(() => a.speech.current?.id === 'elias' && a.speech.level('elias') > 0.03)), 'Elias says the chosen answer'); ok(await until(() => ev(() => a.speech.current?.id === 'miriam'), 12000), 'then the other person goes on');
+  await ev(() => a.screens.pick(0)); ok(await until(() => ev(() => a.speech.current?.id === 'elias' && (a.speech.mouth('elias')?.jaw ?? 0) > 0.03)), 'Elias says the chosen answer'); ok(await until(() => ev(() => a.speech.current?.id === 'miriam'), 12000), 'then the other person goes on');
   // Pausing keeps the word, leaving ends it
   await ev(() => a.screens.pause()); await wait(400); s = await snd(); ok(s.clips === 0, 'a menu silences voice and piano'); await ev(() => a.screens.closeAll()); await wait(600); ok(await ev(() => a.speech.current?.id === 'miriam' || a.speech.phase === 'awaitingChoice'), 'and the line goes on afterwards');
   await ev(() => a.sim.closeDialogue()); await wait(700); ok((await ev(() => a.speech.current)) === null, 'leaving the conversation leaves no voice behind');

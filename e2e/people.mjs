@@ -17,7 +17,7 @@ try {
     const l = g.actors.filter((x) => x.def && !x.hidden && x.kind !== 'enemy' && Math.hypot(x.x + 13, x.z - 40) < 260), seen = new Set(), one = []; for (const x of l) { const t = personaOf(x.def).trait; if (!seen.has(t)) { seen.add(t); one.push(x); } }
     return [...one, ...l.filter((x) => !one.includes(x))].slice(0, N + 12).map((x) => x.id);
   }, N);
-  const got = [], turned = [];
+  await p.evaluate(() => a.speech.load()); const got = [], turned = [];
   for (const id of ids) {
     if (got.length >= N) break;
     const start = await p.evaluate((id) => { const g = a.sim, x = g.actors.find((q) => q.id === id); if (!x || x.hidden) return null; const b = a.sim.world?.buildingAt?.(x.x, x.z); g.teleport(x.x + Math.sin(x.yaw) * 1.7, x.z + Math.cos(x.yaw) * 1.7); g.talkTo(x); return g.dialogue ? { name: x.name, ...personaOf(x.def) } : null; }, id); if (!start) { turned.push(id); continue; }
