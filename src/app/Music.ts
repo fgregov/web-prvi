@@ -3,7 +3,7 @@ import { dist2 } from '../core/math';
 import { hashStr } from '../core/rng';
 import { doorPoint } from '../world/layout';
 import { fileUrl } from '../render/material';
-import { keyX, type Playing } from '../render/parlour';
+import { keyX, type Playing } from '../render/keys';
 import type { Sim } from '../systems/Sim';
 import type { AudioBus, Clip } from './Audio';
 import type { Settings } from './Settings';

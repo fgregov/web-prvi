@@ -92,7 +92,7 @@ export interface Pose {
   /** Hands of a pianist: metres to the left (+) or right (-) of the body, and how far each hand is lifted. */ hands?: { lx: number; rx: number; ll: number; rl: number } | undefined;
   /** Gesture at a card table. */ beat?: { k: 'deal' | 'play' | 'show' | 'take'; t: number } | undefined;
   /** What the eyes and then the head turn to, in the world. */ look?: V3 | undefined;
-  mouth?: Mouth | undefined; mood?: Mood | undefined; /** How much somebody moves their hands when they speak, 0…1. */ energy?: number;
+  mouth?: Mouth | undefined; mood?: Mood | undefined; /** Added to the posture: leaning to a glass, turning to a neighbour. */ add?: { cx?: number; cy?: number; cz?: number; nx?: number; ny?: number } | undefined; /** How much somebody moves their hands when they speak, 0…1. */ energy?: number;
   /** Hands with something to hold on to. */ gL?: Grip | undefined; gR?: Grip | undefined; /** Feet resting on something: stirrups, a rail, the floor in front of a chair. */ feet?: [V3, V3] | undefined; wind?: number;
 }
 export const poseState = (p: Pose): string => (p.down > 0 ? 'downed' : p.mount ? 'mount' : p.surrender ? 'surrender' : p.dodge > 0 ? 'dodge' : p.ride ? (p.aim > 0.5 ? 'rideAim' : 'mounted') : p.reload > 0 ? 'reload' : p.aim > 0.5 ? 'aim' : p.carry ? 'carry' : p.speed > 0.15 ? 'move' : p.act && !(p.talk && !p.seat) ? p.act + (p.seat ? '_seat' : '') : p.talk ? 'talk' : 'idle');
@@ -138,6 +138,7 @@ function target(v: Float32Array, p: Pose, h: Human) {
     default: break;
   }
   if (p.talk) { if (!p.seat) gesture(v, t, h, p.energy ?? 0.6); const e = h.level; v[J.nx]! += Math.sin(t * 1.8) * 0.025 + e * 0.05; v[J.cz]! += Math.sin(t * 0.9 + 1) * 0.015; v[J.cx]! += e * 0.02; }
+  if (p.add) { v[J.cx]! += p.add.cx ?? 0; v[J.cy]! += p.add.cy ?? 0; v[J.cz]! += p.add.cz ?? 0; v[J.nx]! += p.add.nx ?? 0; v[J.ny]! += p.add.ny ?? 0; }
   if (p.carry) { both(-0.62, 0.02, -0.98, -0.08); v[J.cx] = -0.04 + run * 0.06; }
   if (p.ride) {
     const g = p.gait, b = Math.sin(p.phase); v[J.hy] = 0.015 + g * 0.05 + Math.max(0, b) * 0.025 * g; v[J.hr] = v[J.cy] = 0; v[J.cx] = 0.02 + g * 0.42 + b * 0.04 * g; v[J.nx] = -g * 0.32; v[J.hz] = Math.sin(p.phase * 0.5) * 0.008;

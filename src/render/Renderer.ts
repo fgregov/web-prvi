@@ -6,7 +6,9 @@ import { SAGE, gaitFor, type Gait, type Sim } from '../systems/Sim';
 import type { Actor } from '../systems/types';
 import type { World } from '../world/World';
 import { Effects } from './Effects';
-import { Parlour, type Playing } from './parlour';
+import { Parlour } from './parlour';
+import type { Playing } from './keys';
+import { Saloon, type Spot } from './saloon';
 import { furnOf, BUILDINGS, L } from '../world/layout';
 import { Geo, MAT, blobTexture, glowTexture } from './geo';
 import { BEATS, STRIDE, charMat, makeCart, makeCow, makeDeer, makeHen, makeHorse, makeRabbit, makeSheep, poseHorse, type HorseLook, type Quad } from './models';
@@ -21,8 +23,8 @@ import { loadAnimals } from './animals';
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `vec3 CustomToneMapping( vec3 color ) {
 vec3 c=pow(max(AgXToneMapping(color),0.),vec3(1.24));float l=dot(c,vec3(.2126,.7152,.0722));return clamp(l+(c-l)*1.3,0.,1.); }`);
 export interface CamState { yaw: number; pitch: number; aim: boolean; shake: number }
-type View = { h?: Human; q?: Quad; r?: THREE.Group; cart?: ReturnType<typeof makeCart>; phase: number; stride: number; root: THREE.Object3D; x: number; z: number; yaw: number; seat: boolean; act: string };
-const view = (root: THREE.Object3D, o: Partial<View> = {}): View => ({ root, phase: Math.random(), stride: 0, x: 1e9, z: 0, yaw: 0, seat: false, act: '', ...o });
+type View = { h?: Human; q?: Quad; r?: THREE.Group; cart?: ReturnType<typeof makeCart>; phase: number; stride: number; root: THREE.Object3D; x: number; z: number; yaw: number; seat: boolean; act: string; spot?: Spot | undefined; tuck: number };
+const view = (root: THREE.Object3D, o: Partial<View> = {}): View => ({ root, phase: Math.random(), stride: 0, x: 1e9, z: 0, yaw: 0, seat: false, act: '', tuck: 0, ...o });
 export type Surface = 'dirt' | 'grass' | 'dust' | 'stone' | 'wood' | 'water';
 export interface StepEvent { kind: 'foot' | 'hoof'; surf: Surface; x: number; z: number; own: boolean; power: number; gait?: Gait }
 /** Everything a person can sit on, taken from the same furniture and props that build the world. */
@@ -33,6 +35,7 @@ const COATS: Record<string, number> = { default: 0x6b4a35, teal: 0x3f7378, dark:
 const HATS: Record<string, number> = { default: 0x2f2b28, light: 0xcdb587 };
 
 /** Čita stanje simulacije i crta ga. Nikad ne mijenja domensko stanje. */
+const ELIAS = { id: 'elias', act: 'sit' as const };
 export class SceneRenderer {
   readonly three: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -64,7 +67,7 @@ export class SceneRenderer {
     this.three = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.three.toneMapping = THREE.CustomToneMapping; this.three.toneMappingExposure = 1.2;
     this.three.shadowMap.type = THREE.PCFShadowMap;
-    this.world = new WorldView(w); this.scene.add(this.world.group); this.parlour = new Parlour(this.scene, w);
+    this.world = new WorldView(w); this.scene.add(this.world.group); this.parlour = new Parlour(this.scene, w); this.saloon = new Saloon(w);
     if (!SEATS.length) { for (const b of BUILDINGS) if (b.enter) for (const f of furnOf(b)) if (['chair', 'stool', 'pianostool'].includes(f.k)) SEATS.push(L(b, f.x, f.z)); for (const q of w.props) if (q.k === 'bench' || q.k === 'log') SEATS.push([q.x, q.z]); }
     const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2);
     this.blobs = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0x17100a, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 260); this.blobs.frustumCulled = false; this.blobs.renderOrder = 2; this.scene.add(this.blobs);
@@ -218,7 +221,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
   }
 
   /** The piano that is being played, set by the application. */
-  music: Playing | undefined; private parlour: Parlour;
+  music: Playing | undefined; private parlour: Parlour; private saloon: Saloon; private chair: Spot | undefined; private sunk = 0;
   /** Mouth of a person: 0…1 while they are heard, -1 when they are silent. Set by the application. */
   /** Shape of a person's mouth right now, or nothing while they are silent. */
   mouth: (id: string) => Mouth | undefined = () => undefined;
@@ -295,12 +298,14 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
       else { const m = smooth(0.56, 0.88, k), lift = smooth(0.52, 0.76, k); mount = { k, side: tr0.side }; walk = 0; rx = lerp(tr0.to[0], this.sv.x, m); rz = lerp(tr0.to[1], this.sv.z, m); ry = lerp(gy, this.sv.y, lift) + Math.sin(m * Math.PI) * 0.1; ryaw = tr0.kind === 'mount' ? ip.yaw : ip.hyaw; }
     } else if (p.mounted) { ry = this.sv.y; rx = this.sv.x; rz = this.sv.z; ryaw = this.aimK < 0.3 ? ip.hyaw : ip.yaw; }
     if (p.mounted) this.player.phase = 0; else if (playing) this.feet(this.player, rx, rz, walk, dt, true, py);
+    const chair = g.seat ? this.saloon.spotAt(p.position.x, p.position.z) : undefined; if (chair) this.chair = chair; this.sunk += ((chair ? 1 : 0) - this.sunk) * damp(5, dt); if (this.chair && this.sunk > 0.01 && !p.mounted && !tr0) { if (chair) { rx = lerp(rx, chair.x, this.sunk); rz = lerp(rz, chair.z, this.sunk); ryaw += wrapAngle(chair.yaw - ryaw) * this.sunk; } else if (dist2(rx, rz, this.chair.x, this.chair.z) > 1.2) this.sunk = 0; }
     h.root.position.set(rx, ry, rz); h.root.rotation.set(0, ryaw, 0);
     const riding = p.mounted && !tr0; detail(h, true);
     hold(h, p.weaponDrawn && !tr0 ? 'w_' + w.id : '');
-    const say = this.mouth('elias'), dl = g.dialogue?.actor ? g.actors.find((q) => q.id === g.dialogue!.actor) : undefined; poseHuman(h, this.pose({ speed: riding ? 0 : walk, phase: riding ? g.gaitPhase * Math.PI * 2 : this.player.phase * Math.PI * 2, aim: tr0 ? 0 : this.aimK, ride: riding, gait: clamp((hs - 4) / 7, 0, 1.25), ...(riding && !g.downed ? this.tack(hq, h, this.aimK > 0.3 ? (w.long ? 0 : 1) : 2) : {}), wind: this.gust, down: g.downed ? (this.downT = Math.min(1, this.downT + dt)) + 0.01 : (this.downT = 0), long: w.long, reload: g.combat.reloadLeft > 0 ? 1 : 0, dodge: g.combat.dodge / 0.42, turn: this.turn, dir: cs.aim && sp > 0.3 ? wrapAngle(Math.atan2(g.vel[0], g.vel[1]) - ip.yaw) : 0, lean: this.lean, ground: this.heightAt, look: dl && !dl.hidden ? this.faceOf(dl.id, dl.x, dl.z) : undefined, mouth: say, energy: 0.45, tired: p.stamina < 15, talk: !!g.dialogue && !!say, ...(g.seat ? { act: 'sit' as const, seat: true } : {}), mount }), dt);
+    const say = this.mouth('elias'), dl = g.dialogue?.actor ? g.actors.find((q) => q.id === g.dialogue!.actor) : undefined; poseHuman(h, this.pose({ speed: riding ? 0 : walk, phase: riding ? g.gaitPhase * Math.PI * 2 : this.player.phase * Math.PI * 2, aim: tr0 ? 0 : this.aimK, ride: riding, gait: clamp((hs - 4) / 7, 0, 1.25), ...(riding && !g.downed ? this.tack(hq, h, this.aimK > 0.3 ? (w.long ? 0 : 1) : 2) : {}), wind: this.gust, down: g.downed ? (this.downT = Math.min(1, this.downT + dt)) + 0.01 : (this.downT = 0), long: w.long, reload: g.combat.reloadLeft > 0 ? 1 : 0, dodge: g.combat.dodge / 0.42, turn: this.turn, dir: cs.aim && sp > 0.3 ? wrapAngle(Math.atan2(g.vel[0], g.vel[1]) - ip.yaw) : 0, lean: this.lean, ground: this.heightAt, look: dl && !dl.hidden ? this.faceOf(dl.id, dl.x, dl.z) : undefined, mouth: say, energy: 0.45, tired: p.stamina < 15, talk: !!g.dialogue && !!say, ...(g.seat ? { act: 'sit' as const, seat: true, ...(h.root.updateMatrixWorld(), this.saloon.seated(ELIAS, h, chair, 'sit', g, playing ? dt : 0, !!g.dialogue, undefined)) } : {}), mount }), dt);
     if (showPlayer) this.blob(rx, p.mounted ? hy : py, rz, 0.8, 0.8, 0);
     // Entities
+    this.saloon.begin(ip.x, ip.z);
     const seen = new Set<string>(), far = Math.min(this.q.view * 0.5, 190);
     for (const a of g.actors) {
       seen.add(a.id);
@@ -322,11 +327,14 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
           poseHuman(v.h, this.pose({ t: this.t + v.root.id, phase: v.stride * Math.PI * 2, ride: !cart, gait: clamp((mv - 4) / 7, 0, 1), ...(near && !cart ? this.tack(v.q, v.h, 2) : {}), act: cart ? 'sit' : undefined, seat: cart, talk: !!this.mouth(a.id), mouth: this.mouth(a.id) }), dt);
         } else {
           if (playing) this.feet(v, x, z, mv, dt, false, y);
-          const act = a.act ?? '', key = act + a.station; if (key !== v.act) { v.act = key; v.seat = ['sit', 'drink', 'rest', 'write', 'chat', 'stand', 'bar', 'piano', 'cards'].includes(act) && SEATS.some(([sx, sz]) => dist2(sx, sz, a.x, a.z) < 0.55); }
+          const act = a.act ?? '', key = act + a.station; if (key !== v.act) { v.act = key; v.seat = ['sit', 'drink', 'rest', 'write', 'chat', 'stand', 'bar', 'piano', 'cards'].includes(act) && SEATS.some(([sx, sz]) => dist2(sx, sz, a.x, a.z) < 0.55); v.spot = v.seat ? this.saloon.spotAt(a.x, a.z) : undefined; }
           const aim = a.st === 'combat' ? 1 : 0, say = d < 40 ? this.mouth(a.id) : undefined, facing = !!g.dialogueWith(a.id), talk = !!say && facing, busy = !mv && (!facing || v.seat) && (a.st === 'idle' || a.st === 'wander' || a.st === 'travel') ? a.act : undefined;
           const armed = a.hostile || (a.faction === 'law' && s.law.wantedLevel >= 2 && a.id.startsWith('law'));
-          if (near) { hold(v.h, armed ? 'w_ember_six' : toolFor(busy)); load(v.h, !!a.carry && !busy, a.station?.includes(':serve:')); }
-          if (!skip) poseHuman(v.h, this.pose({ speed: mv, phase: v.phase * Math.PI * 2, t: this.t + v.root.id * 0.7, aim, down: a.st === 'defeated' ? Math.max(0.05, a.t) : 0, ...(near && d < 22 ? { ground: this.heightAt } : {}), look: near && d < 14 ? (facing ? this.faceOf('elias', ip.x, ip.z) : this.attention(a, v, d, ip.x, ip.z, (a.snub ?? 0) > g.time)) : undefined, mouth: say, ...(near && d < 14 ? { mood: g.moodOf(a), energy: g.energyOf(a) } : {}), wind: this.gust, hurt: a.hurtT, surrender: a.st === 'surrender', talk, act: busy, seat: v.seat && !!busy, carry: !!a.carry && !busy, ...(busy === 'cards' ? { beat: a.beat } : busy === 'piano' && this.music && this.music.station === a.station ? { hands: this.music.hands } : {}) }), dt);
+          // People at tables, bars and pianos: the chair is drawn up, hands and feet have places of their own
+          const sit = v.seat && !!busy, sp = v.spot; v.tuck += ((sit && sp ? 1 : 0) - v.tuck) * damp(5, dt); if (sp && v.tuck > 0.002) { v.root.position.x += (sp.x - x) * v.tuck; v.root.position.z += (sp.z - z) * v.tuck; if (sit) v.root.rotation.y = v.yaw + wrapAngle(sp.yaw - v.yaw) * v.tuck; }
+          let more: Partial<Pose> | undefined, tool = toolFor(busy); if (near && d < 24 && playing !== undefined) { v.root.updateMatrixWorld(); if (sit) { more = this.saloon.seated(a, v.h, v.spot, busy!, g, playing ? dt : 0, facing || !!say, busy === 'piano' && this.music && this.music.station === a.station ? this.music : undefined); if (more.gR) tool = ''; } else if ((a.act === 'counter' || busy === 'counter') && !mv && !armed) { const bar = this.saloon.barOf(a); if (bar) { const { dx, dz, yaw, rag, ...rest } = this.saloon.keeper(a, v.h, bar, g, playing ? dt : 0, facing); more = rest; tool = rag ? 'rag' : ''; v.root.position.x += dx; v.root.position.z += dz; if (!facing) v.root.rotation.y = v.yaw = yaw; } } }
+          if (near) { hold(v.h, armed ? 'w_ember_six' : tool); load(v.h, !!a.carry && !busy, a.station?.includes(':serve:')); }
+          if (!skip) poseHuman(v.h, this.pose({ speed: mv, phase: v.phase * Math.PI * 2, t: this.t + v.root.id * 0.7, aim, down: a.st === 'defeated' ? Math.max(0.05, a.t) : 0, ...(near && d < 22 ? { ground: this.heightAt } : {}), look: near && d < 14 ? (facing ? this.faceOf('elias', ip.x, ip.z) : this.attention(a, v, d, ip.x, ip.z, (a.snub ?? 0) > g.time)) : undefined, mouth: say, ...(near && d < 14 ? { mood: g.moodOf(a), energy: g.energyOf(a) } : {}), wind: this.gust, hurt: a.hurtT, surrender: a.st === 'surrender', talk, act: busy, seat: v.seat && !!busy, carry: !!a.carry && !busy, ...(more ? { ...more, ...(more.mood && !say ? {} : { mood: near && d < 14 ? g.moodOf(a) : undefined }), ...(facing || (d < 5 && !more.look) ? { look: facing ? this.faceOf('elias', ip.x, ip.z) : this.attention(a, v, d, ip.x, ip.z, false) } : {}), ...(more.speed ? { act: undefined } : {}) } : busy === 'cards' ? { beat: a.beat } : {}) }), dt);
           this.blob(x, y, z, a.st === 'defeated' ? 0.9 : 0.75, a.st === 'defeated' ? 1.9 : 0.75, v.yaw);
           const al = v.root.getObjectByName('alert')!; al.visible = a.st === 'alert' && (a.hostile || a.faction === 'law'); al.rotation.y = this.t * 3;
         }
@@ -344,7 +352,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     }
     for (const [id, v] of this.views) if (!seen.has(id)) { this.kill(v.root); this.views.delete(id); }
     this.blobs.count = this.nb; this.blobs.instanceMatrix.needsUpdate = true;
-    this.parlour.update(g, ip.x, ip.z, dt, this.music, (id) => this.views.get(id)?.h);
+    this.parlour.update(g, ip.x, ip.z, dt, this.music, this.saloon);
     this.objects(g, ip.x, ip.z);
     // Trag i meta
     const tg = playing ? g.target() : undefined;

@@ -97,7 +97,12 @@ export const labelMat = () => (paper ??= litMaterial({ map: labels(), roughness:
  * surroundings along the refracted ray, which costs one lookup instead of a second picture of the whole room.
  */
 export const crystal = litMaterial({ vertexColors: true, roughness: 0.06, transparent: true, depthWrite: false, side: THREE.FrontSide }, 'crystal', (s) => {
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float mt;varying float vMt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMt=mt;');
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float mt;varying float vMt;').replace('#include <begin_vertex>', `#include <begin_vertex>
+vMt=mt;
+#ifdef USE_INSTANCING
+// The surface of a drink stays level however the glass is held
+if((mt==4.||mt==5.)&&position.y>.5){mat3 im=mat3(instanceMatrix);vec3 ax=im[1];float hl=length(ax);ax/=hl;transformed.y+=clamp(-(im*vec3(position.x,0.,position.z)).y/max(.3,ax.y),-hl*.96,.05)/hl;}
+#endif`);
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vMt;').replace('#include <roughnessmap_fragment>', 'int gk=int(vMt+.5);float roughnessFactor=gk==5?.9:gk==4?.12:roughness;')
     .replace('#include <opaque_fragment>', `vec3 gv=normalize(vViewPosition);float gf=pow(1.-clamp(dot(normal,gv),0.,1.),2.6);vec3 back=vec3(0.);
 #if defined(USE_ENVMAP)&&defined(ENVMAP_TYPE_CUBE_UV)
