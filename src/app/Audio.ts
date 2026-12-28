@@ -1,3 +1,4 @@
+import type { Tint } from '../content/voices';
 import type { Settings } from './Settings';
 import type { Gait } from '../systems/Sim';
 import type { StepEvent, Surface } from '../render/Renderer';
@@ -122,19 +123,22 @@ export const SOUNDS: Record<string, Def> = {
 
 /** A recording that is playing: a voice line or a piano piece. It can be moved, muffled, faded and measured. */
 export class Clip {
-  private src: AudioBufferSourceNode; private g: GainNode; private f: BiquadFilterNode; private pan: StereoPannerNode; private an: AnalyserNode; private t0: number; private buf = new Float32Array(512); private vol = 1;
+  private src: AudioBufferSourceNode; private g: GainNode; private f: BiquadFilterNode; private pan: StereoPannerNode | null = null; private space: PannerNode | null = null; private tint: BiquadFilterNode[] = []; private an: AnalyserNode; private t0: number; private buf = new Float32Array(512); private vol = 1;
   done = false; onend: (() => void) | undefined;
-  constructor(private c: AudioContext, readonly buffer: AudioBuffer, out: AudioNode, private rate: number, private from: number, private far: number, private ear: AudioBus) {
-    this.src = c.createBufferSource(); this.src.buffer = buffer; this.src.playbackRate.value = rate; this.g = c.createGain(); this.f = c.createBiquadFilter(); this.f.type = 'lowpass'; this.f.frequency.value = 18000; this.f.Q.value = 0.4; this.pan = c.createStereoPanner(); this.an = c.createAnalyser(); this.an.fftSize = 512;
-    this.src.connect(this.an); this.src.connect(this.f); this.f.connect(this.g); this.g.connect(this.pan); this.pan.connect(out); this.t0 = c.currentTime; this.src.onended = () => this.release(true); this.src.start(0, from);
+  constructor(private c: AudioContext, readonly buffer: AudioBuffer, out: AudioNode, private rate: number, private from: number, private far: number, private ear: AudioBus, tint?: Tint) {
+    this.src = c.createBufferSource(); this.src.buffer = buffer; this.src.playbackRate.value = rate; this.g = c.createGain(); this.f = c.createBiquadFilter(); this.f.type = 'lowpass'; this.f.frequency.value = 18000; this.f.Q.value = 0.4; this.an = c.createAnalyser(); this.an.fftSize = 512;
+    this.src.connect(this.an); let at: AudioNode = this.src; if (tint) for (const [type, f, gain] of [['lowshelf', 220, tint.low], ['peaking', tint.at, tint.mid], ['highshelf', 4200, tint.high]] as const) { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.gain.value = gain; b.Q.value = 0.8; at.connect(b); at = b; this.tint.push(b); } at.connect(this.f); this.f.connect(this.g);
+    // Voices and music stand somewhere in space: heard through a model of the head, so that behind differs from in front. Distance is applied by hand
+    if (typeof c.createPanner === 'function') { const s = (this.space = c.createPanner()); s.panningModel = 'HRTF'; s.distanceModel = 'linear'; s.rolloffFactor = 0; s.positionX.value = 0; s.positionZ.value = -1; this.g.connect(s); s.connect(out); } else { this.pan = c.createStereoPanner(); this.g.connect(this.pan); this.pan.connect(out); }
+     this.t0 = c.currentTime; this.src.onended = () => this.release(true); this.src.start(0, from);
   }
-  private release(natural: boolean) { if (this.done) return; this.done = true; for (const n of [this.src, this.f, this.g, this.pan, this.an]) n.disconnect(); if (natural) this.onend?.(); }
+  private release(natural: boolean) { if (this.done) return; this.done = true; for (const n of [this.src, ...this.tint, this.f, this.g, this.pan, this.space, this.an]) n?.disconnect(); if (natural) this.onend?.(); }
   /** Seconds of the recording that have been heard. */
   get time() { return Math.min(this.buffer.duration, this.from + (this.c.currentTime - this.t0) * this.rate); }
   /** Where it comes from. `muffle` 0…1 closes the filter for walls between the source and the listener. */
   place(x: number, z: number, gain = 1, muffle = 0, floor = 0, now = false) {
-    const p = this.ear.place(x, z, this.far), t = this.c.currentTime, k = now ? 0.005 : 0.12; this.vol = Math.max(floor, p.vol) * gain;
-    if (now) { this.g.gain.value = this.vol; this.pan.pan.value = p.pan; this.f.frequency.value = 18000 * (1 - muffle) ** 3 + 420; } else { this.g.gain.setTargetAtTime(this.vol, t, k); this.pan.pan.setTargetAtTime(p.pan, t, k); this.f.frequency.setTargetAtTime(18000 * (1 - muffle) ** 3 + 420, t, 0.2); }
+    const p = this.ear.place(x, z, this.far), t = this.c.currentTime, k = now ? 0.005 : 0.12; this.vol = Math.max(floor, p.vol) * gain; const s = this.space, near = Math.min(1, p.d / 1.6), sx = Math.sin(p.a) * near, sz = -(1 - near + Math.cos(p.a) * near); if (s) for (const [q, v] of [[s.positionX, sx], [s.positionZ, sz]] as const) { if (now) q.value = v; else q.setTargetAtTime(v, t, k); }
+    if (now) { this.g.gain.value = this.vol; if (this.pan) this.pan.pan.value = p.pan; this.f.frequency.value = 18000 * (1 - muffle) ** 3 + 420; } else { this.g.gain.setTargetAtTime(this.vol, t, k); this.pan?.pan.setTargetAtTime(p.pan, t, k); this.f.frequency.setTargetAtTime(18000 * (1 - muffle) ** 3 + 420, t, 0.2); }
   }
   /** Loudness right now, 0…1, for the jaw. */
   level(): number { if (this.done) return 0; this.an.getFloatTimeDomainData(this.buf); let s = 0; for (const v of this.buf) s += v * v; return Math.min(1, Math.sqrt(s / this.buf.length) * 5.5); }
@@ -191,9 +195,9 @@ export class AudioBus {
   duck(on: boolean) { if (this.ctx) this.duckG.gain.setTargetAtTime(on ? 0.38 : 1, this.ctx.currentTime, on ? 0.12 : 0.5); }
   room(k: number) { if (!this.ctx || Math.abs(k - this.inside) < 0.02) return; this.inside = k; this.roomG.gain.setTargetAtTime(k * 0.5, this.ctx.currentTime, 0.25); }
   decode(b: ArrayBuffer): Promise<AudioBuffer> { return this.ctx ? this.ctx.decodeAudioData(b) : Promise.reject(new Error('no audio')); }
-  clip(buffer: AudioBuffer, bus: 'voice' | 'talk' | 'music', o: { rate?: number; from?: number; far?: number } = {}): Clip | undefined {
+  clip(buffer: AudioBuffer, bus: 'voice' | 'talk' | 'music', o: { rate?: number; from?: number; far?: number; tint?: Tint | undefined } = {}): Clip | undefined {
     if (!this.ctx) return undefined; for (const c of this.clips) if (c.done) this.clips.delete(c);
-    const k = new Clip(this.ctx, buffer, this.bus[bus], o.rate ?? 1, o.from ?? 0, o.far ?? 14, this); this.clips.add(k); return k;
+    const k = new Clip(this.ctx, buffer, this.bus[bus], o.rate ?? 1, o.from ?? 0, o.far ?? 14, this, o.tint); this.clips.add(k); return k;
   }
   /** Ends every recording, for example when a session is left. */
   silence() { for (const c of this.clips) c.stop(0.08); this.clips.clear(); this.duck(false); }
@@ -203,15 +207,15 @@ export class AudioBus {
     s.connect(b); b.connect(g); g.connect(this.bus.amb); s.start(0, Math.random()); this.loops[id] = g;
   }
   /** Loudness and stereo position of a point, relative to the camera's heading. */
-  place(x: number, z: number, far: number): { vol: number; pan: number } {
+  place(x: number, z: number, far: number): { vol: number; pan: number; d: number; /** Angle from straight ahead, to the right. */ a: number } {
     const dx = x - this.ear.x, dz = z - this.ear.z, d = Math.hypot(dx, dz), vol = 1 / (1 + (d / (far * 0.42)) ** 2);
     const right = -Math.cos(this.ear.yaw) * dx + Math.sin(this.ear.yaw) * dz; // desno od pogleda
-    return { vol: d > far * 2.4 ? 0 : vol, pan: d < 0.8 ? 0 : Math.max(-0.85, Math.min(0.85, (right / d) * Math.min(1, d / 6))) };
+    return { vol: d > far * 2.4 ? 0 : vol, pan: d < 0.8 ? 0 : Math.max(-0.85, Math.min(0.85, (right / d) * Math.min(1, d / 6))), d, a: Math.atan2(right, Math.sin(this.ear.yaw) * dx + Math.cos(this.ear.yaw) * dz) };
   }
   play(id: string, at?: { x: number; z: number }, e: Partial<Emit> = {}, gain = 1) {
     const d = SOUNDS[id], c = this.ctx;
     if (!d || !c || this.quiet || c.state !== 'running' || this.set().mute) return;
-    const p = at ? this.place(at.x, at.z, d.far ?? 20) : { vol: 1, pan: 0 }, vol = p.vol * gain, t = c.currentTime;
+    const p = at ? this.place(at.x, at.z, d.far ?? 20) : { vol: 1, pan: 0, d: 0, a: 0 }, vol = p.vol * gain, t = c.currentTime;
     if (vol < 0.02) return;
     const k = id + (e.surf ?? '');
     if (d.gap && t - (this.last.get(k) ?? -9) < d.gap) return;

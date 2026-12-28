@@ -1,4 +1,4 @@
-import { clipKey, compose, rateOf, reply, voiceOf } from '../content/voices';
+import { clipKey, compose, rateOf, reply, tintOf, voiceOf } from '../content/voices';
 import type { Look } from '../content/npcs';
 import type { Mouth } from '../render/human';
 import { fileBytes, fileUrl } from '../render/material';
@@ -51,14 +51,17 @@ export class Speech {
   /* ── Foreground ── */
   /** What Elias answers. It is heard first; the next line of the other person follows it. */
   /** Recordings are used when the sentence exists; otherwise the subtitle stays alone. */
-  answer(label: string, at?: Talker['at']) { const t = reply(label); this.pending = t ? { text: t, who: { id: 'elias', at } } : null; }
+  answer(label: string, at?: Talker['at'], exact = false) { const t = exact ? label : reply(label); this.pending = t ? { text: t, who: { id: 'elias', at } } : null; }
   /** Starts the line of a new node of a conversation. */
   line(who: Talker | null, text: string) {
     const q: Utter[] = [], mk = (w: Talker, t: string) => { const parts = this.bank ? compose(t, voiceOf(w.id, w.look), this.has) : []; if (parts.some((p) => p.key)) q.push({ who: w, text: t, parts, i: 0 }); else this.stats.missing++; };
     const p = this.pending; this.pending = null; if (p) mk(p.who, p.text); if (who) mk(who, text); this.begin(q); this.mime = who && !this.queue.length ? { id: who.id, t: 0, track: trackOfText(text) } : null;
   }
   /** The conversation is over; a last answer may still be finished. */
-  close() { const p = this.pending; this.pending = null; if (p && this.bank && this.on()) { const parts = compose(p.text, 'elias', this.has); if (parts[0]?.key) { this.begin([{ who: p.who, text: p.text, parts, i: 0 }]); this.phase = 'exiting'; return; } } this.stop(); }
+  close(last?: { who: Talker; text: string }) {
+    const p = this.pending, q: Utter[] = []; this.pending = null; if (this.bank && this.on()) for (const u of [p, last]) { if (!u) continue; const parts = compose(u.text, voiceOf(u.who.id, u.who.look), this.has); if (parts[0]?.key) q.push({ who: u.who, text: u.text, parts, i: 0 }); }
+    if (q.length) { this.begin(q); this.phase = 'exiting'; } else this.stop();
+  }
   private begin(q: Utter[]) {
     this.token++; this.now?.clip?.stop(0.06); this.now = null; this.held = null; this.queue = this.on() && this.set().dialogue > 0 ? q : []; this.phase = this.queue.length ? 'entering' : 'awaitingChoice'; this.autoT = 0;
     if (this.queue.length) { for (const s of this.side) s.clip.stop(0.25); this.side = []; this.audio.duck(true); } this.next();
@@ -70,12 +73,14 @@ export class Speech {
     if (this.phase !== 'exiting') this.phase = 'speaking'; const cur: NonNullable<Speech['now']> = { u, wait: 0 }; this.now = cur; this.onChange();
     if (!part.key) { cur.wait = 0.35 + part.text.length * 0.034; return; } // no recording for this part: leave time to read it
     void this.buffer(part.key).then((b) => {
-      if (tk !== this.token || this.now !== cur) return; const c = this.audio.clip(b, 'voice', { rate: rateOf(u.who.id), from, far: 16 }); if (!c) { this.skip(); return; }
+      if (tk !== this.token || this.now !== cur) return; const c = this.audio.clip(b, 'voice', { rate: rateOf(u.who.id), from, far: 16, tint: tintOf(u.who.id) }); if (!c) { this.skip(); return; }
       this.stats.started++; cur.clip = c; this.seat(c, u.who, true); c.onend = () => { if (tk === this.token && this.now === cur) { u.i++; this.next(); } };
       const n = u.parts[u.i + 1] ?? this.queue[1]?.parts[0]; if (n?.key) void this.buffer(n.key).catch(() => undefined);
     }).catch(() => { if (tk === this.token && this.now === cur) { this.stats.missing++; u.i++; this.next(); } });
   }
-  private seat(c: Clip, who: Talker, now = false) { const p = who.at?.(); if (p) c.place(p.x, p.z, 1, 0, 0.62, now); }
+  private seat(c: Clip, who: Talker, now = false) { const p = who.at?.(); if (p) c.place(p.x, p.z, 1, this.wall(p.x, p.z) * 0.6, 0.62, now); }
+  /** How much of a wall stands between the listener and a point, 0…1. */
+  wall: (x: number, z: number) => number = () => 0;
   /** Ends the current line. Returns false when nobody was speaking. */
   skip(): boolean { if (!this.now) return false; this.stats.skipped++; this.token++; this.now.clip?.stop(0.06); this.now = null; this.queue.shift(); this.next(); return true; }
   stop() { this.token++; this.queue = []; this.now?.clip?.stop(0.08); this.now = null; this.held = null; this.pending = null; this.mime = null; this.phase = 'idle'; this.audio.duck(false); this.onChange(); }
@@ -93,13 +98,13 @@ export class Speech {
   /* ── Remarks in passing ── */
   remark(who: Talker, text: string): boolean {
     const k = clipKey(voiceOf(who.id, who.look), text); if (!this.on() || this.hush || this.now || this.side.length > 1 || this.set().ambientVoice <= 0 || !this.has(k)) return false; const tk = this.token;
-    void this.buffer(k).then((b) => { if (tk !== this.token || this.now || this.hush) return; const c = this.audio.clip(b, 'talk', { rate: rateOf(who.id), far: 9 }); if (!c) return; const p = who.at?.(); if (p) c.place(p.x, p.z, 0.9, 0, 0, true); this.stats.remarks++; this.side.push({ id: who.id, key: k, clip: c, at: who.at }); }).catch(() => undefined);
+    void this.buffer(k).then((b) => { if (tk !== this.token || this.now || this.hush) return; const c = this.audio.clip(b, 'talk', { rate: rateOf(who.id), far: 9, tint: tintOf(who.id) }); if (!c) return; const p = who.at?.(); if (p) c.place(p.x, p.z, 0.9, this.wall(p.x, p.z), 0, true); this.stats.remarks++; this.side.push({ id: who.id, key: k, clip: c, at: who.at }); }).catch(() => undefined);
     return true;
   }
   update(dt: number) {
     if (this.mime && !this.hush && (this.mime.t += dt) > this.mime.track.end) this.mime = null;
     const n = this.now; if (n && !this.hush) { if (n.clip) this.seat(n.clip, n.u.who); else if (n.wait > 0 && (n.wait -= dt) <= 0) { n.u.i++; this.next(); } }
-    for (const s of this.side) { const p = s.at?.(); if (p) s.clip.place(p.x, p.z, 0.9); } this.side = this.side.filter((s) => !s.clip.done);
+    for (const s of this.side) { const p = s.at?.(); if (p) { const w = this.wall(p.x, p.z); s.clip.place(p.x, p.z, 0.9 - w * 0.35, w * 0.8); } } this.side = this.side.filter((s) => !s.clip.done);
     if (this.phase === 'awaitingChoice' && this.set().autoAdvance && !this.hush) { const o = this.autoT; this.autoT += dt; if (o < 0.7 && this.autoT >= 0.7) this.onAuto(); }
   }
   /** Shape of a person's mouth right now, or nothing when they are silent. Recordings bring their own shapes; lines without one are mouthed from the words. */

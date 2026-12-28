@@ -14,7 +14,7 @@ export interface Actor {
   stuckT: number; tries: number; downT: number; home: [number, number, number]; looted: boolean; poi: string; range: number; dmg: number; moveT: number;
   /** Daily life (1.1). */
   folk?: boolean; act?: Act; carry?: boolean; station?: string; goal?: 'station' | 'stroll' | 'home'; block?: number; leg?: number; legT?: number; /** Movement of the moment at a card table: which gesture, and how far it is, 0…1. */ beat?: { k: 'deal' | 'play' | 'show' | 'take'; t: number }; face?: number | undefined; barkT?: number;
-  pen?: number; ride?: 'horse' | 'cart';
+  pen?: number; ride?: 'horse' | 'cart'; /** Until when somebody who refused to talk keeps looking away. */ snub?: number;
 }
 export interface Intent { mx: number; mz: number; sprint: boolean; aim: boolean; aimYaw: number; walk?: boolean }
 export const NO_INTENT: Intent = { mx: 0, mz: 0, sprint: false, aim: false, aimYaw: 0 };
@@ -23,6 +23,8 @@ export interface SimEvents {
   toast: { text: string; kind: ToastKind };
   ui: { kind: 'shop' | 'stable' | 'cards' | 'lodging' | 'meals'; arg: string };
   dialogue: { open: boolean };
+  /** Last words of the other person, spoken while Elias turns to go. */
+  parting: { id: string; name: string; text: string };
   shot: { from: [number, number, number]; to: [number, number, number]; hit: 'none' | 'wall' | 'actor'; by: string; long: boolean };
   hit: { id: string };
   sfx: { id: string; x?: number; z?: number };

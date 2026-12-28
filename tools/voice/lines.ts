@@ -7,6 +7,7 @@ import { NPC, NPCS, type NpcDef } from '../../src/content/npcs';
 import { OBJECTS } from '../../src/content/objects';
 import { CONCERNS, ENDING_TALK, FREIGHT_AFTER, FREIGHT_TALK, TOWN_TALK } from '../../src/content/townTalk';
 import { VOICES, clipKey, isWoman, reply, spoken, stranger, voiceOf } from '../../src/content/voices';
+import { recordings } from '../../src/content/persona';
 import { POIS } from '../../src/world/worldDefinition';
 
 interface Line { lineId: string; voice: string; characterId: string; text: string; context: string; tier: 1 | 2 | 3 }
@@ -41,6 +42,7 @@ for (const d of all) {
 for (const t of literals(dynamicNode).concat(["Tell me about this town."])) if (/^(Something else|Goodbye|Where would I|Mark it|Where else|Give me half|I hear you|I was wrong|Where can I settle|Never mind|Put \$3|Share a|Tell me)/.test(t)) answer(t, 'everyday talk', 2);
 for (const t of ['Introduce yourself.', 'What is it like out here?', 'Can you give me directions?', 'Is there any work around here?', 'Any news?', 'Is something troubling you?', 'I would like to make amends.', 'Let me ask you something.', 'Show me your goods.', 'Goodbye.', 'A bed for the night', 'Something to eat', 'A general store', 'A doctor', 'A stable', 'A gunsmith', 'The sheriff or the court', 'The post office or the stage', ...POIS.map((p) => `Tell me about ${p.name}.`)]) answer(t, 'everyday talk', 2);
 for (const l of Object.values(BARKS)) for (const t of l) for (const v of ['m1', 'm2', 'm3', 'm4', 'm5', 'w1', 'w2', 'w3', 'w4']) add(v, 'passer-by', t, 'remark in passing', 3);
+for (const [v, t, what] of recordings(Object.keys(VOICES) as (keyof typeof VOICES)[])) add(v, v === 'elias' ? 'elias' : 'everyday', t, what, 3);
 void isWoman;
 const L = [...out.values()], chars = (q: Line[]) => q.reduce((a, l) => a + l.text.length, 0);
 writeFileSync(process.env['OUT']!, JSON.stringify({ voices: VOICES, lines: L }));

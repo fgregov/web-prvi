@@ -47,6 +47,10 @@ export function voiceOf(id: string, look?: NpcDef['look'] | undefined): VoiceId 
 /** Small shift of pitch and pace, so that two people who share a voice are still two people. */
 export const rateOf = (id: string): number => (id === 'elias' || CASTING[id] === (id as VoiceId) ? 1 : id === 'fgrant' ? 1.06 : 0.955 + (hashStr('rate:' + id) % 90) / 1000);
 
+/** Size of the chest and the mouth: a gentle filter that gives each person their own timbre. */
+export const tintOf = (id: string): Tint | undefined => { if (id === 'elias' || CASTING[id] === (id as VoiceId)) return undefined; const h = hashStr('tint:' + id); return { low: ((h % 13) - 6) * 0.7, mid: (((h >> 4) % 13) - 6) * 0.75, at: 900 + ((h >> 8) % 12) * 160, high: (((h >> 12) % 9) - 5) * 0.9 }; };
+export interface Tint { low: number; mid: number; at: number; high: number }
+
 /** What is actually said: marks, prices in brackets and stage directions are left out. */
 export const spoken = (t: string): string => t.replace(/^◆\s*/, '').replace(/\s*\([^)]*\)/g, '').replace(/[“”]/g, '"').replace(/’/g, "'").replace(/\s+/g, ' ').trim();
 /** Menu labels that describe an action are spoken as a person would say them. */

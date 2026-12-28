@@ -101,9 +101,11 @@ export function validateSave(raw: unknown): GameSave {
   one(x, 'outcome', ['', 'formalInquiry', 'publicExposure', 'negotiatedAccord', 'incompleteAccountability']); one(x, 'support', ['', 'markets', 'records', 'roads']); one(x, 'archive', ['', 'towns', 'mercy']); one(x, 'endingId', ['', 'fairer', 'accord', 'costly', 'long_road']);
   bool(x, 'alliance'); bool(x, 'completed'); if (x['completed'] !== (x['endingId'] !== '')) fail('Invalid expansion record.');
   strs(r['met'], 'met', 600); strs(r['topics'], 'topics', 100);
+  // Added in 1.4 without a new schema: a save that has never heard of it stays valid and simply has no memories yet
+  if (r['people'] !== undefined) map(r['people'], 'people', 900, (x, k) => { if (k.length > 60) fail('Invalid value: people.'); const o = rec(x, k); num(o, 'r', -100, 100, true); num(o, 'day', -1, 1e6, true); num(o, 'n', 0, 1e5, true); num(o, 'ill', 0, 1e5, true); });
   const s = r as unknown as GameSave;
   if (checksum(s) !== s.checksum) fail('The integrity check failed. The file is damaged or has been altered.');
-  return structuredClone(s);
+  const out = structuredClone(s); out.people ??= {}; return out;
 }
 /** Rules added with schema 2. */
 function validateV2(r: Rec): void {

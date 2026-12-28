@@ -348,7 +348,7 @@ export class Screens {
   dialogue() {
     const g = this.app.sim, d = g?.dialogue, sp = this.app.speech, now = sp.current, st = this.app.settings, look = ` sub-${st.subSize}` + (st.subBack ? '' : ' bare');
     // The last answer may still be heard while Elias walks away
-    const last = !d && now && st.subtitles ? now.text : ''; if (last !== (this.tail?.dataset['t'] ?? '')) { this.tail?.remove(); this.tail = null; if (last) { this.tail = h('p', { class: 'tail' + look, role: 'status', data: { t: last } }, h('b', {}, 'Elias Reed '), last); this.root.append(this.tail); } }
+    const last = !d && now && st.subtitles ? now.text : ''; if (last !== (this.tail?.dataset['t'] ?? '')) { this.tail?.remove(); this.tail = null; if (last) { this.tail = h('p', { class: 'tail' + look, role: 'status', data: { t: last } }, h('b', {}, (now!.id === 'elias' ? 'Elias Reed' : g?.actor(now!.id)?.name ?? '') + ' '), last); this.root.append(this.tail); } }
     if (!g || !d) { this.talk?.remove(); this.talk = null; this.talkKey = ''; return; }
     if (now?.id === 'elias') { // his answer comes first, then the other person goes on
       const key = 'elias|' + now.text; if (key === this.talkKey && this.talk) return; this.talkKey = key; this.talk?.remove();
@@ -359,9 +359,9 @@ export class Screens {
     if (key === this.talkKey && this.talk) return;
     this.talkKey = key; this.talk?.remove();
     const who = NPC[d.node.who]?.name ?? d.node.who, note = !d.actor;
-    this.talk = h('section', { class: 'talk' + (note ? ' note' : '') + look, role: 'dialog', 'aria-label': who }, h('h2', {}, who), !hide && h('p', { class: 'line' }, text), h('ol', {}, cs.map((c, i) => h('li', {}, h('button', { disabled: !!c.why, click: () => this.pick(i) }, h('b', {}, String(i + 1)), h('span', {}, c.c.t, c.why && h('small', {}, c.why)))))), voiced && h('button', { class: 'skip', click: () => sp.skip() }, 'Skip voice ', kbd(keyName(st.keys.interact))));
+    this.talk = h('section', { class: 'talk' + (note ? ' note' : '') + look, role: 'dialog', 'aria-label': who }, h('h2', {}, who), !hide && h('p', { class: 'line' }, text), h('ol', { class: cs.length > 5 ? 'many' : '' }, cs.map((c, i) => h('li', { class: c.c.chip ? 'chip' : '' }, h('button', { disabled: !!c.why, click: () => this.pick(i) }, h('b', {}, String(i + 1)), h('span', {}, c.c.t, c.why && h('small', {}, c.why)))))), voiced && h('button', { class: 'skip', click: () => sp.skip() }, 'Skip voice ', kbd(keyName(st.keys.interact))));
     this.root.append(this.talk); this.talk.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
   }
-  pick(i: number) { const g = this.app.sim; if (!g?.dialogue) return; const sp = this.app.speech; if (sp.current?.id === 'elias') { sp.skip(); return; } const c = g.choices()[i]; if (!c || c.why) return; sp.answer(typeof c.c.t === 'string' ? c.c.t : '', () => g.s.player.position); g.choose(i); if (g.dialogue === null) sp.close(); this.app.audio.play('talk'); this.dialogue(); }
+  pick(i: number) { const g = this.app.sim; if (!g?.dialogue) return; const sp = this.app.speech; if (sp.current?.id === 'elias') { sp.skip(); return; } const c = g.choices()[i]; if (!c || c.why) return; sp.answer(c.c.say ?? c.c.t, () => g.s.player.position, !!c.c.say); g.choose(i); if (g.dialogue === null) sp.close(); this.app.audio.play('talk'); this.dialogue(); }
   fade(text: string) { const e = h('div', { class: 'fade', role: 'status' }, h('p', {}, text)); this.root.append(e); setTimeout(() => e.remove(), 2300); }
 }

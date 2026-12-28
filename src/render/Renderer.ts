@@ -256,7 +256,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     return { feet: [at(0.335, 0.94, 0), at(-0.335, 0.94, 0)], ...(n > 0 ? { gL: g(1) } : {}), ...(n > 1 ? { gR: g(-1) } : {}) };
   }
   /** People notice whoever walks past: some look up for a moment, some look away. */
-  private attention(a: Actor, v: View, d: number, px: number, pz: number): [number, number, number] | undefined { if (d > 7 || a.st === 'combat') return undefined; const n = Math.sin(this.t * 0.37 + v.root.id * 1.7) + Math.sin(this.t * 0.83 + v.root.id); return n > (d < 3 ? -0.2 : 0.7) ? this.faceOf('elias', px, pz) : undefined; }
+  private attention(a: Actor, v: View, d: number, px: number, pz: number, snub: boolean): [number, number, number] | undefined { if (snub) { const w = Math.atan2(px - v.x, pz - v.z) + 1.9; return [v.x + Math.sin(w) * 3, this.w.ground(v.x, v.z) + 1.3, v.z + Math.cos(w) * 3]; } if (d > 7 || a.st === 'combat') return undefined; const n = Math.sin(this.t * 0.37 + v.root.id * 1.7) + Math.sin(this.t * 0.83 + v.root.id); return n > (d < 3 ? -0.2 : 0.7) ? this.faceOf('elias', px, pz) : undefined; }
   render(g: Sim, alpha: number, dt: number, cs: CamState, playing: boolean, showPlayer = true) {
     this.t += dt;
     const s = g.s, p = s.player, ip = g.interp(playing ? alpha : 1), py = this.w.ground(ip.x, ip.z);
@@ -317,7 +317,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
           const aim = a.st === 'combat' ? 1 : 0, say = d < 40 ? this.mouth(a.id) : undefined, facing = !!g.dialogueWith(a.id), talk = !!say && facing, busy = !mv && (!facing || v.seat) && (a.st === 'idle' || a.st === 'wander' || a.st === 'travel') ? a.act : undefined;
           const armed = a.hostile || (a.faction === 'law' && s.law.wantedLevel >= 2 && a.id.startsWith('law'));
           if (near) { hold(v.h, armed ? 'w_ember_six' : toolFor(busy)); load(v.h, !!a.carry && !busy, a.station?.includes(':serve:')); }
-          if (!skip) poseHuman(v.h, this.pose({ speed: mv, phase: v.phase * Math.PI * 2, t: this.t + v.root.id * 0.7, aim, down: a.st === 'defeated' ? Math.max(0.05, a.t) : 0, ...(near && d < 22 ? { ground: this.heightAt } : {}), look: near && d < 14 ? (facing ? this.faceOf('elias', ip.x, ip.z) : this.attention(a, v, d, ip.x, ip.z)) : undefined, mouth: say, hurt: a.hurtT, surrender: a.st === 'surrender', talk, act: busy, seat: v.seat && !!busy, carry: !!a.carry && !busy, ...(busy === 'cards' ? { beat: a.beat } : busy === 'piano' && this.music && this.music.station === a.station ? { hands: this.music.hands } : {}) }), dt);
+          if (!skip) poseHuman(v.h, this.pose({ speed: mv, phase: v.phase * Math.PI * 2, t: this.t + v.root.id * 0.7, aim, down: a.st === 'defeated' ? Math.max(0.05, a.t) : 0, ...(near && d < 22 ? { ground: this.heightAt } : {}), look: near && d < 14 ? (facing ? this.faceOf('elias', ip.x, ip.z) : this.attention(a, v, d, ip.x, ip.z, (a.snub ?? 0) > g.time)) : undefined, mouth: say, ...(near && d < 14 ? { mood: g.moodOf(a), energy: g.energyOf(a) } : {}), wind: this.gust, hurt: a.hurtT, surrender: a.st === 'surrender', talk, act: busy, seat: v.seat && !!busy, carry: !!a.carry && !busy, ...(busy === 'cards' ? { beat: a.beat } : busy === 'piano' && this.music && this.music.station === a.station ? { hands: this.music.hands } : {}) }), dt);
           this.blob(x, y, z, a.st === 'defeated' ? 0.9 : 0.75, a.st === 'defeated' ? 1.9 : 0.75, v.yaw);
           const al = v.root.getObjectByName('alert')!; al.visible = a.st === 'alert' && (a.hostile || a.faction === 'law'); al.rotation.y = this.t * 3;
         }
@@ -393,7 +393,8 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
       // While Elias answers, the picture turns to him, unless there is no room behind the other person
       const rev = back && k > 0.6, qx = rev ? ox : x, qz = rev ? oz : z, rx2 = x - ux * 0.62 - uz * 0.52, rz2 = z - uz * 0.62 + ux * 0.52, k2 = rev ? k : back ? Math.max(0.2, this.w.col.ray(x, y + 1.75, z, rx2, y + 1.8, rz2) - 0.12) : k, fx = rev || !back ? ex : rx2, fz = rev || !back ? ez : rz2;
       this.cam.position.set(qx + (fx - qx) * k2, y + 1.82, qz + (fz - qz) * k2); this.camPos.copy(this.cam.position);
-      if (rev) this.cam.lookAt(x, y + 1.36, z); else { const f = this.views.get(dlg.id)?.h, hd = f?.near1 ? f.bones[B.head]!.getWorldPosition(this.tv).y - 0.2 : this.w.ground(dlg.x, dlg.z) + 1.36; this.talkY += (hd - this.talkY) * (Math.abs(hd - this.talkY) > 0.6 ? 1 : damp(6, dt)); this.cam.lookAt(dlg.x, this.talkY, dlg.z); }
+      if (rev) this.cam.lookAt(x, y + 1.36, z); else { const f = this.views.get(dlg.id)?.h, hd = f?.near1 ? f.bones[B.head]!.getWorldPosition(this.tv).y - (this.cam.aspect > 1.25 ? 0.02 : 0.2) : this.w.ground(dlg.x, dlg.z) + 1.36; this.talkY += (hd - this.talkY) * (Math.abs(hd - this.talkY) > 0.6 ? 1 : damp(6, dt)); this.cam.lookAt(dlg.x, this.talkY, dlg.z); }
+      if (this.cam.aspect > 1.25) { this.cam.updateMatrixWorld(); this.cam.rotateY(-0.13); this.cam.rotateX(0.02); }
     } else this.cam.lookAt(this.cam.position.x - dx * 10, this.cam.position.y - dy * 10, this.cam.position.z - dz * 10);
     const f = dlg ? 36 : cs.aim ? 44 : lerp(54 + this.paceK * 3, 57 + horseK * 8, rk) + ik * 6;
     this.fov = lerp(this.fov, f, damp(7, dt));

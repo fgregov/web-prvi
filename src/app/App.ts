@@ -31,7 +31,7 @@ interface Tut { text: string; keys: string[]; done: (g: Sim) => boolean }
 export class App {
   settings = loadSettings();
   audio = new AudioBus(() => this.settings);
-  speech = new Speech(this.audio, () => this.settings);
+  private parting: { id: string; name: string; text: string } | null = null; speech = new Speech(this.audio, () => this.settings);
   music = new Music(this.audio, () => this.settings);
   input: Input; screens: Screens; hud!: Hud; touch: Touch;
   saves!: SaveManager; sim: Sim | null = null; mapImage!: HTMLCanvasElement;
@@ -106,7 +106,8 @@ export class App {
     g.bus.on('ui', (e) => { if (e.kind === 'shop') this.screens.shop(e.arg); else if (e.kind === 'stable') this.screens.stable(); else if (e.kind === 'lodging') this.screens.lodging(e.arg); else if (e.kind === 'meals') this.screens.meals(e.arg); else this.screens.cards(); });
     g.bus.on('bark', (e) => { const a = g.actors.find((q) => q.id === e.id); if (!a || !this.settings.barks) return; const heard = this.speech.remark({ id: e.id, look: a.def?.look, at: () => a }, e.text); if (!heard) this.audio.play('bark', a); if (!heard || this.settings.subtitles) this.hud.bark(e.id, e.name, e.text); });
     g.life.density = this.settings.quality;
-    g.bus.on('dialogue', (e) => { if (e.open) this.speech.line(this.talker(g), g.dialogueText()); else this.speech.close(); this.screens.dialogue(); this.modalChanged(); });
+    g.bus.on('parting', (e) => { this.parting = e; });
+    g.bus.on('dialogue', (e) => { const b = this.parting; this.parting = null; if (e.open) this.speech.line(this.talker(g), g.dialogueText()); else { const a = b && g.actors.find((q) => q.id === b.id); this.speech.close(a && b ? { who: { id: a.id, look: a.def?.look, at: () => a }, text: b.text } : undefined); if (a && b && (this.settings.subtitles || !this.speech.current)) this.hud.bark(b.id, b.name, b.text); } this.screens.dialogue(); this.modalChanged(); });
     g.bus.on('downed', () => { this.screens.closeAll(); this.screens.downed(); });
     g.bus.on('ending', (e) => setTimeout(() => { if (this.sim !== g) return; if (e.id.startsWith('x_')) this.screens.frontierEnding(e.id.slice(2) as ExpansionEndingId); else this.screens.ending(e.id as EndingId); }, 350));
     g.bus.on('fade', (e) => this.screens.fade(e.text));
@@ -251,7 +252,7 @@ export class App {
     this.hud.placeBarks((id) => this.r.screenOf(id));
     if (!paused) this.workSounds(g, dt);
     const p = g.s.player.position, bd = g.world.buildingAt(p.x, p.z), inside = !!bd, hr = g.hour(), rv = Math.abs(g.world.terrain.riverAt(p.x, p.z)), day = hr > 6 && hr < 22, k = paused ? 0.25 : 1;
-    this.audio.listener(p.x, p.z, this.input.yaw);
+    this.audio.listener(p.x, p.z, this.input.yaw); this.speech.wall = (x, z) => (g.world.los(x, z, p.x, p.z, 1.6, 1.6) ? 0 : g.world.buildingAt(x, z)?.id === bd?.id ? 0.45 : 1);
     const poi = g.nav.poiFor(p.x, p.z), town = poi && (poi.kind === 'town' || poi.kind === 'village') ? Math.max(0, 1 - dist2(p.x, p.z, poi.x, poi.z) / (poi.r * 1.3)) : 0, farm = poi?.kind === 'farm' ? Math.max(0, 1 - dist2(p.x, p.z, poi.x, poi.z) / (poi.r * 1.3)) : 0;
     // The hum of a saloon follows the people who are really in it
     if ((this.roomT -= dt) <= 0) { this.roomT = 1; this.bar = BUILDINGS.filter((b) => b.kind === 'salon' || b.kind === 'tavern').map((b) => ({ b, d: dist2(p.x, p.z, b.x, b.z), n: 0 })).sort((a, b) => a.d - b.d)[0]!; const q = this.bar; if (q.d < 40) q.n = Math.min(1, g.actors.filter((a) => a.kind === 'human' && !a.hidden && Math.abs(a.x - q.b.x) < 10 && Math.abs(a.z - q.b.z) < 10 && g.world.buildingAt(a.x, a.z)?.id === q.b.id).length / 12); }

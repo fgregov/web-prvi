@@ -1,3 +1,4 @@
+import type { Relation } from './content/persona';
 import type { Vec3 } from './core/math';
 
 export type EntityId = string;
@@ -79,6 +80,8 @@ export interface GameState {
   expansion: ExpansionState;
   /** People who have introduced themselves, and town topics already asked about (schema 3). */
   met: string[]; topics: string[];
+  /** What people remember of Elias (1.4). Older saves start without it. */
+  people: Record<string, Relation>;
 }
 export interface GameSave extends GameState {
   schemaVersion: number; appVersion: string; slotId: string; createdAt: string; updatedAt: string; checksum: string;
@@ -104,6 +107,6 @@ export function newGameState(seed: number): GameState {
     horses: { active: 'cinder', owned: [{ type: 'cinder', hp: 100, stamina: 100, bond: 20, x: -146, z: 160, yaw: 2.4, mode: 'idle' }] },
     reputation: { community: 0, law: 0, company: 0 },
     law: { wantedLevel: 0, bountyCents: 0, detection: 'none', pursuitTimer: 0, lastCrime: { x: 0, z: 0 }, spawnCd: 0 },
-    encounters: {}, shops: {}, mini: null, completedRewardKeys: [], decisions: [], escort: {}, waypoint: null, cooldowns: {}, discoveries: [], stays: {}, expansion: EXPANSION_START(), met: [], topics: [],
+    encounters: {}, shops: {}, mini: null, completedRewardKeys: [], decisions: [], escort: {}, waypoint: null, cooldowns: {}, discoveries: [], stays: {}, expansion: EXPANSION_START(), met: [], topics: [], people: {},
   };
 }

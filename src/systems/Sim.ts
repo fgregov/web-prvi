@@ -1,5 +1,7 @@
 import { HORSES, ITEMS, SERVICES, SHOPS } from '../content/items';
-import { NODES, dynamicNode, type Node } from '../content/dialogues';
+import type { NpcDef } from '../content/npcs';
+import { met, personaOf, refuses, relation, say, smallTalk, toneOf } from '../content/persona';
+import { NODES, TOPICS, dynamicNode, type Node } from '../content/dialogues';
 import { computeEnding, ENDINGS } from '../content/endings';
 import { EXPANSION_ENDINGS, expansionEnding } from '../content/expansionEndings';
 import { BOAT_STOPS, STAGE_STOPS, fare } from '../content/travel';
@@ -53,10 +55,17 @@ export class Sim {
   actors: Actor[] = [];
   private amap = new Map<string, Actor>();
   dialogue: { node: Node; id: string; actor: string } | null = null;
+  /** The face somebody makes at Elias, 0…1 each. */
+  moodOf(a: Actor): { smile: number; brow: number; frown: number; squint: number } | undefined { if (!a.def || a.kind !== 'human') return undefined; const p = personaOf(a.def), t = this.dialogue?.actor === a.id ? toneOf(this, a.def) : p.social > 0.6 ? 'warm' : p.social < -0.5 ? 'cold' : 'plain', ill = relation(this, a.id).r < -25 ? 0.4 : 0; return t === 'warm' ? { smile: 0.55, brow: 0.25, frown: 0, squint: 0.35 } : t === 'cold' ? { smile: -0.1, brow: -0.1, frown: 0.65 + ill * 0.6, squint: 0.55 } : t === 'timid' ? { smile: 0.05, brow: 0.75, frown: 0.2, squint: 0 } : { smile: 0.12, brow: 0.05, frown: ill, squint: 0.1 }; }
+  energyOf(a: Actor) { return a.def ? personaOf(a.def).energy : 0.5; }
   lastTalk: Actor | undefined;
   /** Recently spoken lines, so that neighbours do not repeat one another. */
   heard: string[] = []; lastHub: { id: string; text: string } | null = null;
-  hear(t: string) { this.heard.push(t); if (this.heard.length > 14) this.heard.shift(); return t; }
+  hear(t: string) { this.heard.push(t); if (this.heard.length > 70) this.heard.shift(); return t; }
+  /** The next exchange of small talk, prepared before it is chosen so that Elias's opener and the answer belong together. */
+  private talkNext: { id: string; say: string; reply: string } | null = null;
+  nextTalk(d: NpcDef): { say: string; reply: string } { const o = this.talkNext; if (o?.id === d.id) return o; const q = { id: d.id, ...smallTalk(this, d) }; this.talkNext = q; return q; }
+  takeTalk() { this.talkNext = null; }
   downed = false;
   time = 0;
   playerSpeed = 0; horseSpeed = 0; inWater = false;
@@ -347,7 +356,7 @@ export class Sim {
     if (this.dialogue) this.bus.emit('dialogue', { open: true });
   }
   talkTo(a: Actor) {
-    this.lastTalk = a;
+    this.lastTalk = a; this.talkNext = null; if (a.def) met(this, a.def.id);
     this.bus.emit('sfx', { id: 'talk' });
     this.openNode(a.node ?? 'hub:' + a.id, a.id);
     this.talks.set(a.id, this.talkCount(a.id) + 1);
@@ -403,7 +412,12 @@ export class Sim {
     if (t.kind === 'loot') { this.enc.loot(t.actor); return true; }
     if (t.kind === 'talk') {
       if (this.inCombat()) { this.toast('Now is not the time to talk.', 'warn'); return false; }
-      this.talkTo(t.actor); return true;
+      const a = t.actor, d = a.def;
+      if (d && a.folk) { // not everybody has time for everybody
+        const no = refuses(this, d, !!(d as { post?: boolean }).post || TOPICS.some((q) => q.npc === d.id && q.if(this)) || Object.values(SHOPS).some((q) => q.keeper === d.id));
+        if (no) { a.snub = this.time + 5; met(this, d.id); if (no === 'talk') this.bus.emit('bark', { id: a.id, name: a.name, text: say(this, d, 'busy', personaOf(d).tones.includes(toneOf(this, d)) && toneOf(this, d) !== 'warm' ? toneOf(this, d) : 'plain') }); else this.toast(`${a.name} ${a.moving > 0.3 ? 'walks on without a word.' : 'looks away and says nothing.'}`, 'info'); return true; }
+      }
+      this.talkTo(a); return true;
     }
     this.lastTalk = undefined;
     t.obj.use(this);

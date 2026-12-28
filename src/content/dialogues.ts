@@ -1,3 +1,4 @@
+import { answersTo, elias, feel, met, more, personaOf, relation, say, smallTalk, toneOf } from './persona';
 import type { Sim } from '../systems/Sim';
 import { INNS } from './inns';
 import { SERVICES, SHOPS } from './items';
@@ -15,7 +16,7 @@ import { CATS, PLACES, nearestPlace, type PlaceCat } from '../world/places';
 import { STREETS } from '../world/streets';
 import { POIS, poiById } from '../world/worldDefinition';
 
-export interface Choice { t: string; to?: string; fx?: (g: Sim) => void; if?: (g: Sim) => boolean; /** Razlog zašto izbor trenutačno nije dostupan. */ need?: (g: Sim) => string | undefined }
+export interface Choice { t: string; /** What Elias says, when the label only names it. */ say?: string; /** Everyday category: shown as a small button below the questions of the person. */ chip?: boolean; to?: string; fx?: (g: Sim) => void; if?: (g: Sim) => boolean; /** Razlog zašto izbor trenutačno nije dostupan. */ need?: (g: Sim) => string | undefined }
 export interface Node { who: string; text: string | ((g: Sim) => string); choices: Choice[]; onEnter?: (g: Sim) => void }
 export interface Topic { npc: string; t: string | ((g: Sim) => string); if: (g: Sim) => boolean; to: string; main?: boolean }
 
@@ -344,13 +345,21 @@ function social(g: Sim, id: string): Choice[] {
   const def = NPC[id] ?? g.actor(id)?.def, town = townOf(g, id), c: Choice[] = [], poi = def?.poi ?? '';
   if (!def) return c;
   if (!g.s.met.includes(id)) c.push({ t: 'Introduce yourself.', to: 'intro:' + id });
-  c.push({ t: town === 'farm' ? 'What is it like out here?' : `Tell me about ${POIS.find((q) => q.id === poi)?.name ?? 'this town'}.`, to: 'town:' + id }, { t: 'Can you give me directions?', to: 'dir:' + id });
+  c.push({ t: town === 'farm' ? 'What is it like out here?' : `Tell me about ${POIS.find((q) => q.id === poi)?.name ?? 'this town'}.`, to: 'town:' + id });
   if (jobsIn(g, poi).length) c.push({ t: 'Is there any work around here?', to: 'work:' + id });
   c.push({ t: 'Any news?', to: 'news:' + id });
   if (def.faction === 'civil') c.push({ t: 'Is something troubling you?', to: 'worry:' + id });
   if (g.s.reputation.community < 0 || g.s.law.bountyCents > 0) c.push({ t: 'I would like to make amends.', to: 'amend:' + id });
   return c;
 }
+/** The eight ways to deal with anybody. */
+function chips(g: Sim, id: string): Choice[] {
+  const d = NPC[id] ?? g.actor(id)?.def; if (!d) return [{ t: 'Goodbye.' }]; const o = relation(g, id), talk = g.nextTalk(d), chip = (t: string, to: string, say?: string): Choice => ({ t, to: `${to}:${id}`, chip: true, ...(say ? { say } : {}) });
+  return [chip('Greet', 'c_greet', elias(g, 'greet', d)), chip('Small talk', 'c_chat', talk.say), chip('Ask for directions', 'dir', 'Can you give me directions?'), chip('Ask for information', 'ask', 'Let me ask you something.'), chip('Compliment', 'c_praise', elias(g, 'praise', d)), chip('Antagonize', 'c_taunt', elias(g, 'taunt', d)),
+    ...(o.r < 0 || o.ill > 0 ? [chip('Apologize', 'c_sorry', elias(g, 'sorry', d))] : []), { t: 'Farewell', chip: true, say: elias(g, 'bye', d), fx: (q: Sim) => { q.bus.emit('parting', { id, name: d.name, text: say(q, d, 'bye') }); q.closeDialogue(); } }];
+}
+/** The conversation goes on after an everyday line: the same person, the same questions. */
+const goOn = (g: Sim, id: string, text: string, fx?: (g: Sim) => void): Node => { const h = hub(g, id, true); return { who: h.who, text, choices: h.choices, ...(fx ? { onEnter: fx } : {}) }; };
 const LIFE_HELP = 2;
 /** Conversations that depend on the moment: built when opened, never stored. */
 export function dynamicNode(g: Sim, key: string): Node | undefined {
@@ -359,6 +368,12 @@ export function dynamicNode(g: Sim, key: string): Node | undefined {
   const def = NPC[id] ?? g.actor(id)?.def, town = townOf(g, id), seed = hashOf(id);
   switch (kind) {
     case 'hub': return hub(g, id);
+    case 'c_greet': { if (!def) return undefined; const o = relation(g, id), first = o.day !== g.s.world.dayIndex || o.n < 2, t = say(g, def, 'greet'), ask = !g.flag('asked') && first && personaOf(def).social > -0.3 && hashOf(id + g.s.world.dayIndex) % 3 === 0 ? say(g, def, 'ask') : ''; return ask ? { who, text: `${t} ${ask}`, onEnter: (q) => feel(q, id, 2), choices: [...(answersTo(ask) ?? ['It is.', 'No.']).map((a, k): Choice => ({ t: a, to: `${k ? 'c_short' : 'c_open'}:${id}` })), { t: 'Something else.', to: 'hub:' + id }] } : goOn(g, id, t, first ? (q) => feel(q, id, 2) : undefined); }
+    case 'c_open': case 'c_short': return def && goOn(g, id, say(g, def, 'hear'), (q) => feel(q, id, kind === 'c_open' ? 4 : -1));
+    case 'c_chat': { if (!def) return undefined; const o = relation(g, id), p = personaOf(def); if (o.day === g.s.world.dayIndex && o.n > (p.social > 0.8 ? 6 : p.social > 0 ? 4 : 2)) return goOn(g, id, say(g, def, 'busy')); const t = g.nextTalk(def).reply, tone = toneOf(g, def), ask = tone !== 'cold' && (g.heard.length + hashOf(id)) % 3 === 0 ? say(g, def, 'ask') : ''; g.takeTalk(); const enter = (q: Sim) => { met(q, id); feel(q, id, tone === 'cold' ? 0 : 2); }; return ask ? { who, text: `${t} ${ask}`, onEnter: enter, choices: [...(answersTo(ask) ?? ['It is.', 'No.']).map((a, k): Choice => ({ t: a, to: `${k ? 'c_short' : 'c_open'}:${id}` })), { t: 'Something else.', to: 'hub:' + id }] } : goOn(g, id, t, enter); }
+    case 'c_praise': { if (!def) return undefined; const k = 'praise_' + id, fresh1 = g.cooldownReady(k); return goOn(g, id, say(g, def, fresh1 ? 'praise' : 'hear'), (q) => { if (fresh1) { feel(q, id, toneOf(q, def) === 'cold' ? 3 : 7); q.s.cooldowns[k] = q.minutes() + 720; } }); }
+    case 'c_taunt': { if (!def) return undefined; const p = personaOf(def), r = relation(g, id).r - 18, t = say(g, def, 'taunt', p.temper > 0.6 || r < -30 ? (p.tones.includes('cold') ? 'cold' : p.tones[0]!) : undefined), hurt = (q: Sim) => { feel(q, id, -18, 1); if (def.faction === 'civil' && relation(q, id).ill % 3 === 0) q.rep('community', -1, 'Insults in public'); }; return r < -30 || p.temper > 0.8 || p.trait === 'nervous' ? { who, text: t, onEnter: hurt, choices: [{ t: 'Apologize', say: elias(g, 'sorry', def), to: 'c_sorry:' + id, chip: true }, { t: 'Walk away.' }] } : goOn(g, id, t, hurt); }
+    case 'c_sorry': { if (!def) return undefined; const k = 'sorry_' + id, ok = g.cooldownReady(k); return goOn(g, id, ok ? say(g, def, 'sorry') : say(g, def, 'hear'), (q) => { if (!ok) return; const o = relation(q, id); feel(q, id, Math.min(personaOf(def).temper > 0.6 ? 14 : 24, Math.max(0, 6 - o.r)), -1); q.s.cooldowns[k] = q.minutes() + 480; }); }
     case 'ask': return { who, text: 'Ask away.', choices: [...social(g, id), { t: 'Never mind.', to: 'hub:' + id }] };
     case 'intro': { const p = def?.profile, first = def?.name.split(' ')[0] ?? 'friend'; return { who, text: fresh(g, 'intro', [`Elias Reed? The courier. I have heard the name. ${def?.name ?? ''}, ${(def?.role ?? 'neighbor').toLowerCase()}. Now we both know who to blame.`, `${def?.name ?? first}. ${def?.role ?? 'I live here'}. You can call me ${first}, everybody does.`, `Pleased to know you. ${def?.name ?? first}. If you need the ${(def?.role ?? 'neighbor').toLowerCase()}, that is me.`], seed), onEnter: (q) => { if (!q.s.met.includes(id)) { q.s.met.push(id); if (p) q.toast(`${def!.name}: ${p}`, 'info'); } }, choices: [back, bye] }; }
     case 'town': return { who, text: fresh(g, 'town', TOWN_TALK[town]!, seed + g.talkCount(id)), onEnter: (q) => { if (!q.s.topics.includes('town_' + town)) q.s.topics.push('town_' + town); }, choices: [{ t: 'Where would I find the main streets?', if: () => town !== 'farm', to: 'streets:' + id }, back, bye] };
@@ -409,26 +424,25 @@ n('boat_back', 'ines', 'He is asleep in it. Knock on the side, not on him.', [{ 
 void BOAT_STOPS; void CATS; void PLACES;
 
 /** Opening of every conversation: the greeting depends on reputation, hour and story, the choices on who this is. */
-export function hub(g: Sim, id: string): Node {
+export function hub(g: Sim, id: string, quiet = false): Node {
   const def = NPC[id] ?? g.actor(id)?.def;
   if (!def) return { who: id, text: '…', choices: [{ t: 'Goodbye.' }] };
   const h = g.hour(), rep = g.s.reputation.community, visits = g.talkCount(id), x = g.s.expansion;
   let text: string;
-  if (g.dialogue?.actor === id && g.lastHub?.id === id) text = g.lastHub.text;
+  if (quiet || g.dialogue?.actor === id && g.lastHub?.id === id) text = quiet ? '' : more(g, def);
   else if (g.s.law.wantedLevel >= 2 && def.faction !== 'company') text = "Not here. They're looking for you all over the county.";
   else if (rep <= -25 && def.faction === 'civil') text = 'Folks are saying all sorts about you. Say what you need and go.';
   else if (x.completed && x.endingId && visits % 3 === 1 && def.faction === 'civil') text = fresh(g, 'end', ENDING_TALK[x.endingId]!.concat(def.lines), hashOf(id) % 2);
   else if (g.s.campaign.campaignCompleted && !x.completed && visits % 3 === 0 && !g.actor(id)?.folk && !def.profile && POST[g.s.campaign.endingId] && !g.heard.includes(POST[g.s.campaign.endingId]!)) text = g.hear(POST[g.s.campaign.endingId]!);
   else if ((h >= 22 || h < 5) && def.night) text = def.night;
+  else if (g.actor(id)?.folk && toneOf(g, def) === 'cold') text = say(g, def, 'greet', 'cold');
+  else if (g.actor(id)?.folk && toneOf(g, def) === 'timid') text = say(g, def, 'greet', 'timid');
   else { const line = fresh(g, 'hub', def.lines, visits); text = rep >= 30 && def.faction === 'civil' && visits % 3 === 0 && g.s.met.includes(id) ? "Elias! You're always welcome here. " + line : line; }
-  g.lastHub = { id, text };
+  if (!quiet) g.lastHub = { id, text };
   const list = TOPICS.filter((t) => t.npc === id && t.if(g)).sort((a, b) => Number(!!b.main) - Number(!!a.main));
   const choices: Choice[] = list.map((t) => ({ t: (t.main ? '◆ ' : '') + (typeof t.t === 'string' ? t.t : t.t(g)), to: t.to }));
   if (g.actor(id)?.folk) for (const sid of ['stand_bw', 'stand_sw']) if (SHOPS[sid]!.keeper === id && !g.shopRefusal(sid)) choices.unshift({ t: 'Show me your goods.', to: 'shop_' + sid });
-  const more = social(g, id);
-  // A person with much to say keeps the everyday questions one step away, so the list stays readable.
-  if (choices.length + more.length > 6 && choices.length) choices.push({ t: 'Let me ask you something.', to: 'ask:' + id }); else choices.push(...more);
-  choices.push({ t: 'Goodbye.' });
+  choices.push(...chips(g, id));
   return { who: speaker(g, id), text, choices };
 }
 const POST: Record<string, string> = {
