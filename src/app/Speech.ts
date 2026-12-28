@@ -1,6 +1,8 @@
 import { clipKey, compose, rateOf, reply, voiceOf } from '../content/voices';
 import type { Look } from '../content/npcs';
-import { fileUrl } from '../render/material';
+import type { Mouth } from '../render/human';
+import { fileBytes, fileUrl } from '../render/material';
+import { mouthAt, readTracks, trackOfText, type Track } from './visemes';
 import type { AudioBus, Clip } from './Audio';
 import type { Settings } from './Settings';
 
@@ -18,8 +20,8 @@ export class Speech {
   phase: Phase = 'idle';
   /** Raised with every new foreground line, so that a late download or an old ending can never act on a newer one. */
   token = 0;
-  private queue: Utter[] = []; private now: { u: Utter; clip?: Clip; wait: number } | null = null; private side: { id: string; clip: Clip; at: Talker['at'] }[] = [];
-  private bank: Bank | null = null; private loading: Promise<void> | null = null; private packs = new Map<number, Promise<ArrayBuffer>>(); private bufs = new Map<string, AudioBuffer>(); private held: { u: Utter; from: number } | null = null; private hush = false; private pending: { text: string; who: Talker } | null = null; private autoT = 0; private mime: { id: string; t: number } | null = null; private clock = 0;
+  private queue: Utter[] = []; private now: { u: Utter; clip?: Clip; wait: number } | null = null; private side: { id: string; key: string; clip: Clip; at: Talker['at'] }[] = [];
+  private bank: Bank | null = null; private loading: Promise<void> | null = null; private packs = new Map<number, Promise<ArrayBuffer>>(); private bufs = new Map<string, AudioBuffer>(); private held: { u: Utter; from: number } | null = null; private hush = false; private pending: { text: string; who: Talker } | null = null; private autoT = 0; private mime: { id: string; t: number; track: Track } | null = null; private tracks = new Map<string, Track>();
   /** Called whenever the visible state of the conversation changes. */
   onChange: () => void = () => undefined;
   /** Called when a line that needs no decision is over and the player asked for automatic progress. */
@@ -32,7 +34,7 @@ export class Speech {
     this.loading ??= fetch(fileUrl('voice/index.json')).then((r) => (r.ok ? r.json() : null)).then((j: { packs: number; clips: string } | null) => {
       if (!j) return; const clips: Bank['clips'] = new Map(); let pack = 0, off = 0;
       for (const l of j.clips.split(';')) { if (l.startsWith('#')) { pack = Number(l.slice(1)); off = 0; continue; } const [k, n] = l.split(','); if (!k) continue; clips.set(k, [pack, off, Number(n)]); off += Number(n); }
-      this.bank = { packs: j.packs, clips };
+      this.bank = { packs: j.packs, clips }; void fileBytes('voice/visemes.bin').then((b) => { this.tracks = readTracks(b, [...clips.keys()]); }).catch(() => undefined);
     }).catch(() => undefined);
     return this.loading;
   }
@@ -53,7 +55,7 @@ export class Speech {
   /** Starts the line of a new node of a conversation. */
   line(who: Talker | null, text: string) {
     const q: Utter[] = [], mk = (w: Talker, t: string) => { const parts = this.bank ? compose(t, voiceOf(w.id, w.look), this.has) : []; if (parts.some((p) => p.key)) q.push({ who: w, text: t, parts, i: 0 }); else this.stats.missing++; };
-    const p = this.pending; this.pending = null; if (p) mk(p.who, p.text); if (who) mk(who, text); this.begin(q); this.mime = who && !this.queue.length ? { id: who.id, t: Math.min(9, 0.4 + text.length * 0.05) } : null;
+    const p = this.pending; this.pending = null; if (p) mk(p.who, p.text); if (who) mk(who, text); this.begin(q); this.mime = who && !this.queue.length ? { id: who.id, t: 0, track: trackOfText(text) } : null;
   }
   /** The conversation is over; a last answer may still be finished. */
   close() { const p = this.pending; this.pending = null; if (p && this.bank && this.on()) { const parts = compose(p.text, 'elias', this.has); if (parts[0]?.key) { this.begin([{ who: p.who, text: p.text, parts, i: 0 }]); this.phase = 'exiting'; return; } } this.stop(); }
@@ -91,20 +93,21 @@ export class Speech {
   /* ── Remarks in passing ── */
   remark(who: Talker, text: string): boolean {
     const k = clipKey(voiceOf(who.id, who.look), text); if (!this.on() || this.hush || this.now || this.side.length > 1 || this.set().ambientVoice <= 0 || !this.has(k)) return false; const tk = this.token;
-    void this.buffer(k).then((b) => { if (tk !== this.token || this.now || this.hush) return; const c = this.audio.clip(b, 'talk', { rate: rateOf(who.id), far: 9 }); if (!c) return; const p = who.at?.(); if (p) c.place(p.x, p.z, 0.9, 0, 0, true); this.stats.remarks++; this.side.push({ id: who.id, clip: c, at: who.at }); }).catch(() => undefined);
+    void this.buffer(k).then((b) => { if (tk !== this.token || this.now || this.hush) return; const c = this.audio.clip(b, 'talk', { rate: rateOf(who.id), far: 9 }); if (!c) return; const p = who.at?.(); if (p) c.place(p.x, p.z, 0.9, 0, 0, true); this.stats.remarks++; this.side.push({ id: who.id, key: k, clip: c, at: who.at }); }).catch(() => undefined);
     return true;
   }
   update(dt: number) {
-    this.clock += dt; if (this.mime && !this.hush && (this.mime.t -= dt) <= 0) this.mime = null;
+    if (this.mime && !this.hush && (this.mime.t += dt) > this.mime.track.end) this.mime = null;
     const n = this.now; if (n && !this.hush) { if (n.clip) this.seat(n.clip, n.u.who); else if (n.wait > 0 && (n.wait -= dt) <= 0) { n.u.i++; this.next(); } }
     for (const s of this.side) { const p = s.at?.(); if (p) s.clip.place(p.x, p.z, 0.9); } this.side = this.side.filter((s) => !s.clip.done);
     if (this.phase === 'awaitingChoice' && this.set().autoAdvance && !this.hush) { const o = this.autoT; this.autoT += dt; if (o < 0.7 && this.autoT >= 0.7) this.onAuto(); }
   }
-  /** How far a person's jaw is open: the loudness of their own voice right now, or -1 when they are not speaking. */
-  level(id: string): number {
-    const n = this.now; if (n && n.u.who.id === id) return n.clip ? n.clip.level() : this.babble();
-    const s = this.side.find((q) => q.id === id); if (s) return s.clip.level(); return this.mime && this.mime.id === id ? this.babble() : -1;
+  /** Shape of a person's mouth right now, or nothing when they are silent. Recordings bring their own shapes; lines without one are mouthed from the words. */
+  mouth(id: string): Mouth | undefined {
+    const n = this.now; if (n && n.u.who.id === id) { if (!n.clip) return this.words(n.u.parts[n.u.i]?.text ?? '', id); return this.shape(n.u.parts[n.u.i]!.key, n.clip); }
+    const s = this.side.find((q) => q.id === id); if (s) return this.shape(s.key, s.clip); const m = this.mime; return m && m.id === id ? mouthAt(m.track, m.t, 0.7) : undefined;
   }
-  /** Without a recording the mouth still follows the pace of the words. */
-  private babble() { const t = this.clock; return Math.max(0, Math.sin(t * 17) * 0.5 + Math.sin(t * 11.3 + 1) * 0.35) * (Math.sin(t * 2.3) > -0.75 ? 0.8 : 0); }
+  private shape(key: string, c: Clip): Mouth { const t = this.tracks.get(key), l = c.level(); return t ? mouthAt(t, c.time, l) : { jaw: l, up: l * 0.4, lo: l * 0.4, wide: 0.1, press: 0, level: l }; }
+  private said = ''; private saidT = 0; private saidTrack: Track | null = null;
+  private words(text: string, id: string): Mouth { const now = performance.now() / 1000; if (this.said !== id + text) { this.said = id + text; this.saidT = now; this.saidTrack = trackOfText(text); } return mouthAt(this.saidTrack!, now - this.saidT, 0.7); }
 }

@@ -203,13 +203,29 @@ S = {k: body(k) for k in C}
 # the lawman's star is modelled separately, so that only the law wears one
 q = (np.clip(S['02'].at, 0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8); mk = np.zeros(q.shape[:2], np.uint8); cv2.circle(mk, (218, 98), 24, 1, -1); S['02'].at[:] = (cv2.inpaint(q, mk, 7, cv2.INPAINT_TELEA).astype(np.float32) / 255) ** 2.2
 for s in S.values(): regions(s)
+def tidy(s, name):
+    """One garment, one region: specks that the colour test left inside a coat or an apron go to whatever surrounds them."""
+    r = s.id.copy()
+    for _ in range(3):
+        for v in np.unique(r):
+            if v == 0: continue
+            n, lab, st, _c = cv2.connectedComponentsWithStats((r == v).astype(np.uint8), connectivity=4)
+            for i in range(1, n):
+                if st[i, cv2.CC_STAT_AREA] < (500 if v == 4 and name == '02' else 2600):
+                    m = lab == i; ring_ = cv2.dilate(m.astype(np.uint8), np.ones((5, 5))) > 0; q = r[ring_ & ~m]; q = q[q > 0]
+                    if len(q): r[m] = np.bincount(q).argmax()
+    b = np.stack([gaussian_filter((r == v).astype(np.float32), 2.2) for v in range(8)]).argmax(0); s.id[:] = np.where(r > 0, np.where(b > 0, b, r), 0)
+for k, s in S.items():
+    if k in ('02', '05'): tidy(s, k)
+q = (np.clip(S['02'].at, 0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8); g = q.max(-1); mk = ((g > 105) & (S['02'].id == 3)).astype(np.uint8); mk[140:] = 0; mk[:55] = 0; mk[:, 240:] = 0; mk = cv2.dilate(mk, np.ones((9, 9)))  # the pale pocket handkerchief that the projection smeared over the coat
+S['02'].at[:] = (cv2.inpaint(q, mk, 9, cv2.INPAINT_TELEA).astype(np.float32) / 255) ** 2.2; S['02'].id[(mk > 0) & (S['02'].id == 4)] = 3; S['02'].id[:135, :224][S['02'].id[:135, :224] == 7] = 3
 
 # ── heads: y is measured from the eye line, in metres
 HT = 512; UW = lambda t: np.sign(t) * np.interp(np.abs(t), [0, 1.15, PI], [0, .33, .5]) + .5; TH = lambda u: np.sign(u - .5) * np.interp(np.abs(u - .5), [0, .33, .5], [0, 1.15, PI])
-Y0, Y1 = -.195, .148
+Y0, Y1 = -.195, .148; lerp_ = lambda a, b, t: a + (b - a) * t
 class Head:
-    def __init__(h, k, clean=False):
-        s = S[k]; c = s.c; h.k, h.s, h.clean = k, s, clean; cx, ey, ny, my, chy = c['face']; h.fem = c.get('fem', False); h.sc = (chy - ey) / (.118 if not h.fem else .113); h.m = (ey - my) / h.sc; h.n = (ey - ny) / h.sc; h.ch = -(.118 if not h.fem else .113)
+    def __init__(h, k, clean=False, kind=None):
+        h.kind = kind; s = S[k]; c = s.c; h.k, h.s, h.clean = k, s, clean; cx, ey, ny, my, chy = c['face']; h.fem = c.get('fem', False); h.sc = (chy - ey) / (.118 if not h.fem else .113); h.m = (ey - my) / h.sc; h.n = (ey - ny) / h.sc; h.ch = -(.118 if not h.fem else .113)
         h.eye0, h.eyeS = c['y'][8], c['y'][8]; ys = np.linspace(-.20, .15, 176); h.ys = ys; hat = c['hat']; ear = c['ear']; W, F, B = [], [], []
         gen = np.interp(ys, [-.2, -.135, -.122, -.105, -.085, -.06, -.03, 0, .04, .07, .095, .11, .121, .126], [.062, .056, .056, .056, .062, .069, .0735, .0755, .0755, .071, .058, .04, .016, .001]) * (.94 if h.fem else 1)
         gf = np.interp(ys, [-.2, .0, .03, .06, .09, .11, .121, .126], [.05, .085, .092, .088, .068, .045, .02, .001]); gb = np.interp(ys, [-.2, -.12, -.08, -.03, .03, .07, .1, .118, .126], [-.075, -.07, -.078, -.095, -.105, -.1, -.075, -.04, -.002])
@@ -243,7 +259,15 @@ class Head:
     def bake(h):
         H = HT; uu, vv = np.meshgrid((np.arange(H) + .5) / H, 1 - (np.arange(H) + .5) / H); t = TH(uu); p = h.pos(vv, t); e = 2e-3; n = np.cross(h.pos(vv, t + e) - h.pos(vv, t - e), h.pos(np.clip(vv + e, 0, 1), t) - h.pos(np.clip(vv - e, 0, 1), t)); n /= np.linalg.norm(n, axis=-1, keepdims=True) + 1e-9
         s, c = h.s, h.s.c; cx, ey, *_ = c['face']; x, y, z = p[..., 0], p[..., 1], p[..., 2]; full = cv2.imread(os.path.join(SRC, [q for q in os.listdir(SRC) if q.startswith(h.k)][0])).astype(np.float32)[..., ::-1] / 255; L = full ** 2.2
-        F = samp(L, cx + x * h.sc * -1 * -1, ey - y * h.sc); Sd = samp(s.lin, c['ear'] + z * s.ppm, h.eye0 - y * s.ppm); Bk = samp(s.lin, s.back + x * s.ppm, h.eye0 - y * s.ppm); fr = samp(s.lin, c['cx'] - x * s.ppm, h.eye0 - y * s.ppm)
+        wx, wy = x.copy(), y.copy()
+        if h.kind:  # the same skull, other features: eyes, brows, nose and lips are resized in place
+            E, BR, NW, MX, MY = {'young': (.92, .004, 1.10, 1.07, .84), 'elder': (1.07, -.0025, .96, .95, 1.22), 'broad': (1.03, .0015, .86, .90, .76)}[h.kind]; sx = np.sign(x); ex, eyy = np.abs(x) - .032, y - .001
+            k = np.exp(-(ex / .021) ** 4 - (eyy / .0125) ** 4); wx += sx * ex * (E - 1) * k; wy += eyy * (E - 1) * k
+            wy -= BR * np.exp(-((np.abs(x) - .034) / .026) ** 4 - ((y - .021) / .012) ** 2)
+            k = np.exp(-(x / .022) ** 4 - ((y - h.n - .006) / .016) ** 4); wx += x * (NW - 1) * k
+            k = np.exp(-(x / .034) ** 4 - ((y - h.m) / .016) ** 4); wx += x * (MX - 1) * k; wy += (y - h.m) * (MY - 1) * k
+        if h.kind == 'broad': wx = -wx
+        F = samp(L, cx + wx * h.sc, ey - wy * h.sc); Sd = samp(s.lin, c['ear'] + z * s.ppm, h.eye0 - y * s.ppm); Bk = samp(s.lin, s.back + x * s.ppm, h.eye0 - y * s.ppm); fr = samp(s.lin, c['cx'] - x * s.ppm, h.eye0 - y * s.ppm)
         at = np.abs(t); m = (at < .8) & (y > -.09) & (y < .02); g = np.median(F[m], 0) / np.median(Sd[(at > 1.0) & (at < 1.35) & (y > -.07) & (y < 0)], 0); g = np.clip(g, .75, 1.35); Sd, Bk = Sd * g, Bk * g
         wf = sm(1.32, .92, at + sm(-.02, .03, y) * .12); wb = sm(1.95, 2.35, at); o = F * wf[..., None] + (1 - wf)[..., None] * (Sd * (1 - wb)[..., None] + Bk * wb[..., None])
         hair = np.array(c['hair'], np.float32) / 255; rng = np.random.default_rng(int(h.k)); st = gaussian_filter(rng.normal(size=(H, H)), (26, .8), mode='wrap'); st = st / st.std(); st2 = gaussian_filter(rng.normal(size=(H, H)), (60, 2.2), mode='wrap'); st2 /= st2.std(); strands = (hair ** 2.2)[None, None] * np.clip(1 + .42 * st + .28 * st2, .15, 2.6)[..., None]
@@ -269,6 +293,32 @@ class Head:
             f = cv2.resize(f8, (H, H), interpolation=cv2.INTER_CUBIC); f = f * .7 + (sk8 * 1.02) * .3; shade = 1 - .12 * np.exp(-((y - h.m + .013) / .007) ** 2) * (np.abs(x) < .024) - .22 * sm(h.ch + .022, h.ch - .012, y) - .10 * sm(.7, 1.4, at) - .10 * np.exp(-((np.abs(x) - .036 + (y - h.n) * .5) / .006) ** 2) * (y < h.n + .003) * (y > h.m - .012); nf = np.exp(-(x / .005) ** 2) * (y > h.m + .006) * (y < h.n - .004); f = f * (shade + .028 * pores + .035 * blot - .06 * nf)[..., None]
             stub = np.exp(-((y - h.m) / .05) ** 2) * (.05 + .03 * np.clip(gaussian_filter(rng.normal(size=(H, H)), .7) * 2, -1, 1)); f = f * (1 - stub[..., None] * np.array([1.3, 1, .7])); q = q * (1 - keep) + f * keep
             o = (np.clip(q, 0, 255) / 255) ** 2.2; rid[(zone > 0)] = 1; rid[mouth] = 0
+        if h.kind:
+            fc = (sm(1.15, .85, at) * sm(h.ch - .012, h.ch + .004, y) * sm(.062, .05, y) * (gaussian_filter((rid != 2).astype(float), 3)))[..., None]; g8 = (np.clip(o, 0, 1) ** (1 / 2.2)).astype(np.float32); mole = ((np.abs(np.abs(x) - .0572) < .0045) & (np.abs(y + .0272) < .0045) & (at < 1.2)).astype(np.uint8)
+            if h.kind == 'young': g8 = cv2.inpaint((g8 * 255).astype(np.uint8), mole, 5, cv2.INPAINT_TELEA).astype(np.float32) / 255
+            soft = cv2.bilateralFilter(g8, 11, .09, 7); fine_ = g8 - cv2.GaussianBlur(g8, (0, 0), 5)
+            keepf = np.exp(-((np.abs(x) - .032) / .019) ** 4 - ((y - .003) / .013) ** 4) + np.exp(-(x / .026) ** 4 - ((y - h.m) / .009) ** 4); keepf = np.clip(keepf, 0, 1)[..., None]
+            if h.kind == 'young':
+                r2 = np.random.default_rng(7); dots = np.zeros((H, H), np.float32); ii = np.argwhere((at < .9) & (y > -.045) & (y < .012) & (np.abs(np.abs(x) - .026) < .026)); ii = ii[r2.integers(0, len(ii), 260)]
+                for (a_, b_) in ii: cv2.circle(dots, (int(b_), int(a_)), 1, float(r2.uniform(.12, .5)), -1, cv2.LINE_AA)
+                g9 = soft + .007 * pores[..., None] - cv2.GaussianBlur(dots, (0, 0), .8)[..., None] * np.array([.10, .17, .19]); g9 = g9 * np.array([1.05, 1.01, .985]); lipk = np.exp(-(x / .024) ** 4 - ((y - h.m) / .0085) ** 2)[..., None]; g9 = g9 * (1 - lipk * np.array([-.03, .12, .08]))
+            elif h.kind == 'elder':
+                g9 = soft + fine_ * 1.05 + .008 * pores[..., None]
+                def line(x0, y0, x1, y1, w, a, bow=0.0): tt = np.clip(((np.abs(x) - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2), 0, 1); return a * np.exp(-(((np.abs(x) - x0 - tt * (x1 - x0) - bow * np.sin(tt * 3.14)) ** 2 + (y - y0 - tt * (y1 - y0)) ** 2) / w ** 2)) * np.sin(np.clip(tt * 2.8 + .17, 0, 3.14))
+                cr = line(.019, h.n + .004, .031, h.m - .004, .0016, .16, .003) + line(.026, h.m - .003, .029, h.m - .02, .0014, .11) + sum(line(.049, .003 + q_ * .004, .062, .006 + q_ * .008, .0008, .1) for q_ in (-1, 0, 1)) + line(.022, -.0095, .043, -.0105, .0013, .12, 0) + sum(np.exp(-((y - .036 - q_ * .008 - .001 * np.sin(x * 90 + q_)) / .0008) ** 2) * (np.abs(x) < .042) * .075 for q_ in (0, 1, 2)) + line(.006, .012, .008, .028, .001, .1)
+                g9 = g9 * (1 - cr[..., None]) * np.array([1.0, .985, .97])
+            else: g9 = soft * .6 + g8 * .4 + .015 * pores[..., None]; lipk = np.exp(-(x / .026) ** 4 - ((y - h.m) / .0105) ** 2)[..., None]; g9 = g9 * (1 - lipk * np.array([.06, .16, .12]))
+            g9 = g9 * (1 - keepf * .75) + g8 * keepf * .75 if h.kind != 'broad' else g9; o = np.clip(g8 * (1 - fc) + g9 * fc, 0, 1) ** 2.2
+        for v, lim_ in ((2, 420), (1, 160)):  # specks of beard on clean skin and of skin in the hair
+            n_, lab, st_, _c = cv2.connectedComponentsWithStats((rid == v).astype(np.uint8), connectivity=8)
+            for i_ in range(1, n_):
+                if st_[i_, cv2.CC_STAT_AREA] < lim_: rid[lab == i_] = 3 - v
+        # the oval of the face is skin; hair there is only brows, moustache and beard
+        browz = (np.abs(np.abs(x) - .034) < .023) & (np.abs(y - .021 - .1 * (.03 - np.abs(x)) * (np.abs(x) > .03)) < .0095)
+        oval = (at < (1.24 if h.k == '05' else .98) - (.5 if h.k == '05' else .25) * sm(.02, .055, y)) & (y > h.n + .004) & (y < .05 + .004 * st2); rid[oval & (rid == 2) & ~browz] = 1
+        if h.k == '05':  # dark hair on dark skin: the hairline is drawn, not guessed
+            up = np.where(at < .8, .05 + .004 * st2, np.where(at < 1.32, lerp_(.05, -.022, sm(.8, 1.08, at)) + .002 * st2, -.075)); keep_ = (rid == 2) & (at < .98) & (y < h.n + .003); rid[(y > h.ch - .01) & ~browz] = 1; rid[(y > up)] = 2; rid[keep_] = 2; rid[(at > 1.36) & (at < 1.72) & (y < .012) & (y > -.045)] = 1
+        if h.clean or h.fem: rid[(rid == 2) & (at < 1.0) & (y < h.n + .002)] = 1
         nk = sm(-.118, -.134, y)[..., None]
         if h.fem: rid[(y < -.125)] = 4
         else: base = np.median(o[(at < .7) & (y > -.05) & (y < -.01) & (np.abs(x) > .028)], 0); o = o * (1 - nk) + base * (.62 + .04 * pores + .06 * blot - .12 * sm(.8, 2, at))[..., None] * nk; rid[y < -.13] = 1
@@ -276,9 +326,9 @@ class Head:
     def mesh(h):  # rows around the lip line are doubled, so the jaw can open
         m, n, c = h.m, h.n, h.ch; ys = [Y0, -.17, -.145, -.13, c - .004, c + .003, c + .012, c + .024, m - .015, m - .008, m - .0035, m - .0002, m + .0002, m + .004, m + .009, (m + n) / 2 + .003, n - .003, n + .003, n + .009, n + .017, -.019, -.012, -.0065, -.002, .002, .0065, .012, .019, .027, .038, .052, .066, .08, .093, h.top - .02, h.top - .010, h.top - .004, h.top]; ys = np.array(sorted(ys)); keep = [i for i in range(len(ys)) if ys[i] <= h.top]; ys = ys[keep]
         t = np.concatenate([np.linspace(0, .62, 9), [.74, .88, 1.03, 1.18, 1.32, 1.46, 1.6, 1.78, 2.05, 2.4, 2.77, PI]]); t = np.concatenate([-t[:0:-1], t]); g_t, g_v = np.meshgrid(t, (ys - Y0) / (h.top - Y0)); p = h.pos(g_v, g_t); i = int(np.argmin(np.abs(ys - (m - .0002)))); return p, np.stack([UW(g_t), 1 - g_v], -1), i
-HL = [('01', 0), ('02', 0), ('03', 0), ('04', 0), ('05', 0), ('01', 1), ('02', 1), ('04', 1), ('05', 1)]
+HL = [('01', 0), ('02', 0), ('03', 0), ('04', 0), ('05', 0), ('01', 1), ('02', 1), ('04', 1), ('05', 1), ('03', 0, 'young'), ('03', 0, 'elder'), ('03', 0, 'broad')]
 if '--body' not in sys.argv:
-    HS = [Head(k, bool(c)) for k, c in HL]; tex = [h.bake() for h in HS]
+    HS = [Head(q[0], bool(q[1]), q[2] if len(q) > 2 else None) for q in HL]; tex = [h.bake() for h in HS]
     if '--heads' in sys.argv:
         pal = np.array([[0, 0, 0], [230, 180, 150], [90, 50, 20]], np.uint8); cv2.imwrite(OUT + '/heads.png', np.concatenate([np.concatenate([(q[0][..., ::-1] ** (1 / 2.2) * 255).astype(np.uint8) for q in tex], 1), np.concatenate([pal[q[1]][..., ::-1] for q in tex], 1)], 0))
 if __name__ == '__main__' and '--body' in sys.argv:
@@ -292,7 +342,7 @@ if '--body' not in sys.argv and '--heads' not in sys.argv:
         e = L[i].sum(-1) > 1e-4; q = distance_transform_edt(~e, return_indices=True)[1]; L[i] = L[i][q[0], q[1]]
     os.makedirs(OUT, exist_ok=True); st = np.concatenate(L, 0); cv2.imwrite(OUT + '/people.webp', (st[..., ::-1] ** (1 / 2.2) * 255).round().astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 84])
     cv2.imwrite(OUT + '/regions.png', np.concatenate([cv2.resize(i, (512, 512), interpolation=cv2.INTER_NEAREST) for i in I], 0) * 30, [cv2.IMWRITE_PNG_COMPRESSION, 9])
-    means = [[(np.round(L[i][I[i] == r].mean(0), 4).tolist() if (I[i] == r).sum() > 60 else None) for r in range(8)] for i in range(5)] + [[(np.round(tex[i][0][tex[i][1] == r].mean(0), 4).tolist() if (tex[i][1] == r).sum() > 60 else None) for r in range(3)] for i in range(9)]
+    means = [[(np.round(L[i][I[i] == r].mean(0), 4).tolist() if (I[i] == r).sum() > 60 else None) for r in range(8)] for i in range(5)] + [[(np.round(tex[i][0][tex[i][1] == r].mean(0), 4).tolist() if (tex[i][1] == r).sum() > 60 else None) for r in range(3)] for i in range(len(HS))]
     blob, meta = [], {'body': [], 'head': [], 'mean': means}; off = 0
     def put(a):
         global off

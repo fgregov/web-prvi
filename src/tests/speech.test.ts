@@ -38,7 +38,7 @@ describe('casting', () => {
 describe('conversation playback', () => {
   it('plays the answer of Elias first, then the other person, one at a time', async () => {
     sp.line(eleanor, T.a); await flush(); expect(sp.phase).toBe('speaking'); expect(ducked).toBe(true); expect(live()).toHaveLength(1); clips[0]!.finish(); expect(sp.phase).toBe('awaitingChoice'); expect(ducked).toBe(false);
-    sp.answer(T.e); sp.line(eleanor, T.b); await flush(); expect(sp.current?.id).toBe('elias'); expect(live().map((c) => c.key)).toEqual([KEYS[2]]); expect(sp.level('elias')).toBeGreaterThan(0); expect(sp.level('eleanor')).toBe(-1);
+    sp.answer(T.e); sp.line(eleanor, T.b); await flush(); expect(sp.current?.id).toBe('elias'); expect(live().map((c) => c.key)).toEqual([KEYS[2]]); expect(sp.mouth('elias')!.level).toBeGreaterThan(0); expect(sp.mouth('eleanor')).toBeUndefined();
     clips[1]!.finish(); await flush(); expect(sp.current?.id).toBe('eleanor'); expect(live()).toHaveLength(1);
   });
   it('can always be skipped and never leaves a sound behind', async () => {
@@ -49,10 +49,10 @@ describe('conversation playback', () => {
     sp.line(eleanor, T.a); await flush(); sp.answer(T.e); sp.close(); await flush(); expect(sp.phase).toBe('exiting'); expect(live()).toHaveLength(1); clips.at(-1)!.finish(); expect(sp.phase).toBe('idle'); expect(sp.current).toBeNull();
   });
   it('waits in a menu and goes on afterwards', async () => {
-    sp.line(eleanor, T.a); await flush(); sp.hold(true); expect(live()).toHaveLength(0); expect(sp.current?.id).toBe('eleanor'); sp.hold(false); await flush(); expect(live()).toHaveLength(1); expect(sp.level('eleanor')).toBeGreaterThan(0);
+    sp.line(eleanor, T.a); await flush(); sp.hold(true); expect(live()).toHaveLength(0); expect(sp.current?.id).toBe('eleanor'); sp.hold(false); await flush(); expect(live()).toHaveLength(1); expect(sp.mouth('eleanor')!.level).toBeGreaterThan(0);
   });
   it('shows the text alone when there is no recording, no sound or a broken file', async () => {
-    sp.line(eleanor, 'Nobody recorded this.'); await flush(); expect(sp.phase).toBe('awaitingChoice'); expect(clips).toHaveLength(0); expect(sp.level('eleanor')).toBeGreaterThanOrEqual(0); for (let i = 0; i < 600; i++) sp.update(1 / 60); expect(sp.level('eleanor')).toBe(-1);
+    sp.line(eleanor, 'Nobody recorded this.'); await flush(); expect(sp.phase).toBe('awaitingChoice'); expect(clips).toHaveLength(0); expect(sp.mouth('eleanor')).toBeDefined(); for (let i = 0; i < 600; i++) sp.update(1 / 60); expect(sp.mouth('eleanor')).toBeUndefined();
     ready = false; sp.line(eleanor, T.a); expect(sp.phase).toBe('awaitingChoice'); ready = true; fail = true; sp.line(eleanor, T.a); await flush(); expect(sp.phase).toBe('awaitingChoice'); expect(ducked).toBe(false);
   });
   it('keeps remarks behind conversations', async () => {

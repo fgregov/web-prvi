@@ -9,11 +9,12 @@ import { Effects } from './Effects';
 import { Parlour, type Playing } from './parlour';
 import { furnOf, BUILDINGS, L } from '../world/layout';
 import { Geo, MAT, blobTexture, glowTexture } from './geo';
-import { BEATS, STRIDE, charMat, hold, load, makeCart, makeCow, makeDeer, makeHen, makeHorse, makeHuman, makeRabbit, makeSheep, poseHorse, poseHuman, strideOf, toolFor, type HorseLook, type Human, type Pose, type Quad } from './models';
+import { BEATS, STRIDE, charMat, makeCart, makeCow, makeDeer, makeHen, makeHorse, makeRabbit, makeSheep, poseHorse, type HorseLook, type Quad } from './models';
+import { detail, hold, load, makeHuman, poseHuman, strideOf, toolFor, type Human, type Mouth, type Pose } from './human';
 import { QUALITY, WorldView, type Quality } from './WorldView';
 import { ceiling, openRoof } from './interior';
 import { light, loadSurfaces } from './material';
-import { loadPeople } from './people';
+import { B, loadPeople } from './people';
 import { loadAnimals } from './animals';
 
 // A filmic curve with a little more contrast and colour than plain AgX: deep shade, no neon highlights
@@ -212,7 +213,9 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
   /** The piano that is being played, set by the application. */
   music: Playing | undefined; private parlour: Parlour;
   /** Mouth of a person: 0…1 while they are heard, -1 when they are silent. Set by the application. */
-  speech: (id: string) => number = () => -1;
+  /** Shape of a person's mouth right now, or nothing while they are silent. */
+  mouth: (id: string) => Mouth | undefined = () => undefined;
+  private readonly heightAt = (x: number, z: number) => this.w.ground(x, z);
   private pose(o: Partial<Pose>): Pose { return { speed: 0, phase: 0, t: this.t, aim: 0, ride: false, gait: 0, down: 0, hurt: 0, talk: false, seat: false, carry: false, surrender: false, long: false, reload: 0, dodge: 0, turn: 0, tired: false, ...o }; }
   surfaceAt(x: number, z: number): Surface {
     const w = this.w, T = w.terrain;
@@ -226,7 +229,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
   private blob(x: number, y: number, z: number, w: number, l: number, yaw: number) { if (this.nb >= 160) return; this.bq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw); this.bm.compose(new THREE.Vector3(x, y + 0.03, z), this.bq, new THREE.Vector3(w, 1, l)); this.blobs.setMatrixAt(this.nb++, this.bm); }
   /** Emits a footfall whenever the animation phase passes one, so sound and dust always match the visible foot. */
   private feet(v: View, x: number, z: number, speed: number, dt: number, own: boolean, y: number) {
-    const before = v.phase; v.phase += (speed * dt) / strideOf(speed);
+    const before = v.phase; v.phase += (speed * dt) / (strideOf(speed / (v.h?.k ?? 1), v.h?.style.stride ?? 1) * (v.h?.k ?? 1));
     if (speed > 0.6 && Math.floor(before * 2 - 0.5) !== Math.floor(v.phase * 2 - 0.5)) { const surf = this.surfaceAt(x, z); this.onStep?.({ kind: 'foot', surf, x, z, own, power: clamp(speed / 6, 0.25, 1) }); if (own && surf !== 'wood') this.fx.dust(x, y, z, speed > 4 ? 2 : 1, 0.2, surf === 'water' || this.wet); }
   }
   private wet = false;
@@ -237,9 +240,11 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
   }
   private aimK = 0; private downT = 0; /** 1 inside a closed room, 0 outdoors, in between at the door. */
   roomK = 0; private lean = 0; private lastSp = 0;
-  /** Ground under each foot of somebody standing at x, z. */
-  private under(x: number, z: number, yaw: number, y: number, k = 1) { const c = Math.cos(yaw) * 0.105 * k, s = Math.sin(yaw) * 0.105 * k; return { fl: this.w.ground(x + c, z - s) - y, fr: this.w.ground(x - c, z + s) - y }; }
-
+  /** Where somebody's eyes are, for whoever looks at them. */
+  private faceOf(id: string, x: number, z: number): [number, number, number] { const h = id === 'elias' ? this.player?.h : this.views.get(id)?.h; if (h && h.near1) { h.bones[B.head]!.getWorldPosition(this.tv); return [this.tv.x, this.tv.y + 0.13 * h.k, this.tv.z]; } return [x, this.w.ground(x, z) + 1.62, z]; }
+  private tv = new THREE.Vector3();
+  /** People notice whoever walks past: some look up for a moment, some look away. */
+  private attention(a: Actor, v: View, d: number, px: number, pz: number): [number, number, number] | undefined { if (d > 7 || a.st === 'combat') return undefined; const n = Math.sin(this.t * 0.37 + v.root.id * 1.7) + Math.sin(this.t * 0.83 + v.root.id); return n > (d < 3 ? -0.2 : 0.7) ? this.faceOf('elias', px, pz) : undefined; }
   render(g: Sim, alpha: number, dt: number, cs: CamState, playing: boolean, showPlayer = true) {
     this.t += dt;
     const s = g.s, p = s.player, ip = g.interp(playing ? alpha : 1), py = this.w.ground(ip.x, ip.z);
@@ -270,9 +275,9 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     } else if (p.mounted) { ry = hy + seatY; rx -= sh * 0.02; rz -= ch * 0.02; ryaw = this.aimK < 0.3 ? ip.hyaw : ip.yaw; }
     if (p.mounted) this.player.phase = 0; else if (playing) this.feet(this.player, rx, rz, walk, dt, true, py);
     h.root.position.set(rx, ry, rz); h.root.rotation.set(0, ryaw, 0);
-    const riding = p.mounted && !tr0; h.near.visible = true; h.far.visible = false;
+    const riding = p.mounted && !tr0; detail(h, true);
     hold(h, p.weaponDrawn && !tr0 ? 'w_' + w.id : '');
-    h.talk = Math.max(0, this.speech('elias')); poseHuman(h, this.pose({ speed: riding ? 0 : walk, phase: riding ? g.gaitPhase * Math.PI * 2 : this.player.phase * Math.PI * 2, aim: tr0 ? 0 : this.aimK, ride: riding, gait: clamp((hs - 4) / 7, 0, 1), down: g.downed ? (this.downT = Math.min(1, this.downT + dt)) + 0.01 : (this.downT = 0), long: w.long, reload: g.combat.reloadLeft > 0 ? 1 : 0, dodge: g.combat.dodge / 0.42, turn: this.turn, dir: cs.aim && sp > 0.3 ? wrapAngle(Math.atan2(g.vel[0], g.vel[1]) - ip.yaw) : 0, lean: this.lean, ...this.under(rx, rz, ryaw, py, h.k), tired: p.stamina < 15, talk: !!g.dialogue && this.speech('elias') >= 0, ...(g.seat ? { act: 'sit' as const, seat: true } : {}), mount }), dt);
+    const say = this.mouth('elias'), dl = g.dialogue?.actor ? g.actors.find((q) => q.id === g.dialogue!.actor) : undefined; poseHuman(h, this.pose({ speed: riding ? 0 : walk, phase: riding ? g.gaitPhase * Math.PI * 2 : this.player.phase * Math.PI * 2, aim: tr0 ? 0 : this.aimK, ride: riding, gait: clamp((hs - 4) / 7, 0, 1), down: g.downed ? (this.downT = Math.min(1, this.downT + dt)) + 0.01 : (this.downT = 0), long: w.long, reload: g.combat.reloadLeft > 0 ? 1 : 0, dodge: g.combat.dodge / 0.42, turn: this.turn, dir: cs.aim && sp > 0.3 ? wrapAngle(Math.atan2(g.vel[0], g.vel[1]) - ip.yaw) : 0, lean: this.lean, ground: this.heightAt, look: dl && !dl.hidden ? this.faceOf(dl.id, dl.x, dl.z) : undefined, mouth: say, energy: 0.45, tired: p.stamina < 15, talk: !!g.dialogue && !!say, ...(g.seat ? { act: 'sit' as const, seat: true } : {}), mount }), dt);
     if (showPlayer) this.blob(rx, p.mounted ? hy : py, rz, 0.8, 0.8, 0);
     // Entities
     const seen = new Set<string>(), far = Math.min(this.q.view * 0.5, 190);
@@ -286,20 +291,20 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
       const x = v.x, z = v.z, y = this.w.ground(x, z), mv = playing ? (d < 110 ? a.moving : a.path.length ? a.speed : 0) : 0, skip = d > 60 && (this.frame + v.root.id) % 2 === 1;
       v.root.visible = true; v.root.position.set(x, y, z); v.root.rotation.set(0, v.yaw, 0);
       if (v.h) {
-        const near = d < this.q.detail; v.h.near.visible = near; v.h.far.visible = !near;
+        const near = d < this.q.detail; detail(v.h, near);
         if (v.q) {
           const cart = !!v.cart, before = v.stride, gait = gaitFor(mv); v.stride += (mv * dt) / STRIDE[gait];
           if (d < 45) this.hooves(before, v.stride, gait, x, z, v.yaw, y, false, clamp(mv / 10, 0.2, 0.8));
           poseHorse(v.q, { speed: mv, phase: v.stride, t: this.t + v.root.id, graze: 0 }, dt); if (cart) for (const q of v.cart!.wheels) q.rotation.x += (mv * dt) / 0.56;
           v.h.root.position.set(0, cart ? 0.56 : 0.75 + v.q.body.position.y - v.q.by, cart ? 0.62 : 0); this.blob(x, y, z, 1.2, 2.5, v.yaw);
-          poseHuman(v.h, this.pose({ t: this.t + v.root.id, phase: v.stride * Math.PI * 2, ride: !cart, gait: 0, act: cart ? 'sit' : undefined, seat: cart, talk: this.speech(a.id) >= 0 }), dt); v.h.talk = Math.max(0, this.speech(a.id));
+          poseHuman(v.h, this.pose({ t: this.t + v.root.id, phase: v.stride * Math.PI * 2, ride: !cart, gait: 0, act: cart ? 'sit' : undefined, seat: cart, talk: !!this.mouth(a.id), mouth: this.mouth(a.id) }), dt);
         } else {
           if (playing) this.feet(v, x, z, mv, dt, false, y);
           const act = a.act ?? '', key = act + a.station; if (key !== v.act) { v.act = key; v.seat = ['sit', 'drink', 'rest', 'write', 'chat', 'stand', 'bar', 'piano', 'cards'].includes(act) && SEATS.some(([sx, sz]) => dist2(sx, sz, a.x, a.z) < 0.55); }
-          const aim = a.st === 'combat' ? 1 : 0, say = this.speech(a.id), talk = say >= 0 && !!g.dialogueWith(a.id), busy = !mv && !talk && (a.st === 'idle' || a.st === 'wander' || a.st === 'travel') ? a.act : undefined;
+          const aim = a.st === 'combat' ? 1 : 0, say = d < 40 ? this.mouth(a.id) : undefined, facing = !!g.dialogueWith(a.id), talk = !!say && facing, busy = !mv && (!facing || v.seat) && (a.st === 'idle' || a.st === 'wander' || a.st === 'travel') ? a.act : undefined;
           const armed = a.hostile || (a.faction === 'law' && s.law.wantedLevel >= 2 && a.id.startsWith('law'));
           if (near) { hold(v.h, armed ? 'w_ember_six' : toolFor(busy)); load(v.h, !!a.carry && !busy, a.station?.includes(':serve:')); }
-          v.h.talk = Math.max(0, say); if (!skip) poseHuman(v.h, this.pose({ speed: mv, phase: v.phase * Math.PI * 2, t: this.t + v.root.id * 0.7, aim, down: a.st === 'defeated' ? Math.max(0.05, a.t) : 0, ...(near && mv < 0.3 && d < 14 ? this.under(x, z, v.yaw, y, v.h.k) : {}), hurt: a.hurtT, surrender: a.st === 'surrender', talk, act: busy, seat: v.seat && !!busy, carry: !!a.carry && !busy, ...(busy === 'cards' ? { beat: a.beat } : busy === 'piano' && this.music && this.music.station === a.station ? { hands: this.music.hands } : {}) }), dt);
+          if (!skip) poseHuman(v.h, this.pose({ speed: mv, phase: v.phase * Math.PI * 2, t: this.t + v.root.id * 0.7, aim, down: a.st === 'defeated' ? Math.max(0.05, a.t) : 0, ...(near && d < 22 ? { ground: this.heightAt } : {}), look: near && d < 14 ? (facing ? this.faceOf('elias', ip.x, ip.z) : this.attention(a, v, d, ip.x, ip.z)) : undefined, mouth: say, hurt: a.hurtT, surrender: a.st === 'surrender', talk, act: busy, seat: v.seat && !!busy, carry: !!a.carry && !busy, ...(busy === 'cards' ? { beat: a.beat } : busy === 'piano' && this.music && this.music.station === a.station ? { hands: this.music.hands } : {}) }), dt);
           this.blob(x, y, z, a.st === 'defeated' ? 0.9 : 0.75, a.st === 'defeated' ? 1.9 : 0.75, v.yaw);
           const al = v.root.getObjectByName('alert')!; al.visible = a.st === 'alert' && (a.hostile || a.faction === 'law'); al.rotation.y = this.t * 3;
         }
@@ -369,7 +374,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     if (sk > 0) this.cam.position.add(new THREE.Vector3((Math.random() - 0.5) * sk * 0.16, (Math.random() - 0.5) * sk * 0.16, 0));
     if (dlg && !m) {
       // Razgovor: pogled preko ramena prema sugovorniku
-      const ax = dlg.x - x, az = dlg.z - z, l = Math.hypot(ax, az) || 1, ux = ax / l, uz = az / l, back = !calm && this.speech('elias') >= 0 && !dlg.ride, ox = back ? dlg.x : x, oz = back ? dlg.z : z, s = back ? -1 : 1, ex = ox - (ux * 1.25 + uz * 0.75) * s, ez = oz - (uz * 1.25 - ux * 0.75) * s, k = Math.max(0.2, this.w.col.ray(ox, y + 1.75, oz, ex, y + 1.8, ez) - 0.12);
+      const ax = dlg.x - x, az = dlg.z - z, l = Math.hypot(ax, az) || 1, ux = ax / l, uz = az / l, back = !calm && !!this.mouth('elias') && !dlg.ride, ox = back ? dlg.x : x, oz = back ? dlg.z : z, s = back ? -1 : 1, ex = ox - (ux * 1.25 + uz * 0.75) * s, ez = oz - (uz * 1.25 - ux * 0.75) * s, k = Math.max(0.2, this.w.col.ray(ox, y + 1.75, oz, ex, y + 1.8, ez) - 0.12);
       // While Elias answers, the picture turns to him, unless there is no room behind the other person
       const rev = back && k > 0.6, qx = rev ? ox : x, qz = rev ? oz : z, rx2 = x - ux * 1.25 - uz * 0.75, rz2 = z - uz * 1.25 + ux * 0.75, k2 = rev ? k : back ? Math.max(0.2, this.w.col.ray(x, y + 1.75, z, rx2, y + 1.8, rz2) - 0.12) : k, fx = rev || !back ? ex : rx2, fz = rev || !back ? ez : rz2;
       this.cam.position.set(qx + (fx - qx) * k2, y + 1.82, qz + (fz - qz) * k2); this.camPos.copy(this.cam.position);

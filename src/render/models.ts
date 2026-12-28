@@ -1,21 +1,19 @@
 import * as THREE from 'three';
-import type { Look } from '../content/npcs';
-import type { Act } from '../content/stations';
 import { clamp, lerp, smooth } from '../core/math';
 import { hash2, noise2 } from '../core/rng';
 import { gaitFor, STRIDE, type Gait } from '../systems/Sim';
 import { Geo, MAT, surfaceMaterial, type Bind, type Col, type Ring } from './geo';
 import { COW, HORSE, animalMaterial, beast, ear, mane, place } from './animals';
-import { B, HP, HPAR, Mesh, cast, personGeo, personMaterial, tints } from './people';
+import { Mesh } from './people';
 
 /** Shared by people, animals and small objects. */
 export const charMat = surfaceMaterial();
-const dk = (c: number, f: number) => new THREE.Color(c).multiplyScalar(f).getHex();
-const TAU = Math.PI * 2;
+export const dk = (c: number, f: number) => new THREE.Color(c).multiplyScalar(f).getHex();
+const TAU = Math.PI * 2, tmp = new Float32Array(26);
 type V3 = [number, number, number];
 
 /** Bones are placed at their bind position in model space; every vertex is weighted to one or more of them. */
-function rig(root: THREE.Object3D, at: V3[], parent: number[]): THREE.Bone[] {
+export function rig(root: THREE.Object3D, at: V3[], parent: number[]): THREE.Bone[] {
   const b = at.map(() => new THREE.Bone());
   at.forEach((p, i) => { const q = parent[i]! >= 0 ? at[parent[i]!]! : [0, 0, 0]; b[i]!.position.set(p[0] - q[0]!, p[1] - q[1]!, p[2] - q[2]!); (parent[i]! >= 0 ? b[parent[i]!]! : root).add(b[i]!); });
   root.updateMatrixWorld(true);
@@ -26,9 +24,6 @@ function skin(root: THREE.Object3D, g: Geo, sk: THREE.Skeleton, h: number, r: nu
   m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, h, 0), r); root.add(m); m.bind(sk, new THREE.Matrix4());
   return m;
 }
-
-/* ── People: see people.ts for the reconstructed bodies ── */
-export interface Human { root: THREE.Group; bones: THREE.Bone[]; near: THREE.SkinnedMesh; far: THREE.SkinnedMesh; v: Float32Array; from: Float32Array; state: string; blend: number; skirt: boolean; tool?: THREE.Mesh | undefined; toolId: string; crate?: THREE.Mesh | undefined; seatY: number; mats: THREE.Material[]; talk: number; blink: number; k: number; grip: number; fl: number; fr: number }
 
 /* ── Tools and weapons (shared geometry) ── */
 const shared = new Map<string, THREE.BufferGeometry>();
@@ -60,9 +55,8 @@ export function weaponGeo(id: string): THREE.BufferGeometry {
     }
   });
 }
-type Tool = 'hoe' | 'broom' | 'axe' | 'hammer' | 'cup' | 'brush' | 'bucket' | 'rag' | 'pen' | 'spoon';
-const TOOL: Partial<Record<Act, Tool>> = { hoe: 'hoe', sweep: 'broom', chop: 'axe', hammer: 'hammer', drink: 'cup', bar: 'cup', brush: 'brush', feed: 'bucket', counter: 'rag', wash: 'rag', write: 'pen', cook: 'spoon' };
-function toolGeo(t: Tool): THREE.BufferGeometry {
+export type Tool = 'hoe' | 'broom' | 'axe' | 'hammer' | 'cup' | 'brush' | 'bucket' | 'rag' | 'pen' | 'spoon';
+export function toolGeo(t: Tool): THREE.BufferGeometry {
   return once('t_' + t, (g) => {
     const W = 0x8f6a42, I = 0x44484c, stick = (a: number) => g.cyl(0, -0.02, -0.18, 0.013, 0.014, 1.35, W, { rx: a }, 7);
     switch (t) {
@@ -79,149 +73,9 @@ function toolGeo(t: Tool): THREE.BufferGeometry {
     }
   });
 }
-const crateGeo = () => once('crate', (g) => { g.use(MAT.plank).box(0, 0, 0, 0.44, 0.3, 0.32, 0xa88252).box(0, 0.1, 0, 0.46, 0.05, 0.34, 0x6b4a30).box(0, -0.1, 0, 0.46, 0.05, 0.34, 0x6b4a30); });
+export const crateGeo = () => once('crate', (g) => { g.use(MAT.plank).box(0, 0, 0, 0.44, 0.3, 0.32, 0xa88252).box(0, 0.1, 0, 0.46, 0.05, 0.34, 0x6b4a30).box(0, -0.1, 0, 0.46, 0.05, 0.34, 0x6b4a30); });
 
-export function makeHuman(l: Look): Human {
-  const root = new THREE.Group(), bones = rig(root, HP, HPAR), sk = new THREE.Skeleton(bones), c = cast(l), T = tints(l, c), mats = T.map(personMaterial);
-  const mk = (s: 1 | 2 | 3) => { const { geo, split } = personGeo(l, c, s); geo.clearGroups(); geo.addGroup(0, split, 0); geo.addGroup(split, geo.index!.count - split, 1); const m = new THREE.SkinnedMesh(geo, mats); m.castShadow = true; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.7); root.add(m); m.bind(sk, new THREE.Matrix4()); return m; };
-  const near = mk(1), far = mk(3); far.visible = false;
-  const k = l.scale ?? (c.fem ? 0.94 : 1); root.scale.setScalar(k);
-  return { root, bones, near, far, v: new Float32Array(26), from: new Float32Array(26), state: '', blend: 1, skirt: !!l.skirt, toolId: '', seatY: 0, mats, talk: 0, blink: Math.random() * 4, k, grip: 0.4, fl: 0, fr: 0 };
-}
-/** Puts a weapon or a work tool into the right hand; geometry is shared, only the mesh is per person. */
-export function hold(h: Human, id: string) {
-  if (h.toolId === id) return;
-  if (h.tool) { h.tool.removeFromParent(); h.tool = undefined; }
-  h.toolId = id;
-  if (!id) return;
-  const wp = id.startsWith('w_'), m = new THREE.Mesh(wp ? weaponGeo(id.slice(2)) : toolGeo(id as Tool), charMat);
-  m.castShadow = true; m.position.set(0.012, -0.07, 0.014); if (wp) m.rotation.x = Math.PI / 2;
-  h.bones[B.hdR]!.add(m); h.tool = m;
-}
-export const toolFor = (a: Act | undefined) => (a && TOOL[a]) || '';
-const trayGeo = () => once('tray', (g) => { g.use(MAT.plank).cyl(0, 0, 0, 0.19, 0.17, 0.02, 0x6b4630, {}, 16).use(MAT.plain); for (const [x, z, q] of [[-0.07, 0.03, 0xc9a35a], [0.08, 0.06, 0x8a5a2c], [0.02, -0.08, 0xd8d2c0]] as const) g.cyl(x, 0.07, z, 0.034, 0.028, 0.11, q, {}, 9); });
-export function load(h: Human, on: boolean, tray = false) {
-  if (on === !!h.crate) return;
-  if (h.crate) { h.crate.removeFromParent(); h.crate = undefined; return; }
-  h.crate = new THREE.Mesh(tray ? trayGeo() : crateGeo(), charMat); h.crate.castShadow = true; h.crate.position.set(0, tray ? 0.02 : 0.06, tray ? 0.4 : 0.36); h.bones[B.chest]!.add(h.crate);
-}
-
-/** Values of one body pose; two of them can be blended, which is how every state change is eased. */
-const enum J { hy, hz, hx, cx, cy, cz, nx, ny, uL, uLz, uR, uRz, fL, fLz, fR, fRz, tL, tLz, tR, tRz, sL, sR, rx, hr, ry }
-export interface Pose {
-  speed: number; phase: number; t: number; aim: number; ride: boolean; gait: number; down: number; hurt: number; talk: boolean; act?: Act | undefined; seat: boolean; carry: boolean; surrender: boolean; long: boolean; reload: number; dodge: number; turn: number; tired: boolean;
-  /** Mounting progress 0…1 (1 = in the saddle) and the side it happens on. */
-  mount?: { k: number; side: number } | undefined;
-  /** Height of the ground under the left and right foot, relative to the body. */
-  fl?: number; fr?: number;
-  /** Direction of travel relative to the body (0 = forward), for walking backwards or sideways while aiming. */
-  dir?: number; lean?: number;
-  /** Hands of a pianist: metres to the left (+) or right (-) of the body, and how far each hand is lifted. */
-  hands?: { lx: number; rx: number; ll: number; rl: number } | undefined;
-  /** Gesture at a card table. */
-  beat?: { k: 'deal' | 'play' | 'show' | 'take'; t: number } | undefined;
-}
-/** Metres covered by a full left-right cycle on foot, so feet do not slide. */
-export const strideOf = (v: number) => 0.95 + 0.36 * v;
-export const poseState = (p: Pose): string => (p.down > 0 ? 'downed' : p.mount ? 'mount' : p.surrender ? 'surrender' : p.dodge > 0 ? 'dodge' : p.ride ? (p.aim > 0.5 ? 'rideAim' : 'mounted') : p.reload > 0 ? 'reload' : p.aim > 0.5 ? 'aim' : p.carry ? 'carry' : p.speed > 0.15 ? 'move' : p.talk ? 'talk' : p.act ? p.act + (p.seat ? '_seat' : '') : 'idle');
-const pulse = (t: number, a: number, b: number) => smooth(a, a + 0.12, t) * (1 - smooth(b - 0.12, b, t));
-function target(v: Float32Array, p: Pose, skirt: boolean) {
-  v.fill(0);
-  const t = p.t, br = Math.sin(t * 1.7) * 0.014, sp = p.speed, run = smooth(2.4, 5.4, sp), amp = clamp(sp / 1.2, 0, 1), s = Math.sin(p.phase), c = Math.cos(p.phase);
-  // Locomotion layer: walk → jog → sprint in one continuous blend. The front leg reaches with a nearly straight knee, takes the weight, and the back leg folds as it swings through
-  const back = p.dir !== undefined && Math.abs(p.dir) > 1.9 ? -1 : 1, st = p.dir === undefined ? 0 : clamp(back > 0 ? p.dir : p.dir - Math.sign(p.dir) * Math.PI, -0.9, 0.9), lean = p.lean ?? 0;
-  const A = (0.4 + 0.3 * run + 0.06 * clamp(sp - 5, 0, 2)) * amp * (skirt ? 0.72 : 1) * lerp(0.75, 1, smooth(0.6, 1.6, sp));
-  v[J.tL] = -A * s * back - 0.16 * run * amp; v[J.tR] = A * s * back - 0.16 * run * amp;
-  const knee = (k: number) => 0.07 + Math.max(0, k) ** 1.4 * (0.92 + run * 0.72) + Math.max(0, -k) * 0.13 * (1 + run); v[J.sL] = knee(c * back) * amp; v[J.sR] = knee(-c * back) * amp;
-  v[J.hy] = -(1 - Math.cos(A * s)) * 0.7 - (0.014 + 0.03 * run) * amp + Math.abs(c) * 0.05 * run * amp; v[J.hr] = (0.11 * s + st) * amp; v[J.cy] = (-0.17 * s - st) * amp; v[J.hz] = c * 0.018 * amp * (1 - run * 0.6);
-  v[J.cx] = 0.035 * amp + run * 0.2 * amp + br * 0.4 + (p.tired ? 0.1 : 0) + clamp(lean * 0.028, -0.2, 0.2); v[J.cz] = clamp(p.turn, -1, 1) * -0.14 * amp + c * 0.02 * amp; v[J.nx] = -run * 0.14 * amp + br - clamp(lean * 0.014, -0.1, 0.1); v[J.ny] = Math.sin(t * 0.6) * 0.14 * (1 - amp);
-  v[J.uL] = A * 0.8 * s * back + br; v[J.uR] = -A * 0.8 * s * back + br; v[J.uLz] = 0.12 + run * 0.06; v[J.uRz] = -v[J.uLz]!; v[J.fL] = -0.22 - run * 1.1 * amp - Math.max(0, -s) * 0.22 * amp; v[J.fR] = -0.22 - run * 1.1 * amp - Math.max(0, s) * 0.22 * amp;
-  if (sp < 0.15) { v[J.hz] = Math.sin(t * 0.33) * 0.012; v[J.tLz] = 0.05; v[J.tRz] = -0.05; v[J.cz] = Math.sin(t * 0.33) * 0.018; }
-  const both = (u: number, uz: number, f: number, fz = 0) => { v[J.uL] = v[J.uR] = u; v[J.uLz] = uz; v[J.uRz] = -uz; v[J.fL] = v[J.fR] = f; v[J.fLz] = fz; v[J.fRz] = -fz; };
-  const R = (u: number, uz: number, f: number, fz = 0) => { v[J.uR] = u; v[J.uRz] = -uz; v[J.fR] = f; v[J.fRz] = -fz; };
-  const Lf = (u: number, uz: number, f: number, fz = 0) => { v[J.uL] = u; v[J.uLz] = uz; v[J.fL] = f; v[J.fLz] = fz; };
-  const sit = (drop = 0.36) => { v[J.hy] = -drop; v[J.tL] = v[J.tR] = -1.42; v[J.tLz] = 0.13; v[J.tRz] = -0.13; v[J.sL] = 1.42; v[J.sR] = 1.38; both(-0.42, 0.02, -0.75, -0.18); };
-  const act = p.talk ? undefined : sp > 0.15 ? undefined : p.act;
-  if (p.seat && sp < 0.15) sit();
-  switch (act) {
-    case 'sit': if (!p.seat) sit(); break;
-    case 'rest': if (p.seat) { v[J.nx] = 0.4; v[J.cx] = 0.12; } else { v[J.nx] = 0.2; both(-0.3, -0.05, -0.9, -0.4); } break;
-    case 'drink': { const k = pulse((t * 0.13) % 1, 0.1, 0.42); if (!p.seat) { v[J.cx] = 0.12; Lf(-0.55, 0.12, -1.0, -0.2); } R(lerp(-0.6, -1.05, k), 0.02, lerp(-0.95, -2.05, k), -0.12); v[J.nx] = -0.18 * k; break; }
-    case 'bar': { v[J.hy] = -0.17; v[J.tL] = -1.12; v[J.tR] = -1.18; v[J.tLz] = 0.16; v[J.tRz] = -0.16; v[J.sL] = 1.02; v[J.sR] = 1.14; v[J.cx] = 0.2; const k = pulse((t * 0.11) % 1, 0.1, 0.4); Lf(-0.62, 0.1, -0.95, -0.35); R(lerp(-0.62, -1.0, k), 0.04, lerp(-0.9, -2.05, k), -0.14); v[J.nx] = -0.2 * k + 0.02; v[J.ny] = Math.sin(t * 0.31) * 0.45 * (1 - k); v[J.cy] = Math.sin(t * 0.31) * 0.12; break; }
-    case 'piano': {
-      sit(); v[J.tL] = v[J.tR] = -1.38; v[J.sR] = 1.18 + Math.max(0, Math.sin(t * 2.1)) * 0.08; const q = p.hands; if (!q) { both(-0.35, 0, -0.85, -0.12); v[J.nx] = 0.1; v[J.ny] = Math.sin(t * 0.4) * 0.3; break; }
-      const o = (x: number, s: number) => clamp((x * s - 0.2) / 0.56, -0.62, 0.75); v[J.cx] = 0.12 + Math.sin(t * 2.2) * 0.025; v[J.cz] = -clamp((q.lx + q.rx) * 0.16, -0.12, 0.12); Lf(-0.78 - q.ll * 0.5, o(q.lx, 1), -0.6 - q.ll * 0.25); R(-0.78 - q.rl * 0.5, o(q.rx, -1), -0.6 - q.rl * 0.25); v[J.nx] = 0.24 + Math.sin(t * 2.2) * 0.05; v[J.ny] = clamp((q.lx + q.rx) * 0.3, -0.35, 0.35); break;
-    }
-    case 'cards': {
-      sit(); v[J.cx] = 0.1; Lf(-0.5, 0.04, -1.42, -0.42); R(-0.62, 0.05, -0.86, -0.22); v[J.nx] = 0.2; v[J.ny] = Math.sin(t * 0.27) * 0.22; const q = p.beat; if (!q) break; const k = Math.sin(clamp(q.t, 0, 1) * Math.PI);
-      if (q.k === 'play') { R(-0.62 - k * 0.52, 0.02 - k * 0.1, -0.86 + k * 0.5, -0.1); v[J.cx] = 0.1 + k * 0.14; } else if (q.k === 'deal') { Lf(-0.6, 0, -1.05, -0.4); R(-0.66 - k * 0.3, 0.02 + k * 0.12, -0.95 + k * 0.42, -0.3); } else if (q.k === 'take') { R(-1.1 + q.t * 0.45, -0.18 + q.t * 0.22, -0.4 - q.t * 0.4, -0.05); v[J.cx] = 0.24 - q.t * 0.12; } else { v[J.cx] = 0.1 - k * 0.16; Lf(-0.45, 0.1, -0.95, -0.2); R(-0.45 - k * 0.45, 0.16, -1.0 + k * 0.2); v[J.nx] = -0.06 * k; } break;
-    }
-    case 'counter': { const w = Math.sin(t * 2.6); v[J.cx] = 0.16; R(-0.85, 0.12 + w * 0.22, -0.55); Lf(-0.6, 0.12, -0.75); v[J.nx] = 0.14; break; }
-    case 'sweep': { const q = Math.sin(t * 2.3); v[J.cx] = 0.2; v[J.cy] = q * 0.25; R(-0.75 + q * 0.18, -0.1, -0.6); Lf(-0.95 + q * 0.18, -0.24, -0.35); v[J.nx] = 0.2; break; }
-    case 'hoe': { const u = (t * 0.55) % 1, k = u < 0.45 ? smooth(0, 0.45, u) : 1 - smooth(0.45, 0.62, u); v[J.cx] = 0.5 - k * 0.32; R(-0.72 - k * 0.75, -0.08, -0.55); Lf(-1.0 - k * 0.7, -0.24, -0.3); v[J.tL] = -0.3; v[J.sL] = 0.32; v[J.tR] = 0.12; v[J.hy] = -0.045; v[J.nx] = 0.12; break; }
-    case 'chop': { const u = (t * 0.42) % 1, k = u < 0.55 ? smooth(0.1, 0.5, u) : 1 - smooth(0.55, 0.66, u); v[J.cx] = 0.52 - k * 0.68; both(-0.75 - k * 2.0, -0.2, -0.25 - k * 0.7); v[J.tL] = -0.2; v[J.sL] = 0.25; v[J.hy] = -0.03; break; }
-    case 'hammer': { const u = (t * 1.25) % 1, k = u < 0.6 ? smooth(0, 0.6, u) : 1 - smooth(0.6, 0.76, u), pause = Math.sin(t * 0.6) > -0.4 ? 1 : 0; v[J.cx] = 0.3; R(-0.75 - k * 0.55 * pause, 0, -0.6 - k * 0.9 * pause); Lf(-0.9, -0.12, -0.5); v[J.nx] = 0.2; break; }
-    case 'wash': { const q = Math.sin(t * 5); v[J.cx] = 0.58; both(-0.95, -0.1, -0.35); v[J.fL] = -0.35 + q * 0.2; v[J.fR] = -0.35 - q * 0.2; v[J.nx] = 0.15; v[J.tL] = v[J.tR] = -0.22; v[J.sL] = v[J.sR] = 0.3; v[J.hy] = -0.03; break; }
-    case 'write': v[J.cx] = 0.18; Lf(-0.6, 0.02, -0.95, -0.2); R(-0.7 + Math.sin(t * 7) * 0.02, -0.02 + Math.sin(t * 1.1) * 0.05, -0.95 + Math.sin(t * 9) * 0.03, -0.1); v[J.nx] = 0.32; break;
-    case 'cook': v[J.cx] = 0.12; R(-0.85 + Math.sin(t * 2.6) * 0.12, Math.cos(t * 2.6) * 0.14, -0.75); Lf(-0.4, 0.2, -1.1, -0.4); v[J.nx] = 0.2; break;
-    case 'brush': { const q = Math.sin(t * 2.4); R(-1.25 + q * 0.32, 0.08, -0.35 - q * 0.2); Lf(-1.0, 0.1, -0.3); v[J.cx] = 0.08; v[J.cy] = q * 0.08; break; }
-    case 'feed': { const k = pulse((t * 0.3) % 1, 0.15, 0.6); Lf(-0.5 - k * 0.6, 0.15 + k * 0.4, -0.7 + k * 0.4); R(-0.15, 0.12, -0.35); v[J.cx] = 0.12 + k * 0.12; v[J.nx] = 0.18; break; }
-    case 'pick': { const k = Math.sin(t * 0.9); R(-2.35 - k * 0.3, 0.1, -0.35); Lf(-2.35 + k * 0.3, 0.1, -0.35); v[J.nx] = -0.35; v[J.cx] = -0.05; break; }
-    case 'milk': { const q = Math.sin(t * 6); sit(0.5); v[J.tL] = v[J.tR] = -1.7; v[J.sL] = v[J.sR] = 1.9; v[J.cx] = 0.35; both(-0.85, -0.08, -0.4); v[J.fL] = -0.4 + q * 0.16; v[J.fR] = -0.4 - q * 0.16; break; }
-    case 'lean': v[J.cx] = -0.05; v[J.tR] = -0.42; v[J.sR] = 0.85; both(-0.45, -0.06, -1.35, -0.95); v[J.ny] = Math.sin(t * 0.4) * 0.35; break;
-    case 'patrol': Lf(0.08, 0.32, -1.0, -0.4); R(0.05, 0.14, -0.25); v[J.ny] = Math.sin(t * 0.5) * 0.5; break;
-    case 'chat': { const q = Math.sin(t * 0.37) > -0.1; if (q) R(-0.55 + Math.sin(t * 2.3) * 0.2, 0.06, -1.05 + Math.sin(t * 3.1) * 0.22); else both(-0.42, -0.04, -1.3, -0.8); v[J.nx] = Math.sin(t * 1.6) * 0.06; v[J.ny] = Math.sin(t * 0.7) * 0.12; break; }
-    default: break;
-  }
-  if (p.talk) { R(-0.5 + Math.sin(t * 2.2) * 0.2, 0.05, -1 + Math.sin(t * 2.9) * 0.24); v[J.nx] = Math.sin(t * 1.8) * 0.05; }
-  if (p.carry) { both(-0.62, 0.02, -0.98, -0.08); v[J.cx] = -0.04 + run * 0.06; }
-  if (p.ride) {
-    const g = p.gait, b = Math.sin(p.phase); v[J.hy] = 0.015 + g * 0.05 + Math.max(0, b) * 0.02 * g; v[J.hr] = v[J.cy] = 0; v[J.cx] = 0.02 + g * 0.42 + b * 0.03 * g; v[J.nx] = -g * 0.32;
-    v[J.tL] = v[J.tR] = -0.95 - g * 0.16; v[J.tLz] = 0.5; v[J.tRz] = -0.5; v[J.sL] = v[J.sR] = 0.95 + g * 0.3; both(-0.2 - g * 0.5 + b * 0.08 * g, 0.03, -0.95 + g * 0.3, -0.14);
-  }
-  if (p.aim > 0) {
-    if (p.long) { R(-1.02 * p.aim, 0.28, -0.62); Lf(-1.42 * p.aim, -0.38, -0.12); v[J.cy] = -0.22 * p.aim; v[J.ny] = 0.18 * p.aim; v[J.nx] = 0.06; } else { R(-1.5 * p.aim, -0.05, -0.06); if (!p.ride) Lf(-0.1, 0.12, -0.4); v[J.cy] = 0.18 * p.aim; v[J.ny] = -0.14 * p.aim; }
-  }
-  if (p.reload > 0) { R(-0.75, 0, -1.05); Lf(-0.72, -0.12, -1.15 + Math.sin(t * 12) * 0.16); v[J.nx] = 0.3; }
-  if (p.surrender) { both(-2.7, 0.32, -0.5); v[J.nx] = 0.1; }
-  if (p.dodge > 0) { const k = Math.sin(clamp(p.dodge, 0, 1) * Math.PI); v[J.cx] = 0.6 * k; v[J.hy] = -0.3 * k; v[J.tL] = v[J.tR] = -1.0 * k; v[J.sL] = v[J.sR] = 1.35 * k; both(-0.9 * k, 0.2, -1.1 * k); }
-  if (p.hurt > 0) { v[J.cx]! -= p.hurt * 0.5; v[J.nx]! -= p.hurt * 0.4; v[J.cy]! += p.hurt * 0.35; v[J.hy]! -= p.hurt * 0.06; v[J.sR]! += p.hurt * 0.3; }
-  if (p.mount) {
-    // Stirrup → push off → swing the far leg over → settle. Dismounting plays the same curve backwards.
-    const k = p.mount.k, near = p.mount.side > 0 ? 0 : 1, far = 1 - near, up = smooth(0.35, 0.52, k), push = smooth(0.52, 0.72, k), seat = smooth(0.8, 1, k), sw = smooth(0.56, 0.72, k) * (1 - smooth(0.82, 0.97, k)), sg = near ? -1 : 1;
-    both(-1.55 * up + seat * 1.05, 0.05, -0.55 * up - 0.4 * seat); v[J.cx] = 0.28 * push * (1 - seat) + 0.05;
-    v[J.tL + near * 2] = -1.5 * up * (1 - push) - 0.95 * seat - 0.1; v[J.sL + near] = 1.5 * up * (1 - push) + 0.95 * seat + 0.05; v[J.tLz + near * 2] = sg * 0.5 * seat;
-    v[J.tL + far * 2] = 0.35 * sw - 0.95 * seat; v[J.tLz + far * 2] = -sg * (1.15 * sw + 0.5 * seat); v[J.sL + far] = 0.35 * sw + 0.95 * seat; v[J.hy] = 0; v[J.hr] = v[J.cy] = 0;
-  }
-  if (p.down > 0) { const d = smooth(0, 1, clamp(p.down * 1.7, 0, 1)), m = Math.sin(d * Math.PI); v.fill(0); v[J.rx] = -1.52 * d; v[J.ry] = 0.13 * d; v[J.hy] = -0.3 * m; v[J.tL] = -0.9 * m - 0.12; v[J.tR] = -0.6 * m; v[J.sL] = 1.4 * m + 0.25; v[J.sR] = 1.1 * m + 0.05; both(-0.3 * m, 0.25 + d * 0.75, -0.3); v[J.nx] = -0.2 * m; v[J.ny] = 0.4 * d; }
-}
-const tmp = new Float32Array(26);
-/** Shorter for reactions, longer for sitting down or standing up. */
-const EASE: Record<string, number> = { aim: 0.12, reload: 0.15, dodge: 0.06, downed: 0.08, mount: 0.12, mounted: 0.14, rideAim: 0.12, move: 0.16 };
-export function poseHuman(h: Human, p: Pose, dt: number) {
-  const st = poseState(p), v = h.v;
-  if (st !== h.state) { h.from.set(v); h.blend = h.state ? 0 : 1; const seated = st.endsWith('_seat') || h.state.endsWith('_seat'); h.state = st; h.root.userData['ease'] = seated ? 0.6 : EASE[st] ?? 0.32; }
-  h.blend = Math.min(1, h.blend + dt / ((h.root.userData['ease'] as number) || 0.3));
-  target(tmp, p, h.skirt);
-  const k = h.blend * h.blend * (3 - 2 * h.blend);
-  for (let i = 0; i < v.length; i++) v[i] = k >= 1 ? tmp[i]! : lerp(h.from[i]!, tmp[i]!, k);
-  const b = h.bones, hp = HP[0]!;
-  b[B.hips]!.position.set(v[J.hz]!, hp[1] + v[J.hy]!, 0); b[B.hips]!.rotation.set(v[J.hx]!, v[J.hr]!, 0); b[B.chest]!.rotation.set(v[J.cx]!, v[J.cy]!, v[J.cz]!); b[B.head]!.rotation.set(v[J.nx]!, v[J.ny]!, 0);
-  b[B.uaL]!.rotation.set(v[J.uL]!, 0, v[J.uLz]!); b[B.uaR]!.rotation.set(v[J.uR]!, 0, v[J.uRz]!); b[B.faL]!.rotation.set(v[J.fL]!, 0, v[J.fLz]!); b[B.faR]!.rotation.set(v[J.fR]!, 0, v[J.fRz]!);
-  b[B.thL]!.rotation.set(v[J.tL]!, 0, v[J.tLz]!); b[B.thR]!.rotation.set(v[J.tR]!, 0, v[J.tRz]!); b[B.shL]!.rotation.x = v[J.sL]!; b[B.shR]!.rotation.x = v[J.sR]!;
-  // Feet: flat on the ground while they carry weight, pointed as they leave it, and set at the height of the ground under each of them
-  const still = p.speed < 0.3 && !p.ride && !p.mount && p.down <= 0 && !p.seat, dl = still ? clamp(p.fl ?? 0, -0.35, 0.35) : 0, dr = still ? clamp(p.fr ?? 0, -0.35, 0.35) : 0; h.fl += (dl - h.fl) * Math.min(1, dt * 9); h.fr += (dr - h.fr) * Math.min(1, dt * 9);
-  const low = Math.min(h.fl, h.fr, 0); if (h.fl || h.fr) { b[B.hips]!.position.y += low; for (const [e, th, sh] of [[h.fl - low, B.thL, B.shL], [h.fr - low, B.thR, B.shR]] as const) if (e > 0.004) { const a = Math.acos(clamp(1 - e / 0.83, -1, 1)); b[th]!.rotation.x -= a; b[sh]!.rotation.x += a * 2; } }
-  const run = smooth(2.4, 5.4, p.speed), amp = clamp(p.speed / 1.2, 0, 1), sn = Math.sin(p.phase), free = p.down > 0;
-  for (const [ft, th, sh, e] of [[B.ftL, B.thL, B.shL, sn], [B.ftR, B.thR, B.shR, -sn]] as const) b[ft]!.rotation.x = free ? 0.35 : clamp(-(b[th]!.rotation.x + b[sh]!.rotation.x) - v[J.hx]!, -0.75, 0.6) * (1 - run * 0.35 * amp) + amp * (Math.max(0, -e) * 0.55 - Math.max(0, e) * 0.22);
-  const wants = h.toolId ? 1.25 : p.carry ? 0.5 : p.down > 0 ? 0.25 : p.speed > 3 ? 0.95 : 0.42; h.grip += (wants - h.grip) * Math.min(1, dt * 8);
-  b[B.fgR]!.rotation.z = h.grip; b[B.fgL]!.rotation.z = -(h.toolId && p.long ? 1.1 : p.ride ? 1.1 : p.speed > 3 ? 0.95 : 0.42); b[B.hdL]!.rotation.set(p.ride ? 0.25 : 0.06, 0, 0.05); b[B.hdR]!.rotation.set(p.ride && p.aim < 0.5 ? 0.25 : 0.06, 0, h.toolId ? 0 : -0.05);
-  // Speech opens the jaw with the loudness of the voice; the eyes blink every few seconds
-  h.blink -= dt; if (h.blink < -0.16) h.blink = 1.6 + ((h.root.id * 7919 + Math.floor(p.t * 10)) % 40) / 10; const lid = p.down > 0.6 ? 1 : h.blink < 0 ? Math.sin((-h.blink / 0.16) * Math.PI) : 0;
-  b[B.jaw]!.rotation.x = h.talk * 0.2; b[B.lid]!.position.z = HP[B.lid]![2] - HP[B.head]![2] + lid * 0.0212;
-  h.root.rotation.x = v[J.rx]!; h.root.position.y += v[J.ry]!;
-}
-
+export const trayGeo = () => once('tray', (g) => { g.use(MAT.plank).cyl(0, 0, 0, 0.19, 0.17, 0.02, 0x6b4630, {}, 16).use(MAT.plain); for (const [x, z, q] of [[-0.07, 0.03, 0xc9a35a], [0.08, 0.06, 0x8a5a2c], [0.02, -0.08, 0xd8d2c0]] as const) g.cyl(x, 0.07, z, 0.034, 0.028, 0.11, q, {}, 9); });
 const only = (b: number): Bind => () => [[b, 1]];
 /* ── Four-legged animals ────────────────────────────── */
 export interface Quad { root: THREE.Group; body: THREE.Bone; neck: THREE.Bone; head: THREE.Bone; tail: THREE.Bone; up: THREE.Bone[]; lo: THREE.Bone[]; k: number; gait: Gait; blend: number; from: Float32Array; v: Float32Array; by: number; graze: number }

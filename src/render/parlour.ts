@@ -5,7 +5,8 @@ import type { Sim } from '../systems/Sim';
 import type { World } from '../world/World';
 import { Geo } from './geo';
 import { MAT } from './material';
-import { charMat, type Human } from './models';
+import type { Human } from './human';
+import { charMat } from './models';
 import { B } from './people';
 
 /** What the piano is doing right now: which keys are down and where the two hands are. */
