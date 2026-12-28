@@ -68,7 +68,7 @@ export function room(b: Building, g: Geo, gl: Geo): [number, number, number][] {
   g.use(MAT.plank);
   if (open) {
     // King-post trusses under the real roof boards
-    const rh = w * 0.3, n = Math.max(2, Math.round(d / 3.4));
+    const rh = w * 0.3, n = Math.max(2, Math.round(d / 3.4)); for (const e of [-1, 1]) g.gable(0, h - 0.02, e * (hd - 0.3), w - 0.3, rh - 0.1, 0.02, S.high[1]);
     for (let i = 0; i <= n; i++) { const z = -hd + 0.25 + (i * (d - 0.5)) / n; g.box(0, h - 0.1, z, w - 0.2, 0.2, 0.18, S.beam).box(0, h + rh / 2 - 0.1, z, 0.16, rh - 0.1, 0.16, S.beam); for (const s of [-1, 1]) g.box(s * hw * 0.5, h + rh / 2 - 0.2, z, Math.hypot(hw, rh), 0.16, 0.14, S.beam, { rz: -s * Math.atan2(rh, hw) }).box(s * w * 0.14, h + rh * 0.3, z, 0.12, w * 0.24, 0.12, S.beam, { rz: -s * 0.9 }); }
     for (const s of [-1, 1]) for (const k of [0.3, 0.68]) g.box(s * hw * k, h + rh * (1 - k) - 0.14, 0, 0.12, 0.14, d - 0.1, S.beam, { rz: -s * Math.atan2(rh, hw) });
   } else {
