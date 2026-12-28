@@ -4,7 +4,11 @@ An original single-player open-world western that runs in the browser and as a W
 
 Version 1.4, "Human Realism & World Immersion". It is an upgrade in place of 1.0 (*Prah i prisega: Dolina vranaca*), 1.1, 1.2 and 1.3: the same campaign, the same places and the same saves, now with faces that speak, people with characters of their own, new movement for people and horses, a new country of grass and trees, and rebuilt houses inside and out.
 
-![The Hollow Bell saloon on an evening](docs/screenshots/evening.webp)
+![The Hollow Bell saloon on an evening](docs/screenshots/v14-saloon.webp)
+
+![A street of Last Ember in the morning](docs/screenshots/v14-street.webp)
+
+![The pine forest in the north](docs/screenshots/v14-forest.webp)
 
 ![Looking up in the saloon: open sky in 1.2, a ceiling in 1.3](docs/screenshots/compare-saloon-up.webp)
 

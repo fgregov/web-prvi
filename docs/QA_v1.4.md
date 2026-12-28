@@ -24,8 +24,8 @@ Run at most two browser parts at once on four cores.
 | Vitest | 217 of 217 | 257 of 257 |
 | Browser checks | 9 parts, all passed | 9 parts, all passed |
 | Twenty conversations (Live) | none | 10 of 10 |
-| Speech, piano and rooms (Live) | 25 of 25 | @@IMM@@ |
-| Desktop shell checks (Linux) | 20 of 20 | @@DESK@@ |
+| Speech, piano and rooms (Live) | 25 of 25 | 25 of 25 |
+| Desktop shell checks (Linux) | 20 of 20 | 20 of 20 |
 | Recorded lines | 3763 of 3763 | 5085 of 5085, each with lip shapes |
 | Whole game | 50 MB | 62 MB |
 
@@ -98,4 +98,13 @@ The script's own work for one picture, without drawing: 1.3 to 5 ms on Low to Hi
 
 ## Windows files
 
-@@WIN@@
+Built on Linux with electron-builder from the commit that this report belongs to.
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| DustAndOath-Setup-v1.4-x64.exe | 168,431,775 | f84e372d2ddc9b3e498f6ef0270d905a7026d12f56949036e07421ab8410c0f2 |
+| DustAndOath-Portable-v1.4-x64.zip | 204,586,413 | ca091aa6bf6824983e2c44c5298fa9d18810bd66d4dcb990f08976455a961d66 |
+
+- The setup installed silently under Wine 9 into a folder (372 MB), and all 19 files that both packages share are identical byte for byte. The uninstaller removed the folder.
+- The game itself does not start under Wine here, so **no part of the Windows program was played**. The same shell passed its 20 checks with the Linux build of Electron.
+- The files are not signed; Windows may show a notice about an unknown publisher.
