@@ -250,11 +250,11 @@ diffuseColor.rgb+=foam*vec3(.34,.36,.33);diffuseColor.a=clamp(smoothstep(-.02,.1
   }
   private into!: THREE.Group;
   /** Linings, ceiling, lamps and furniture are made for houses the player is close to, well before the door. */
-  private interior(b: Building) {
+  private *interior(b: Building): Generator<undefined, void> {
     const g = new Geo(), gl = new Geo(), root = new THREE.Matrix4().makeRotationY(doorYaw[b.door]).setPosition(b.x, this.y(b.x, b.z), b.z), out: THREE.Object3D[] = [];
-    const cr = this.crGeo = new Geo(), lb = this.lbGeo = new Geo(); for (const q of [g, gl, cr, lb]) q.root.copy(root); for (const f of furnOf(b)) this.furn(g, gl, f, b); decor({ g, gl, cr, lb }, b, holes(b));
-    this.roomLamps.set(b.id, room(b, g, gl).map((q) => new THREE.Vector3(...q).applyMatrix4(root)));
-    for (const [q, m] of [[g, this.wood], [gl, this.bulb], [lb, labelMat()], [cr, crystal]] as const) if (!q.empty) { const o = new THREE.Mesh(q.build(), m); o.receiveShadow = q !== cr; o.castShadow = q === g; if (q === cr) o.renderOrder = 2; this.group.add(o); out.push(o); }
+    const cr = this.crGeo = new Geo(), lb = this.lbGeo = new Geo(); for (const q of [g, gl, cr, lb]) q.root.copy(root); for (const f of furnOf(b)) { this.furn(g, gl, f, b); yield; } decor({ g, gl, cr, lb }, b, holes(b)); yield;
+    this.roomLamps.set(b.id, room(b, g, gl).map((q) => new THREE.Vector3(...q).applyMatrix4(root))); yield;
+    for (const [q, m] of [[g, this.wood], [gl, this.bulb], [lb, labelMat()], [cr, crystal]] as const) if (!q.empty) { const o = new THREE.Mesh(q.build(), m); o.receiveShadow = q !== cr; o.castShadow = q === g; if (q === cr) o.renderOrder = 2; this.group.add(o); out.push(o); yield; }
     this.interiors.set(b.id, out);
   }
   /** Distant version of a building. */
@@ -681,16 +681,16 @@ diffuseColor.rgb+=foam*vec3(.34,.36,.33);diffuseColor.a=clamp(smoothstep(-.02,.1
     for (const c of this.cells) {
       const d = dist2(c.x, c.z, px, pz); if (c.level) { const on = d < S + 56; c.g!.visible = on; if (!on) { if (d > S + 190) { this.clearCell(c); changed = true; } continue; }
         const solid = d + 48 < S - 10; if (solid !== c.solid) { c.solid = solid; c.g!.traverse((o) => { const m = o as THREE.Mesh; if (m.material === this.wood || m.material === this.woodNear) m.material = solid ? this.wood : this.woodNear; }); } continue; }
-      const e = dist(c.x, c.z); if (e < S + 62 + fast * 2) { const w = Math.max(0, e - 45) * 0.8; if (w < best) { best = w; must = d < 62; pick = () => ({ run: this.buildCell(c), done: () => { this.relist(); } }); } }
+      const e = dist(c.x, c.z); if (e < S + 62 + fast * 2) { const w = Math.max(0, e - 45) * 0.4; if (w < best) { best = w; must = d < 62; pick = () => ({ run: this.buildCell(c), done: () => { this.relist(); } }); } }
     }
     for (const t of this.tiles) { const d = dist2(t.x, t.z, px, pz); if (t.g) t.g.visible = d < Q.horizon && d + 136 > S - 12; if (t.stale && d < Q.horizon) { const w = 190 + dist(t.x, t.z) * 0.3; if (w < best) { best = w; must = false; pick = () => ({ run: this.buildTile(t), done: () => undefined }); } } }
+    for (const b of this.w.near(px, pz)) if (b.enter && !this.interiors.has(b.id)) { const d = dist2(b.x, b.z, px, pz), e = dist(b.x, b.z), w = 8 + Math.max(0, e - 20); if (Math.min(d, e) < 42 - fast * 1.6 && w < best) { best = w; must = d < 15; pick = () => ({ run: this.interior(b), done: () => undefined }); } }
     this.settled = !this.job && best > 420; this.complete = !this.job && best > 9e8;
     // A hole at one's feet is closed at once; everything else waits for its share of the frame
     const spare = this.boost > 0 ? 45 : Math.max(Q.budget, Math.min(30, this.frame * 220)); if (this.boost > 0) this.boost--;
     const work = (all: boolean) => { const j = this.job!; for (;;) { const r = j.run.next(); if (r.done) { this.job = undefined; j.done(r.value); return; } if (!all && performance.now() - t0 > spare) return; } };
     if (this.job) work(must); if (!this.job && pick && (must || performance.now() - t0 < spare)) { this.job = pick(); work(must); }
     if (changed) this.relist();
-    for (const b of this.w.near(px, pz)) if (b.enter && !this.interiors.has(b.id) && dist2(b.x, b.z, px, pz) < 34) this.interior(b);
     if (this.interiors.size > 2) for (const id of this.interiors.keys()) { const b = buildingById(id); if (dist2(b.x, b.z, px, pz) > 60) this.dropInterior(id); }
   }
   private relist() {
