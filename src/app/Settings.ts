@@ -9,7 +9,7 @@ export const ACTIONS: { id: Action; label: string; key: string }[] = [
 ];
 export interface Settings {
   quality: 'low' | 'medium' | 'high'; master: number; effects: number; horse: number; ambient: number; dialogue: number; /** Remarks of passers-by, and the piano. */ ambientVoice: number; music: number; mute: boolean;
-  reducedMotion: boolean; shake: number; barks: boolean;
+  reducedMotion: boolean; /** How closely the camera follows. */ camera: 'close' | 'standard' | 'far'; shake: number; barks: boolean;
   sens: number; invertY: boolean; aimToggle: boolean; pointerLock: boolean; captions: boolean; /** Text of what is said. Lines without a recording are always shown. */ subtitles: boolean; subBack: boolean; subSize: 'm' | 'l' | 'xl'; autoAdvance: boolean; textSize: 'm' | 'l' | 'xl';
   reduceFx: boolean; tutorial: boolean; keys: Record<Action, string>;
 }
@@ -17,7 +17,7 @@ const KEY = 'prah-i-prisega:postavke';
 export const defaultKeys = () => Object.fromEntries(ACTIONS.map((a) => [a.id, a.key])) as Record<Action, string>;
 export function defaults(): Settings {
   const mm = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches;
-  return { quality: mm('(pointer: coarse)') ? 'low' : 'medium', master: 0.8, effects: 0.8, horse: 0.8, ambient: 0.6, dialogue: 0.9, ambientVoice: 0.7, music: 0.7, subtitles: true, subBack: true, subSize: 'm', autoAdvance: false, reducedMotion: mm('(prefers-reduced-motion: reduce)'), shake: 1, barks: true, mute: false, sens: 1, invertY: false, aimToggle: false, pointerLock: true, captions: true, textSize: 'm', reduceFx: mm('(prefers-reduced-motion: reduce)'), tutorial: true, keys: defaultKeys() };
+  return { quality: mm('(pointer: coarse)') ? 'low' : 'medium', master: 0.8, effects: 0.8, horse: 0.8, ambient: 0.6, dialogue: 0.9, ambientVoice: 0.7, music: 0.7, subtitles: true, subBack: true, subSize: 'm', autoAdvance: false, reducedMotion: mm('(prefers-reduced-motion: reduce)'), camera: 'standard', shake: 1, barks: true, mute: false, sens: 1, invertY: false, aimToggle: false, pointerLock: true, captions: true, textSize: 'm', reduceFx: mm('(prefers-reduced-motion: reduce)'), tutorial: true, keys: defaultKeys() };
 }
 /** Neispravna ili djelomična vrijednost iz pohrane nikad ne ruši igru. */
 export function sanitize(raw: unknown): Settings {
@@ -28,6 +28,7 @@ export function sanitize(raw: unknown): Settings {
   n('master', 0, 1); n('effects', 0, 1); n('horse', 0, 1); n('ambient', 0, 1); n('dialogue', 0, 1); n('ambientVoice', 0, 1); n('music', 0, 1); n('shake', 0, 1); n('sens', 0.2, 3);
   for (const k of ['mute', 'invertY', 'aimToggle', 'pointerLock', 'captions', 'reduceFx', 'tutorial', 'reducedMotion', 'barks', 'subtitles', 'subBack', 'autoAdvance'] as const) if (typeof r[k] === 'boolean') d[k] = r[k];
   if (r['quality'] === 'low' || r['quality'] === 'medium' || r['quality'] === 'high') d.quality = r['quality'];
+  if (r['camera'] === 'close' || r['camera'] === 'standard' || r['camera'] === 'far') d.camera = r['camera'];
   if (r['textSize'] === 'm' || r['textSize'] === 'l' || r['textSize'] === 'xl') d.textSize = r['textSize'];
   if (r['subSize'] === 'm' || r['subSize'] === 'l' || r['subSize'] === 'xl') d.subSize = r['subSize'];
   if (typeof r['keys'] === 'object' && r['keys']) for (const a of ACTIONS) { const v = (r['keys'] as Record<string, unknown>)[a.id]; if (typeof v === 'string' && v.length < 24) d.keys[a.id] = v; }

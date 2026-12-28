@@ -26,6 +26,8 @@ interface HeadDef { r: number; c: number; p: number; u: number; lip: number; l: 
 let meta: { body: Part[][]; head: HeadDef[]; mean: (number[] | null)[][]; hand: [number, number, number] }, D: Int16Array;
 const tex = { value: null as THREE.DataArrayTexture | null }, reg = { value: null as THREE.DataArrayTexture | null };
 export const LAYERS = 8;
+/** For tests: the measured bodies without their photographs. */
+export const usePeople = (m: unknown, b: ArrayBuffer) => { meta = m as typeof meta; D = new Int16Array(b); };
 /** Loads the meshes and photographs baked by tools/people.py. */
 export async function loadPeople(size: 512 | 1024): Promise<void> {
   if (!meta) { const [m, b] = await Promise.all([fetch(fileUrl('people/people.json')).then((r) => r.json()), fileBytes('people/people.bin')]); meta = m; D = new Int16Array(b); }

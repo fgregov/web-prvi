@@ -236,13 +236,25 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
   private hooves(before: number, after: number, gait: Gait, x: number, z: number, yaw: number, y: number, own: boolean, power: number) {
     if (gait === 'idle') return;
     const f0 = Math.floor(before), a = before - f0, b = after - f0, seen: number[] = [];
-    BEATS[gait].forEach((t, i) => { if (seen.includes(t)) return; if ((t >= a && t < b) || (t + 1 >= a && t + 1 < b)) { seen.push(t); const fz = i < 2 ? 0.5 : -0.65, hx = x + Math.sin(yaw) * fz, hz = z + Math.cos(yaw) * fz, surf = this.surfaceAt(hx, hz); this.onStep?.({ kind: 'hoof', surf, x: hx, z: hz, own, power, gait }); if (surf !== 'wood' && dist2(x, z, this.eye.x, this.eye.z) < 60) this.fx.dust(hx, y, hz, gait === 'gallop' ? 3 : gait === 'canter' ? 2 : 1, gait === 'walk' ? 0.18 : 0.4, surf === 'water' || this.wet); } });
+    BEATS[gait].forEach((t, i) => { if (seen.includes(t)) return; if ((t >= a && t < b) || (t + 1 >= a && t + 1 < b)) { seen.push(t); const fz = i < 2 ? 0.5 : -0.65, hx = x + Math.sin(yaw) * fz, hz = z + Math.cos(yaw) * fz, surf = this.surfaceAt(hx, hz); this.onStep?.({ kind: 'hoof', surf, x: hx, z: hz, own, power, gait }); if (surf !== 'wood' && dist2(x, z, this.eye.x, this.eye.z) < 60) this.fx.dust(hx, y, hz, gait === 'sprint' ? 4 : gait === 'gallop' ? 3 : gait === 'canter' ? 2 : 1, gait === 'walk' ? 0.18 : 0.4, surf === 'water' || this.wet); } });
   }
   private aimK = 0; private downT = 0; /** 1 inside a closed room, 0 outdoors, in between at the door. */
-  roomK = 0; private lean = 0; private lastSp = 0;
+  roomK = 0; private talkY = 0; private paceK = 0; private sideK = 0.46; private lean = 0; private lastSp = 0;
   /** Where somebody's eyes are, for whoever looks at them. */
   private faceOf(id: string, x: number, z: number): [number, number, number] { const h = id === 'elias' ? this.player?.h : this.views.get(id)?.h; if (h && h.near1) { h.bones[B.head]!.getWorldPosition(this.tv); return [this.tv.x, this.tv.y + 0.13 * h.k, this.tv.z]; } return [x, this.w.ground(x, z) + 1.62, z]; }
-  private tv = new THREE.Vector3();
+  private tv = new THREE.Vector3(); private sv = new THREE.Vector3();
+  /** Strength of the wind where the player is, 0…1; it moves cloth, manes and grass alike. */
+  gust = 0.3;
+  /** A horse left alone looks at whoever is close to it now and then. */
+  private glance(o: THREE.Object3D, x: number, z: number) { const d = dist2(o.position.x, o.position.z, x, z); if (d > 6 || Math.sin(this.t * 0.31 + o.id) < 0.1) return 0; const a = wrapAngle(Math.atan2(x - o.position.x, z - o.position.z) - o.rotation.y); return Math.abs(a) > 2.2 ? 0 : clamp(a, -0.9, 0.9); }
+  /** Where the root of a rider stands for a seat in the saddle, following the back of the horse in its stride and on slopes. */
+  private saddle(q: Quad, k: number) { q.root.updateMatrix(); this.sv.set(0, 1.645 + q.body.position.y - q.by, -0.02).applyMatrix4(q.root.matrix); this.sv.y -= 0.895 * k; }
+  /** Reins in the hands and feet in the stirrups. `n` hands are on the reins: both, the left one, or none. */
+  private tack(q: Quad, h: Human, n: number): Partial<Pose> {
+    const dy = q.body.position.y - q.by, inv = h.root.matrix.compose(h.root.position, h.root.quaternion, h.root.scale).clone().invert(), at = (x: number, y: number, z: number): [number, number, number] => { const v = this.tv.set(x, y + dy, z).applyMatrix4(q.root.matrix).applyMatrix4(inv); return [v.x, v.y, v.z]; }, r = q.more!.rein, nod = q.neck.rotation.x * 0.12;
+    r.position.set(0, (n ? 1.79 : 1.64) - q.by, n ? 0.27 + nod : 0.2); const g = (e: number) => ({ p: at(e * 0.055, 1.83, 0.2 + nod), f: [-e * 0.25, -0.25, 1] as const, n: [-e, -0.15, 0] as const, hand: 'reins' as const, el: [e * 0.5, -0.8, -0.35] as const });
+    return { feet: [at(0.335, 0.94, 0), at(-0.335, 0.94, 0)], ...(n > 0 ? { gL: g(1) } : {}), ...(n > 1 ? { gR: g(-1) } : {}) };
+  }
   /** People notice whoever walks past: some look up for a moment, some look away. */
   private attention(a: Actor, v: View, d: number, px: number, pz: number): [number, number, number] | undefined { if (d > 7 || a.st === 'combat') return undefined; const n = Math.sin(this.t * 0.37 + v.root.id * 1.7) + Math.sin(this.t * 0.83 + v.root.id); return n > (d < 3 ? -0.2 : 0.7) ? this.faceOf('elias', px, pz) : undefined; }
   render(g: Sim, alpha: number, dt: number, cs: CamState, playing: boolean, showPlayer = true) {
@@ -259,7 +271,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     this.horse.root.position.set(hx, hy, hz); this.horse.root.rotation.set(0, ip.hyaw, 0); this.horse.root.rotateX(this.horse.stride);
     const hp = this.horse.phase; this.horse.phase = g.gaitPhase;
     if (playing && g.gaitPhase >= hp && g.gaitPhase - hp < 0.6) this.hooves(hp, g.gaitPhase, g.gait, hx, hz, ip.hyaw, hy, true, clamp(hs / 11, 0.25, 1));
-    poseHorse(hq, { speed: hs, phase: g.gaitPhase, t: this.t, graze: !p.mounted && !g.transition && hs < 0.2 && Math.sin(this.t * 0.21) > 0.35 ? 0.9 : 0 }, dt);
+    poseHorse(hq, { speed: hs, phase: g.gaitPhase, gait: hs < 0.15 ? 'idle' : g.gait, ground: this.heightAt, look: !p.mounted && hs < 0.2 ? this.glance(this.horse.root, ip.x, ip.z) : p.mounted ? clamp(this.turn, -1, 1) * 0.22 : 0, wind: this.gust, t: this.t, graze: !p.mounted && !g.transition && hs < 0.2 && Math.sin(this.t * 0.21) > 0.35 ? 0.9 : 0 }, dt);
     this.horse.root.visible = this.player.root.visible = showPlayer;
     if (showPlayer) this.blob(hx, hy, hz, 1.15, 2.5, ip.hyaw);
     const h = this.player.h!, sp = playing ? g.playerSpeed : 0, w = WEAPONS[p.activeWeaponId]!, tr0 = g.transition;
@@ -267,17 +279,17 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     this.turn += (clamp(wrapAngle(ip.yaw - this.lastYaw) / Math.max(dt, 0.004) / 4, -1, 1) - this.turn) * damp(8, dt); this.lastYaw = ip.yaw;
     this.lean += (clamp((sp - this.lastSp) / Math.max(dt, 0.004), -12, 9) - this.lean) * damp(9, dt); this.lastSp = sp;
     if (this.footY > 1e8 || Math.abs(py - this.footY) > 0.7) this.footY = py; else this.footY += (py - this.footY) * damp(20, dt);
-    let rx = ip.x, rz = ip.z, ry = this.footY, ryaw = ip.yaw, mount: Pose['mount'], walk = sp; const seatY = 0.75 + hq.body.position.y - hq.by;
+    let rx = ip.x, rz = ip.z, ry = this.footY, ryaw = ip.yaw, mount: Pose['mount'], walk = sp; this.saddle(hq, h.k);
     if (tr0) {
       const k0 = clamp((tr0.t + (playing ? alpha / 60 : 0)) / tr0.dur, 0, 1), k = tr0.kind === 'mount' ? k0 : 1 - k0, gy = this.w.ground(tr0.to[0], tr0.to[1]);
       if (tr0.kind === 'mount' && k0 < 0.35) walk = dist2(tr0.from[0], tr0.from[1], tr0.to[0], tr0.to[1]) / (tr0.dur * 0.35);
-      else { const m = smooth(0.56, 0.88, k), lift = smooth(0.52, 0.76, k); mount = { k, side: tr0.side }; walk = 0; rx = lerp(tr0.to[0], hx, m); rz = lerp(tr0.to[1], hz, m); ry = lerp(gy, hy + seatY, lift) + Math.sin(m * Math.PI) * 0.1; ryaw = tr0.kind === 'mount' ? ip.yaw : ip.hyaw; }
-    } else if (p.mounted) { ry = hy + seatY; rx -= sh * 0.02; rz -= ch * 0.02; ryaw = this.aimK < 0.3 ? ip.hyaw : ip.yaw; }
+      else { const m = smooth(0.56, 0.88, k), lift = smooth(0.52, 0.76, k); mount = { k, side: tr0.side }; walk = 0; rx = lerp(tr0.to[0], this.sv.x, m); rz = lerp(tr0.to[1], this.sv.z, m); ry = lerp(gy, this.sv.y, lift) + Math.sin(m * Math.PI) * 0.1; ryaw = tr0.kind === 'mount' ? ip.yaw : ip.hyaw; }
+    } else if (p.mounted) { ry = this.sv.y; rx = this.sv.x; rz = this.sv.z; ryaw = this.aimK < 0.3 ? ip.hyaw : ip.yaw; }
     if (p.mounted) this.player.phase = 0; else if (playing) this.feet(this.player, rx, rz, walk, dt, true, py);
     h.root.position.set(rx, ry, rz); h.root.rotation.set(0, ryaw, 0);
     const riding = p.mounted && !tr0; detail(h, true);
     hold(h, p.weaponDrawn && !tr0 ? 'w_' + w.id : '');
-    const say = this.mouth('elias'), dl = g.dialogue?.actor ? g.actors.find((q) => q.id === g.dialogue!.actor) : undefined; poseHuman(h, this.pose({ speed: riding ? 0 : walk, phase: riding ? g.gaitPhase * Math.PI * 2 : this.player.phase * Math.PI * 2, aim: tr0 ? 0 : this.aimK, ride: riding, gait: clamp((hs - 4) / 7, 0, 1), down: g.downed ? (this.downT = Math.min(1, this.downT + dt)) + 0.01 : (this.downT = 0), long: w.long, reload: g.combat.reloadLeft > 0 ? 1 : 0, dodge: g.combat.dodge / 0.42, turn: this.turn, dir: cs.aim && sp > 0.3 ? wrapAngle(Math.atan2(g.vel[0], g.vel[1]) - ip.yaw) : 0, lean: this.lean, ground: this.heightAt, look: dl && !dl.hidden ? this.faceOf(dl.id, dl.x, dl.z) : undefined, mouth: say, energy: 0.45, tired: p.stamina < 15, talk: !!g.dialogue && !!say, ...(g.seat ? { act: 'sit' as const, seat: true } : {}), mount }), dt);
+    const say = this.mouth('elias'), dl = g.dialogue?.actor ? g.actors.find((q) => q.id === g.dialogue!.actor) : undefined; poseHuman(h, this.pose({ speed: riding ? 0 : walk, phase: riding ? g.gaitPhase * Math.PI * 2 : this.player.phase * Math.PI * 2, aim: tr0 ? 0 : this.aimK, ride: riding, gait: clamp((hs - 4) / 7, 0, 1.25), ...(riding && !g.downed ? this.tack(hq, h, this.aimK > 0.3 ? (w.long ? 0 : 1) : 2) : {}), wind: this.gust, down: g.downed ? (this.downT = Math.min(1, this.downT + dt)) + 0.01 : (this.downT = 0), long: w.long, reload: g.combat.reloadLeft > 0 ? 1 : 0, dodge: g.combat.dodge / 0.42, turn: this.turn, dir: cs.aim && sp > 0.3 ? wrapAngle(Math.atan2(g.vel[0], g.vel[1]) - ip.yaw) : 0, lean: this.lean, ground: this.heightAt, look: dl && !dl.hidden ? this.faceOf(dl.id, dl.x, dl.z) : undefined, mouth: say, energy: 0.45, tired: p.stamina < 15, talk: !!g.dialogue && !!say, ...(g.seat ? { act: 'sit' as const, seat: true } : {}), mount }), dt);
     if (showPlayer) this.blob(rx, p.mounted ? hy : py, rz, 0.8, 0.8, 0);
     // Entities
     const seen = new Set<string>(), far = Math.min(this.q.view * 0.5, 190);
@@ -295,9 +307,10 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
         if (v.q) {
           const cart = !!v.cart, before = v.stride, gait = gaitFor(mv); v.stride += (mv * dt) / STRIDE[gait];
           if (d < 45) this.hooves(before, v.stride, gait, x, z, v.yaw, y, false, clamp(mv / 10, 0.2, 0.8));
-          poseHorse(v.q, { speed: mv, phase: v.stride, t: this.t + v.root.id, graze: 0 }, dt); if (cart) for (const q of v.cart!.wheels) q.rotation.x += (mv * dt) / 0.56;
-          v.h.root.position.set(0, cart ? 0.56 : 0.75 + v.q.body.position.y - v.q.by, cart ? 0.62 : 0); this.blob(x, y, z, 1.2, 2.5, v.yaw);
-          poseHuman(v.h, this.pose({ t: this.t + v.root.id, phase: v.stride * Math.PI * 2, ride: !cart, gait: 0, act: cart ? 'sit' : undefined, seat: cart, talk: !!this.mouth(a.id), mouth: this.mouth(a.id) }), dt);
+          if (d < 60) { const f = 0.7, sn = Math.sin(v.yaw), cs = Math.cos(v.yaw), tl = Math.atan2(this.w.ground(x - sn * f, z - cs * f) - this.w.ground(x + sn * f, z + cs * f), f * 2); v.q.root.rotation.x += (clamp(tl, -0.42, 0.42) - v.q.root.rotation.x) * damp(9, dt); }
+          v.root.updateMatrixWorld(); poseHorse(v.q, { speed: mv, phase: v.stride, t: this.t + v.root.id, graze: 0, wind: this.gust, ground: d < 26 ? this.heightAt : undefined }, dt); if (cart) for (const q of v.cart!.wheels) q.rotation.x += (mv * dt) / 0.56;
+          if (cart) v.h.root.position.set(0, 0.56, 0.62); else { this.saddle(v.q, v.h.k); v.h.root.position.copy(this.sv); } this.blob(x, y, z, 1.2, 2.5, v.yaw);
+          poseHuman(v.h, this.pose({ t: this.t + v.root.id, phase: v.stride * Math.PI * 2, ride: !cart, gait: clamp((mv - 4) / 7, 0, 1), ...(near && !cart ? this.tack(v.q, v.h, 2) : {}), act: cart ? 'sit' : undefined, seat: cart, talk: !!this.mouth(a.id), mouth: this.mouth(a.id) }), dt);
         } else {
           if (playing) this.feet(v, x, z, mv, dt, false, y);
           const act = a.act ?? '', key = act + a.station; if (key !== v.act) { v.act = key; v.seat = ['sit', 'drink', 'rest', 'write', 'chat', 'stand', 'bar', 'piano', 'cards'].includes(act) && SEATS.some(([sx, sz]) => dist2(sx, sz, a.x, a.z) < 0.55); }
@@ -312,7 +325,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
         const before = v.stride; v.stride += (mv * dt) / (STRIDE[gaitFor(mv / v.q.k)] * v.q.k);
         if (a.kind === 'horse' && d < 40) this.hooves(before, v.stride, gaitFor(mv), x, z, v.yaw, y, false, clamp(mv / 10, 0.2, 0.8));
         const idle = mv < 0.2, gz = idle && (a.st === 'graze' || a.pen !== undefined) && Math.sin(this.t * 0.17 + v.root.id) > -0.35 ? 0.92 : 0;
-        if (!skip) poseHorse(v.q, { speed: mv, phase: v.stride, t: this.t + v.root.id, graze: gz }, dt); v.root.rotation.z = a.st === 'defeated' ? 1.45 : 0;
+        if (!skip) { v.root.updateMatrixWorld(); poseHorse(v.q, { speed: mv, phase: v.stride, t: this.t + v.root.id, graze: gz, wind: this.gust, look: idle && !gz && a.kind === 'horse' ? this.glance(v.root, ip.x, ip.z) : 0, ground: d < 22 && a.st !== 'defeated' ? this.heightAt : undefined }, dt); } v.root.rotation.z = a.st === 'defeated' ? 1.45 : 0;
         const w0 = a.kind === 'sheep' ? 0.6 : a.kind === 'cow' ? 1.1 : 0.9; this.blob(x, y, z, w0, w0 * 2, v.yaw);
       } else if (v.r) {
         v.phase += mv * dt * 2.4; const hen = a.kind === 'hen'; this.blob(x, y, z, 0.34, 0.42, v.yaw);
@@ -352,12 +365,14 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     x = this.eye.x; y = this.eye.y; z = this.eye.z; const rk = this.rideK;
     // Indoors the camera comes in over the shoulder and stays under the ceiling, free to look up at it
     this.roomK += ((inside && !openRoof(inside) ? 1 : 0) - this.roomK) * (this.first ? 1 : damp(calm ? 40 : 6, dt)); const ik = this.roomK * (1 - rk);
-    const want = cs.aim ? lerp(2.5, 3.9, rk) : lerp(lerp(inside ? 4.2 : 5.4, 2.7, ik), 8 + (calm ? 0 : clamp((sp - 6) / 7, 0, 1) * 1.6), rk);
+    // Close enough to read the back of his coat; it falls back a little when he runs and more when the horse does
+    const pace = calm ? 0 : clamp((sp - 2.5) / 3, 0, 1); this.paceK += (pace - this.paceK) * damp(2.2, dt); const horseK = calm ? 0 : clamp((sp - 6) / 7, 0, 1.1);
+    const want = cs.aim ? lerp(1.75, 3.1, rk) : lerp(lerp((inside ? 2.6 : 2.95) + this.paceK * 0.55, 2.05, ik), 4.7 + horseK * 1.35, rk);
     const pitch = cs.pitch, roof = inside ? this.w.terrain.height(inside.x, inside.z) + (openRoof(inside) ? inside.h - 0.2 : ceiling(inside)) - 0.3 : 1e9;
-    const side = cs.aim ? 0.72 : lerp(0.35, 0.5, ik), py = Math.min(roof, y + lerp(1.6, 2.35, rk));
+    this.sideK += ((cs.aim ? 0.6 : lerp(lerp(0.46, 0.44, ik), 0.55, rk)) - this.sideK) * (this.first ? 1 : damp(7, dt)); const side = this.sideK, step = calm || rk > 0.5 ? 0 : this.player.phase * Math.PI * 2, bob = calm ? 0 : rk > 0.5 ? (g.horse().type ? Math.sin(g.gaitPhase * Math.PI * 2) * 0.022 * clamp(sp / 8, 0, 1) : 0) : -Math.cos(step * 2) * 0.012 * clamp(sp / 3, 0, 1.4), py = Math.min(roof, y + lerp(1.62, 2.3, rk) + bob);
     const cy = Math.cos(cs.yaw), sy = Math.sin(cs.yaw), cp = Math.cos(pitch), spc = Math.sin(pitch);
     // desno od smjera pogleda (sy,cy) je (-cy, sy)
-    const tx = x - cy * side, tz = z + sy * side, dx = -sy * cp, dy = spc, dz = -cy * cp;
+    const sw = calm || rk > 0.5 ? 0 : Math.sin(step) * 0.014 * clamp(sp / 3, 0, 1.2), tx = x - cy * (side + sw), tz = z + sy * (side + sw), dx = -sy * cp, dy = spc, dz = -cy * cp;
     let d = want * this.viewScale;
     const free = Math.max(0, this.w.col.ray(x, py, z, tx, py, tz) - 0.1), px = x + (tx - x) * free, pz = z + (tz - z) * free;
     // Sweep a small bundle of rays so the lens keeps its distance from wall edges
@@ -374,13 +389,13 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     if (sk > 0) this.cam.position.add(new THREE.Vector3((Math.random() - 0.5) * sk * 0.16, (Math.random() - 0.5) * sk * 0.16, 0));
     if (dlg && !m) {
       // Razgovor: pogled preko ramena prema sugovorniku
-      const ax = dlg.x - x, az = dlg.z - z, l = Math.hypot(ax, az) || 1, ux = ax / l, uz = az / l, back = !calm && !!this.mouth('elias') && !dlg.ride, ox = back ? dlg.x : x, oz = back ? dlg.z : z, s = back ? -1 : 1, ex = ox - (ux * 1.25 + uz * 0.75) * s, ez = oz - (uz * 1.25 - ux * 0.75) * s, k = Math.max(0.2, this.w.col.ray(ox, y + 1.75, oz, ex, y + 1.8, ez) - 0.12);
+      const ax = dlg.x - x, az = dlg.z - z, l = Math.hypot(ax, az) || 1, ux = ax / l, uz = az / l, back = !calm && !!this.mouth('elias') && !dlg.ride, ox = back ? dlg.x : x, oz = back ? dlg.z : z, s = back ? -1 : 1, ex = ox - (ux * 0.62 + uz * 0.52) * s, ez = oz - (uz * 0.62 - ux * 0.52) * s, k = Math.max(0.2, this.w.col.ray(ox, y + 1.75, oz, ex, y + 1.8, ez) - 0.12);
       // While Elias answers, the picture turns to him, unless there is no room behind the other person
-      const rev = back && k > 0.6, qx = rev ? ox : x, qz = rev ? oz : z, rx2 = x - ux * 1.25 - uz * 0.75, rz2 = z - uz * 1.25 + ux * 0.75, k2 = rev ? k : back ? Math.max(0.2, this.w.col.ray(x, y + 1.75, z, rx2, y + 1.8, rz2) - 0.12) : k, fx = rev || !back ? ex : rx2, fz = rev || !back ? ez : rz2;
+      const rev = back && k > 0.6, qx = rev ? ox : x, qz = rev ? oz : z, rx2 = x - ux * 0.62 - uz * 0.52, rz2 = z - uz * 0.62 + ux * 0.52, k2 = rev ? k : back ? Math.max(0.2, this.w.col.ray(x, y + 1.75, z, rx2, y + 1.8, rz2) - 0.12) : k, fx = rev || !back ? ex : rx2, fz = rev || !back ? ez : rz2;
       this.cam.position.set(qx + (fx - qx) * k2, y + 1.82, qz + (fz - qz) * k2); this.camPos.copy(this.cam.position);
-      if (rev) this.cam.lookAt(x, y + 1.52, z); else this.cam.lookAt(dlg.x, this.w.ground(dlg.x, dlg.z) + (dlg.kind === 'human' ? 1.5 : 1.4), dlg.z);
+      if (rev) this.cam.lookAt(x, y + 1.36, z); else { const f = this.views.get(dlg.id)?.h, hd = f?.near1 ? f.bones[B.head]!.getWorldPosition(this.tv).y - 0.2 : this.w.ground(dlg.x, dlg.z) + 1.36; this.talkY += (hd - this.talkY) * (Math.abs(hd - this.talkY) > 0.6 ? 1 : damp(6, dt)); this.cam.lookAt(dlg.x, this.talkY, dlg.z); }
     } else this.cam.lookAt(this.cam.position.x - dx * 10, this.cam.position.y - dy * 10, this.cam.position.z - dz * 10);
-    const f = dlg ? 44 : cs.aim ? 46 : 58 + (calm ? 0 : clamp((sp - 7) / 6, 0, 1) * 7);
+    const f = dlg ? 36 : cs.aim ? 44 : lerp(54 + this.paceK * 3, 57 + horseK * 8, rk) + ik * 6;
     this.fov = lerp(this.fov, f, damp(7, dt));
     if (Math.abs(this.fov - this.cam.fov) > 0.02) { this.cam.fov = this.fov; this.cam.updateProjectionMatrix(); }
     this.player.root.visible = this.camDist > 0.9 || !!dlg;

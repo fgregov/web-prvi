@@ -156,7 +156,7 @@ export class App {
   applySettings() {
     const s = this.settings; saveSettings(s); this.audio.apply();
     document.documentElement.dataset['text'] = s.textSize;
-    if (this.r) { this.r.reduceFx = s.reduceFx; this.r.reducedMotion = s.reducedMotion; this.r.shakeScale = s.reducedMotion ? 0 : s.shake; if (this.sim && this.sim.life.density !== s.quality) { this.sim.life.density = s.quality; this.sim.life.resettle(); } if (this.qKey !== s.quality) { this.qKey = s.quality; this.r.setQuality(s.quality); } }
+    if (this.r) { this.r.reduceFx = s.reduceFx; this.r.reducedMotion = s.reducedMotion; this.r.viewScale = { close: 0.74, standard: 1, far: 1.55 }[s.camera]; this.r.shakeScale = s.reducedMotion ? 0 : s.shake; if (this.sim && this.sim.life.density !== s.quality) { this.sim.life.density = s.quality; this.sim.life.resettle(); } if (this.qKey !== s.quality) { this.qKey = s.quality; this.r.setQuality(s.quality); } }
   }
   private qKey = '';
 

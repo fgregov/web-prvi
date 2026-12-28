@@ -29,9 +29,9 @@ import { QuestSystem } from './QuestSystem';
 import { WellbeingSystem } from './WellbeingSystem';
 import type { Actor, Intent, SimEvents, ToastKind } from './types';
 
-export type Gait = 'idle' | 'walk' | 'trot' | 'canter' | 'gallop';
+export type Gait = 'idle' | 'walk' | 'trot' | 'canter' | 'gallop' | 'sprint';
 /** Metres covered by one full stride at each gait. */
-export const STRIDE: Record<Gait, number> = { idle: 1, walk: 1.9, trot: 2.9, canter: 3.9, gallop: 5.6 };
+export const STRIDE: Record<Gait, number> = { idle: 1, walk: 1.9, trot: 2.9, canter: 3.9, gallop: 5.6, sprint: 6.3 };
 export const gaitFor = (v: number): Gait => (v < 0.15 ? 'idle' : v < 2.6 ? 'walk' : v < 5.4 ? 'trot' : v < 9 ? 'canter' : 'gallop');
 export type Target = { kind: 'talk'; actor: Actor; label: string; prompt: string } | { kind: 'loot'; actor: Actor; label: string; prompt: string } | { kind: 'obj'; obj: ObjDef; label: string; prompt: string };
 const WEATHER_HR: Record<WeatherKind, string> = { clear: 'Clear', dusty: 'Dusty', overcast: 'Cloudy', rain: 'Rain' };
@@ -67,7 +67,7 @@ export class Sim {
   checkpoint: GameState | null = null;
   private cpPending = '';
   private talks = new Map<string, number>();
-  private restT = 0; private sprintLock = false; private safeT = 0; private boundT = 0; private horsePath: [number, number][] = []; private horseThink = 0; private horseStuck = 0;
+  /** Seconds of uninterrupted gallop; after a while the horse gives everything it has. */ private flatOut = 0; private restT = 0; private sprintLock = false; private safeT = 0; private boundT = 0; private horsePath: [number, number][] = []; private horseThink = 0; private horseStuck = 0;
   moveYaw = 0;
 
   constructor(readonly world: World, readonly nav: Nav, readonly s: GameState) {
@@ -489,7 +489,7 @@ export class Sim {
     const h = this.horse(), p = this.s.player, max = HORSES[h.type].stamina;
     this.callCd = Math.max(0, this.callCd - dt);
     if (this.neighAt && this.time >= this.neighAt) { this.neighAt = 0; this.bus.emit('sfx', { id: dist2(h.x, h.z, p.position.x, p.position.z) > 12 ? 'neigh' : 'snort', x: h.x, z: h.z }); }
-    this.gait = gaitFor(this.horseSpeed); this.gaitPhase = (this.gaitPhase + (this.horseSpeed * dt) / STRIDE[this.gait]) % 1024;
+    this.gait = this.flatOut > 2.2 && this.horseSpeed > HORSES[h.type].speed * 1.03 ? 'sprint' : gaitFor(this.horseSpeed); this.gaitPhase = (this.gaitPhase + (this.horseSpeed * dt) / STRIDE[this.gait]) % 1024;
     if (p.mounted) return;
     h.stamina = Math.min(max, h.stamina + 9 * dt);
     this.horseSpeed = 0;
@@ -602,7 +602,8 @@ export class Sim {
     const gallop = it.sprint && len > 0.3 && !this.sprintLock;
     // Walk on request, trot when setting off or with a half-pushed stick, canter once under way, gallop on demand.
     this.steady = len > 0.6 && !it.walk ? this.steady + dt : 0;
-    let want = len < 0.1 ? 0 : gallop ? d.speed : it.walk ? 1.9 : len < 0.6 || this.steady < 0.7 ? 4.2 : 7;
+    this.flatOut = gallop && this.horseSpeed > d.speed * 0.9 && h.stamina > d.stamina * 0.2 ? this.flatOut + dt : 0; const all = this.flatOut > 2.2;
+    let want = len < 0.1 ? 0 : gallop ? d.speed * (all ? 1.14 : 1) : it.walk ? 1.9 : len < 0.6 || this.steady < 0.7 ? 4.2 : 7;
     this.aheadT -= dt;
     if (this.aheadT <= 0) { // Look a stride ahead a few times a second and ease off before walls, trees and drops.
       this.aheadT = 0.12; this.aheadCap = 99;
@@ -610,7 +611,7 @@ export class Sim {
       if (this.horseSpeed > 8 && !clear(Math.min(7, this.horseSpeed * 0.6))) this.aheadCap = 7; if (this.horseSpeed > 3.5 && !clear(2.6)) this.aheadCap = 3.4;
     }
     want = Math.min(want, this.aheadCap);
-    if (gallop) h.stamina = Math.max(0, h.stamina - 12 * dt); else h.stamina = Math.min(d.stamina, h.stamina + (want > 3 ? 5 : want ? 7 : 10) * dt);
+    if (gallop) h.stamina = Math.max(0, h.stamina - (all ? 17 : 12) * dt); else h.stamina = Math.min(d.stamina, h.stamina + (want > 3 ? 5 : want ? 7 : 10) * dt);
     if (len > 0.1) { this.moveYaw = yawOf(it.mx, it.mz); h.yaw = turnTo(h.yaw, this.moveYaw, dt * (3.6 - this.horseSpeed * 0.12) * ctrl); }
     const off = Math.abs(wrapAngle(this.moveYaw - h.yaw)), eff = want * (off > 1.2 ? 0.45 : 1);
     this.horseSpeed = eff > this.horseSpeed ? Math.min(eff, this.horseSpeed + 5.5 * dt) : Math.max(eff, this.horseSpeed - (want ? 9 : 12) * dt);
