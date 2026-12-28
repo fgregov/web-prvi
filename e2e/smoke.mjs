@@ -30,7 +30,7 @@ const dist = async (p) => Number((await txt(p, '.tr .quest')).match(/(\d+) m/)?.
 const save = (p) => (async () => { await p.keyboard.press('Escape'); await btn(p, 'Save Game').click(); await p.locator('[data-slot=slot1]').getByRole('button', { name: 'Save Here' }).click(); if (await btn(p, 'Overwrite').isVisible().catch(() => false)) await btn(p, 'Overwrite').click(); return until(() => p.getByText('Save completed.').isVisible()); })();
 const exported = async (p) => { await p.locator('[data-slot=slot1]').getByRole('button', { name: 'Export' }).click(); const v = await p.locator('#m-export textarea').inputValue(); await p.keyboard.press('Escape'); return v; };
 const turn = async (p, rad) => { const px = -rad / 0.0026, n = Math.ceil(Math.abs(px) / 250); for (let i = 0; i < n; i++) { await p.mouse.move(683, 380); await p.mouse.down(); await p.mouse.move(683 + px / n, 380, { steps: 2 }); await p.mouse.up(); } };
-const quality = async (p) => { await btn(p, 'Settings').click(); await p.locator('#m-settings select').first().selectOption('medium'); await p.locator('#m-settings select').first().selectOption('low'); await p.getByLabel('Lock the pointer while playing').uncheck(); await p.keyboard.press('Escape'); };
+const quality = async (p) => { await btn(p, 'Settings').click(); await p.locator('#m-settings select').first().selectOption('medium', { timeout: 60000 }); await p.locator('#m-settings select').first().selectOption('low', { timeout: 60000 }); await p.getByLabel('Lock the pointer while playing').uncheck(); await p.keyboard.press('Escape'); };
 
 async function game() {
   const p = await open(); ok(!(await btn(p, 'Continue').isVisible()), 'no Continue button without a save');

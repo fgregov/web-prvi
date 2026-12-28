@@ -87,7 +87,7 @@ export interface GameSave extends GameState {
   schemaVersion: number; appVersion: string; slotId: string; createdAt: string; updatedAt: string; checksum: string;
 }
 export const SCHEMA_VERSION = 4;
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.4.0';
 
 export const WELLBEING_START = { nourishment: 85, rest: 85, mealBonusUntil: 0 };
 

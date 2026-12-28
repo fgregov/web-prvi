@@ -32,7 +32,7 @@ export const strideOf = (v: number, k = 1): number => (0.95 + 0.36 * v) * lerp(k
 interface Plant { x: number; z: number; yaw: number; t: number; fx: number; fz: number; fyaw: number; tx: number; tz: number; tyaw: number }
 export interface Human {
   root: THREE.Group; bones: THREE.Bone[]; near: THREE.SkinnedMesh; far: THREE.SkinnedMesh; v: Float32Array; from: Float32Array; state: string; blend: number; skirt: boolean; tool?: THREE.Mesh | undefined; toolId: string; crate?: THREE.Mesh | undefined; mats: THREE.Material[]; k: number;
-  style: Style; seed: number; fem: boolean; near1: boolean; loose: [THREE.Object3D, THREE.Object3D][];
+  style: Style; seed: number; fem: boolean; near1: boolean; /** Casts the shadow of the plain model while the close one is drawn. */ thin: boolean; loose: [THREE.Object3D, THREE.Object3D][];
   /** Weight of the planted legs, and of the walk within them. */ legs: number; move: number; plant: [Plant, Plant]; set: boolean;
   /** Weight of each hand on its target. */ reach: [number, number]; fing: Float32Array;
   face: Float32Array; blink: number; lid: number; gaze: THREE.Vector3; look: [yaw: number, pitch: number, weight: number]; saccade: [t: number, x: number, y: number];
@@ -46,11 +46,14 @@ export function makeHuman(l: Look): Human {
   // Bones that only the close model uses leave the scene graph while it is hidden
   const loose: Human['loose'] = []; for (let i = BASIC; i < bones.length; i++) if (HPAR[i]! < BASIC) loose.push([bones[i]!, bones[HPAR[i]!]!]);
   const pl = (): Plant => ({ x: 0, z: 0, yaw: 0, t: 1, fx: 0, fz: 0, fyaw: 0, tx: 0, tz: 0, tyaw: 0 });
-  return { root, bones, near, far, v: new Float32Array(26), from: new Float32Array(26), state: '', blend: 1, skirt: !!l.skirt, toolId: '', mats, k, style: styleOf(l, c), seed: c.n, fem: c.fem, near1: true, loose, legs: 1, move: 0, plant: [pl(), pl()], set: false, reach: [0, 0], fing: new Float32Array(10).fill(0.4), face: new Float32Array(12), blink: Math.random() * 4, lid: 0, gaze, look: [0, 0, 0], saccade: [0, 0, 0], cloth: [0, 0, 0, 0], talk: 0, level: 0, foot: [0, 0] };
+  return { root, bones, near, far, v: new Float32Array(26), from: new Float32Array(26), state: '', blend: 1, skirt: !!l.skirt, toolId: '', mats, k, style: styleOf(l, c), seed: c.n, fem: c.fem, near1: true, thin: false, loose, legs: 1, move: 0, plant: [pl(), pl()], set: false, reach: [0, 0], fing: new Float32Array(10).fill(0.4), face: new Float32Array(12), blink: Math.random() * 4, lid: 0, gaze, look: [0, 0, 0], saccade: [0, 0, 0], cloth: [0, 0, 0, 0], talk: 0, level: 0, foot: [0, 0] };
 }
 /** Switches between the close and the distant model. */
-export function detail(h: Human, near: boolean) {
-  h.near.visible = near; h.far.visible = !near; if (near === h.near1) return; h.near1 = near;
+const GHOST = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }), GHOSTS = [GHOST, GHOST];
+/** `thin`: a few steps away nobody can tell which model threw the shadow, so the plain one does, and the close one is drawn once instead of twice. */
+export function detail(h: Human, near: boolean, thin = false) {
+  thin &&= near; if (thin !== h.thin) { h.thin = thin; h.near.castShadow = !thin; h.far.material = thin ? GHOSTS : h.mats; h.far.receiveShadow = !thin; }
+  h.near.visible = near; h.far.visible = !near || thin; if (near === h.near1) return; h.near1 = near;
   for (const [b, p] of h.loose) if (near) p.add(b); else b.removeFromParent();
 }
 

@@ -22,9 +22,9 @@ const col = (h: number) => new THREE.Color(h);
 export type QualityName = 'low' | 'medium' | 'high' | 'ultra';
 export interface Quality { shadows: number; ratio: number; /** Range of the finely modelled ground. */ view: number; /** Where haze takes everything: plain hills, distant woods and roofs are drawn up to here. */ horizon: number; grass: GrassLevel; particles: number; /** Distance of the detailed character models. */ detail: number; /** Range in which streets are built with every detail; beyond it buildings are simple shapes. */ street: number; /** Trees: full model, then simple model, then picture. */ tree: [number, number]; crop: number; /** Milliseconds per frame that may go into building what lies ahead. */ budget: number; /** Local lights, relief, reflected sky and texture size. */ lights: number; bump: number; env: boolean; tex: 256 | 512 | 1024 }
 export const QUALITY: Record<QualityName, Quality> = {
-  low: { shadows: 0, ratio: 0.85, view: 280, horizon: 1300, grass: { blades: 0, bladeStep: 1, tufts: 24, step: 1.35, flowers: false }, particles: 0.4, detail: 16, street: 72, tree: [42, 130], crop: 13, budget: 3, lights: 3, bump: 0, env: false, tex: 256 },
-  medium: { shadows: 1024, ratio: 1.25, view: 420, horizon: 2100, grass: { blades: 8, bladeStep: 0.46, tufts: 46, step: 1.05, flowers: true }, particles: 0.8, detail: 32, street: 105, tree: [75, 210], crop: 20, budget: 4, lights: 5, bump: 0.8, env: true, tex: 512 },
-  high: { shadows: 2048, ratio: 2, view: 640, horizon: 3000, grass: { blades: 14, bladeStep: 0.4, tufts: 76, step: 0.95, flowers: true }, particles: 1, detail: 36, street: 150, tree: [115, 320], crop: 30, budget: 5, lights: 6, bump: 1, env: true, tex: 1024 },
+  low: { shadows: 0, ratio: 0.85, view: 280, horizon: 1300, grass: { blades: 0, bladeStep: 1, tufts: 24, step: 1.35, flowers: false }, particles: 0.4, detail: 7, street: 72, tree: [42, 130], crop: 13, budget: 3, lights: 3, bump: 0, env: false, tex: 256 },
+  medium: { shadows: 1024, ratio: 1.25, view: 420, horizon: 2100, grass: { blades: 8, bladeStep: 0.52, tufts: 46, step: 1.05, flowers: true }, particles: 0.8, detail: 20, street: 105, tree: [75, 210], crop: 20, budget: 4, lights: 5, bump: 0.8, env: true, tex: 512 },
+  high: { shadows: 2048, ratio: 2, view: 640, horizon: 3000, grass: { blades: 14, bladeStep: 0.4, tufts: 76, step: 0.95, flowers: true }, particles: 1, detail: 30, street: 150, tree: [115, 320], crop: 30, budget: 5, lights: 6, bump: 1, env: true, tex: 1024 },
   ultra: { shadows: 4096, ratio: 2, view: 900, horizon: 3800, grass: { blades: 21, bladeStep: 0.36, tufts: 112, step: 0.9, flowers: true }, particles: 1, detail: 48, street: 220, tree: [180, 480], crop: 42, budget: 6, lights: 6, bump: 1, env: true, tex: 1024 },
 };
 
@@ -60,7 +60,7 @@ export class WorldView {
   /** Terrain, vegetation and rails: made the first time they come into view, released far behind. */
   private lazy: Lazy[] = [];
   /** The one thing being built at the moment, a few milliseconds of it per frame. */
-  private job: { run: Generator<undefined, unknown>; done: (v: unknown) => void } | undefined;
+  private job: { of: object; run: Generator<undefined, unknown>; done: (v: unknown) => void } | undefined;
   private tiles: Tile[] = [];
   /** 64 m cells of buildings, props and fences. */
   private cells: Cell[] = [];
@@ -669,10 +669,12 @@ diffuseColor.rgb+=foam*vec3(.34,.36,.33);diffuseColor.a=clamp(smoothstep(-.02,.1
    */
   private stream(px: number, pz: number) {
     const Q = this.q, view = Q.view, t0 = performance.now(), ax = px + this.vel.x * 2.5, az = pz + this.vel.z * 2.5, fast = Math.hypot(this.vel.x, this.vel.z), dist = (x: number, z: number) => Math.min(dist2(x, z, px, pz), dist2(x, z, ax, az));
-    let best = 1e9, whole = view, pick: (() => { run: Generator<undefined, unknown>; done: (v: unknown) => void }) | undefined, must = false;
+    let best = 1e9, whole = view, pick: (() => { of: object; run: Generator<undefined, unknown>; done: (v: unknown) => void }) | undefined, must = false, rush = false; const now = this.job?.of;
+    // `now` is under construction: it is neither missing nor to be started a second time
+    const want = (of: object, w: number, m: boolean, p: NonNullable<typeof pick>) => { if (of === now) rush = m; else if (w < best) { best = w; must = m; pick = p; } };
     for (const c of this.lazy) {
       const d = dist2(c.x, c.z, px, pz), R = c.far ? Q.horizon + 900 : c.tree ? (c.near ? veg.uLow.value : Q.tree[1] + 30) : view * (c.near ? 0.6 : 1), vis = d < R + c.r;
-      if (!c.o) { if (c.r === 145) whole = Math.min(whole, d - 142); const e = dist(c.x, c.z); if (e < R + c.r + 20) { const w = c.far ? 260 + e * 0.35 : Math.max(0, e - c.r); if (w < best) { best = w; must = !c.far && d < c.r + (c.tree ? 10 : 45); pick = () => ({ run: c.make(), done: (v) => { c.o = v as Made; for (const o of c.o) this.group.add(o); } }); } } continue; }
+      if (!c.o) { if (c.r === 145) whole = Math.min(whole, d - 142); const e = dist(c.x, c.z); if (e < R + c.r + 20) { want(c, c.far ? 260 + e * 0.35 : Math.max(0, e - c.r), !c.far && d < c.r + (c.tree ? 10 : 45), () => ({ of: c, run: c.make(), done: (v) => { c.o = v as Made; for (const o of c.o) this.group.add(o); } })); } continue; }
       if (!vis && !c.far && d > R + 420) { for (const o of c.o) { this.group.remove(o); const m = o as THREE.Mesh; if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); else { m.geometry.dispose(); const t = (m.material as THREE.MeshStandardMaterial).map; if (t) { t.dispose(); (m.material as THREE.Material).dispose(); allMaterials.delete(m.material as THREE.Material); } } } delete c.o; continue; }
       if (c.tree) { c.o[0]!.visible = vis && d < Q.tree[0] + c.r + 10; c.o[1]!.visible = vis && d + c.r > Q.tree[0] - 10; } else if (c.far) c.o[0]!.visible = vis && d + c.r > this.uView.value - 135; else for (const o of c.o) o.visible = vis;
     }
@@ -681,15 +683,17 @@ diffuseColor.rgb+=foam*vec3(.34,.36,.33);diffuseColor.a=clamp(smoothstep(-.02,.1
     for (const c of this.cells) {
       const d = dist2(c.x, c.z, px, pz); if (c.level) { const on = d < S + 56; c.g!.visible = on; if (!on) { if (d > S + 190) { this.clearCell(c); changed = true; } continue; }
         const solid = d + 48 < S - 10; if (solid !== c.solid) { c.solid = solid; c.g!.traverse((o) => { const m = o as THREE.Mesh; if (m.material === this.wood || m.material === this.woodNear) m.material = solid ? this.wood : this.woodNear; }); } continue; }
-      const e = dist(c.x, c.z); if (e < S + 62 + fast * 2) { const w = Math.max(0, e - 45) * 0.4; if (w < best) { best = w; must = d < 62; pick = () => ({ run: this.buildCell(c), done: () => { this.relist(); } }); } }
+      const e = dist(c.x, c.z); if (e < S + 62 + fast * 2) want(c, Math.max(0, e - 45) * 0.4, d < 62, () => ({ of: c, run: this.buildCell(c), done: () => { this.relist(); } }));
     }
-    for (const t of this.tiles) { const d = dist2(t.x, t.z, px, pz); if (t.g) t.g.visible = d < Q.horizon && d + 136 > S - 12; if (t.stale && d < Q.horizon) { const w = 190 + dist(t.x, t.z) * 0.3; if (w < best) { best = w; must = false; pick = () => ({ run: this.buildTile(t), done: () => undefined }); } } }
-    for (const b of this.w.near(px, pz)) if (b.enter && !this.interiors.has(b.id)) { const d = dist2(b.x, b.z, px, pz), e = dist(b.x, b.z), w = 8 + Math.max(0, e - 20); if (Math.min(d, e) < 42 - fast * 1.6 && w < best) { best = w; must = d < 15; pick = () => ({ run: this.interior(b), done: () => undefined }); } }
+    // Woods that haze has taken altogether are not drawn
+    for (const o of this.woods.group.children) { const b = (o as THREE.Mesh).geometry.boundingSphere!; o.visible = dist2(b.center.x, b.center.z, px, pz) < Q.horizon * 1.02 + b.radius; }
+    for (const t of this.tiles) { const d = dist2(t.x, t.z, px, pz); if (t.g) t.g.visible = d < Q.horizon && d + 136 > S - 12; if (t.stale && d < Q.horizon) want(t, 190 + dist(t.x, t.z) * 0.3, false, () => ({ of: t, run: this.buildTile(t), done: () => undefined })); }
+    for (const b of this.w.near(px, pz)) if (b.enter && !this.interiors.has(b.id)) { const d = dist2(b.x, b.z, px, pz), e = dist(b.x, b.z), w = 8 + Math.max(0, e - 20); if (Math.min(d, e) < 42 - fast * 1.6) want(b, w, d < 15, () => ({ of: b, run: this.interior(b), done: () => undefined })); }
     this.settled = !this.job && best > 420; this.complete = !this.job && best > 9e8;
     // A hole at one's feet is closed at once; everything else waits for its share of the frame
     const spare = this.boost > 0 ? 45 : Math.max(Q.budget, Math.min(30, this.frame * 220)); if (this.boost > 0) this.boost--;
     const work = (all: boolean) => { const j = this.job!; for (;;) { const r = j.run.next(); if (r.done) { this.job = undefined; j.done(r.value); return; } if (!all && performance.now() - t0 > spare) return; } };
-    if (this.job) work(must); if (!this.job && pick && (must || performance.now() - t0 < spare)) { this.job = pick(); work(must); }
+    if (this.job) work(rush); if (!this.job && pick && (must || performance.now() - t0 < spare)) { this.job = pick(); work(must); }
     if (changed) this.relist();
     if (this.interiors.size > 2) for (const id of this.interiors.keys()) { const b = buildingById(id); if (dist2(b.x, b.z, px, pz) > 60) this.dropInterior(id); }
   }

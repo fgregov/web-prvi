@@ -5,7 +5,7 @@ import { FIELDS } from '../world/layout';
 import { regionMix } from '../world/outlands';
 import type { PlantKind, World } from '../world/World';
 
-import { bladesGeo, cardGeo, flowerGeo, grassMaterial, leafMaterial, plantGeo } from './flora';
+import { bladesGeo, cardGeo, flowerGeo, grassMaterial, leafMaterial, pebbleGeo, plantGeo } from './flora';
 import { litMaterial, surfaceMaterial, veg } from './material';
 
 /** The six countries of the county, by what grows there. */
@@ -114,7 +114,7 @@ export class Meadow {
     for (const l of this.l) { this.group.remove(l.mesh); l.dispose(); } this.l = []; const y = (x: number, z: number) => this.w.terrain.height(x, z), add = (g: THREE.BufferGeometry, m: THREE.Material, R: number, st: number, p: (ix: number, iz: number, st: number, s: Spot) => boolean) => { const l = new Lattice(g, m, R, st, p, y); this.l.push(l); this.group.add(l.mesh); };
     const { blades: B, tufts: R, step } = q; if (B) add(bladesGeo(), grassMaterial('blades', 0, B), B, q.bladeStep, this.grass(0, 1, 1.5));
     if (R) { add(cardGeo('grass', 0.62, 0.66, 3), grassMaterial('tall', B, R), R, step * 1.55, this.grass(1, 1)); add(cardGeo('short', 0.66, 0.3, 3), grassMaterial('short', B, R * 0.86), R * 0.86, step * 1.2, this.grass(2, 1, 1.3)); add(cardGeo('seed', 0.46, 0.84, 2), grassMaterial('seed', B * 0.4, R), R, step * 2.3, this.grass(3, 0.95, 0.75)); }
-    if (q.flowers) { add(flowerGeo(), grassMaterial('flower', 0, Math.min(R, 58)), Math.min(R, 58), 1.15, this.flower); add(plantGeo('rock', true), grassMaterial('stone', 0, Math.min(R, 44)), Math.min(R, 44), 1.9, this.stone); }
+    if (q.flowers) { add(flowerGeo(), grassMaterial('flower', 0, Math.min(R, 58)), Math.min(R, 58), 1.15, this.flower); add(pebbleGeo(), grassMaterial('stone', 0, Math.min(R, 44)), Math.min(R, 44), 1.9, this.stone); }
   }
   update(px: number, pz: number) { let n = 0; for (const l of this.l) n += l.update(px, pz); return n; }
   get count() { return this.l.reduce((s, l) => s + l.mesh.count, 0); }

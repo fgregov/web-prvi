@@ -1,6 +1,6 @@
 {
   "name": "dust-and-oath",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "description": "Dust & Oath: Ravenwash County - an original single-player open-world western for the browser",
@@ -13,6 +13,7 @@
     "test": "vitest run",
     "e2e": "node e2e/smoke.mjs",
     "e2e:immersive": "node e2e/immersive.mjs",
+    "e2e:people": "node e2e/people.mjs",
     "desktop:dev": "npm run build && node scripts/desktop.mjs dev",
     "build:windows": "npm run build && node scripts/desktop.mjs all",
     "build:windows:installer": "npm run build && node scripts/desktop.mjs installer",

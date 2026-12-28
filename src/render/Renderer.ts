@@ -50,7 +50,7 @@ export class SceneRenderer {
   private env: THREE.WebGLRenderTarget | undefined; private envKey = ''; private pmrem: THREE.PMREMGenerator | undefined;
   private views = new Map<string, View>();
   /** People drawn in the last frame, by model tier; for the developer view and measurements. */
-  crowd() { const l = [...this.views.values()].filter((v) => v.h && v.root.visible); return { near: l.filter((v) => v.h!.near.visible).length, far: l.filter((v) => v.h!.far.visible).length }; }
+  crowd() { const l = [...this.views.values()].filter((v) => v.h && v.root.visible); return { near: l.filter((v) => v.h!.near.visible).length, far: l.filter((v) => !v.h!.near.visible).length }; }
   private player!: View; private playerLook = '';
   private horse!: View; private horseType = '';
   private objs = new Map<string, THREE.Object3D>();
@@ -267,6 +267,12 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     r.position.set(0, (n ? 1.79 : 1.64) - q.by, n ? 0.27 + nod : 0.2); const g = (e: number) => ({ p: at(e * 0.055, 1.83, 0.2 + nod), f: [-e * 0.25, -0.25, 1] as const, n: [-e, -0.15, 0] as const, hand: 'reins' as const, el: [e * 0.5, -0.8, -0.35] as const });
     return { feet: [at(0.335, 0.94, 0), at(-0.335, 0.94, 0)], ...(n > 0 ? { gL: g(1) } : {}), ...(n > 1 ? { gR: g(-1) } : {}) };
   }
+  /** The right hand goes out to whatever was used: down to the ground for a herb, up to a door to knock, and comes back. */
+  private touching(g: Sim, h: Human, x: number, z: number, yaw: number): Partial<Pose> {
+    const t = g.touch; if (!t || g.s.player.mounted || g.seat) return {}; const u = (g.time - t.t) / 0.95; if (u < 0 || u >= 1) return {}; const w = smooth(0, 0.38, u) * (1 - smooth(0.62, 1, u)), dx = t.x - x, dz = t.z - z, S = Math.sin(yaw), C = Math.cos(yaw), low = clamp((0.95 - t.h) / 0.65, 0, 1);
+    const lx = clamp(dx * C - dz * S, -0.45, 0.2), lz = clamp(dx * S + dz * C - 0.16, 0.26, 0.52 + low * 0.12), knock = t.h > 1.25, y = Math.max(t.h, 0.42) + (knock ? Math.sin(u * 40) * 0.012 : 0);
+    return { gR: { p: [lerp(-0.2, lx, 0.8) / h.k, y / h.k, (lz + (knock ? Math.max(0, Math.sin(u * 40)) * 0.05 : 0)) / h.k], f: knock ? [0.15, 0.75, 0.6] : [0.1, -0.25 - low * 0.7, 1 - low * 0.5], n: knock ? [0, -0.5, 0.85] : [0.25, -0.9, -0.2 - low * 0.2], hand: knock ? 'fist' : u < 0.42 ? 'open' : 'grip', w, el: [-0.6, -0.7, -0.4] }, add: { cx: w * (0.1 + low * 0.78), nx: w * low * 0.2, cy: w * 0.16 } };
+  }
   /** People notice whoever walks past: some look up for a moment, some look away. */
   private attention(a: Actor, v: View, d: number, px: number, pz: number, snub: boolean): [number, number, number] | undefined { if (snub) { const w = Math.atan2(px - v.x, pz - v.z) + 1.9; return [v.x + Math.sin(w) * 3, this.w.ground(v.x, v.z) + 1.3, v.z + Math.cos(w) * 3]; } if (d > 7 || a.st === 'combat') return undefined; const n = Math.sin(this.t * 0.37 + v.root.id * 1.7) + Math.sin(this.t * 0.83 + v.root.id); return n > (d < 3 ? -0.2 : 0.7) ? this.faceOf('elias', px, pz) : undefined; }
   render(g: Sim, alpha: number, dt: number, cs: CamState, playing: boolean, showPlayer = true) {
@@ -302,7 +308,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     h.root.position.set(rx, ry, rz); h.root.rotation.set(0, ryaw, 0);
     const riding = p.mounted && !tr0; detail(h, true);
     hold(h, p.weaponDrawn && !tr0 ? 'w_' + w.id : '');
-    const say = this.mouth('elias'), dl = g.dialogue?.actor ? g.actors.find((q) => q.id === g.dialogue!.actor) : undefined; poseHuman(h, this.pose({ speed: riding ? 0 : walk, phase: riding ? g.gaitPhase * Math.PI * 2 : this.player.phase * Math.PI * 2, aim: tr0 ? 0 : this.aimK, ride: riding, gait: clamp((hs - 4) / 7, 0, 1.25), ...(riding && !g.downed ? this.tack(hq, h, this.aimK > 0.3 ? (w.long ? 0 : 1) : 2) : {}), wind: this.gust, down: g.downed ? (this.downT = Math.min(1, this.downT + dt)) + 0.01 : (this.downT = 0), long: w.long, reload: g.combat.reloadLeft > 0 ? 1 : 0, dodge: g.combat.dodge / 0.42, turn: this.turn, dir: cs.aim && sp > 0.3 ? wrapAngle(Math.atan2(g.vel[0], g.vel[1]) - ip.yaw) : 0, lean: this.lean, ground: this.heightAt, look: dl && !dl.hidden ? this.faceOf(dl.id, dl.x, dl.z) : undefined, mouth: say, energy: 0.45, tired: p.stamina < 15, talk: !!g.dialogue && !!say, ...(g.seat ? { act: 'sit' as const, seat: true, ...(h.root.updateMatrixWorld(), this.saloon.seated(ELIAS, h, chair, 'sit', g, playing ? dt : 0, !!g.dialogue, undefined)) } : {}), mount }), dt);
+    const say = this.mouth('elias'), dl = g.dialogue?.actor ? g.actors.find((q) => q.id === g.dialogue!.actor) : undefined; poseHuman(h, this.pose({ speed: riding ? 0 : walk, phase: riding ? g.gaitPhase * Math.PI * 2 : this.player.phase * Math.PI * 2, aim: tr0 ? 0 : this.aimK, ride: riding, gait: clamp((hs - 4) / 7, 0, 1.25), ...(riding && !g.downed ? this.tack(hq, h, this.aimK > 0.3 ? (w.long ? 0 : 1) : 2) : {}), wind: this.gust, down: g.downed ? (this.downT = Math.min(1, this.downT + dt)) + 0.01 : (this.downT = 0), long: w.long, reload: g.combat.reloadLeft > 0 ? 1 : 0, dodge: g.combat.dodge / 0.42, turn: this.turn, dir: cs.aim && sp > 0.3 ? wrapAngle(Math.atan2(g.vel[0], g.vel[1]) - ip.yaw) : 0, lean: this.lean, ground: this.heightAt, look: dl && !dl.hidden ? this.faceOf(dl.id, dl.x, dl.z) : undefined, mouth: say, energy: 0.45, tired: p.stamina < 15, talk: !!g.dialogue && !!say, ...(g.seat ? { act: 'sit' as const, seat: true, ...(h.root.updateMatrixWorld(), this.saloon.seated(ELIAS, h, chair, 'sit', g, playing ? dt : 0, !!g.dialogue, undefined)) } : this.touching(g, h, rx, rz, ryaw)), mount }), dt);
     if (showPlayer) this.blob(rx, p.mounted ? hy : py, rz, 0.8, 0.8, 0);
     // Entities
     this.saloon.begin(ip.x, ip.z);
@@ -317,7 +323,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
       const x = v.x, z = v.z, y = this.w.ground(x, z), mv = playing ? (d < 110 ? a.moving : a.path.length ? a.speed : 0) : 0, skip = d > 60 && (this.frame + v.root.id) % 2 === 1;
       v.root.visible = true; v.root.position.set(x, y, z); v.root.rotation.set(0, v.yaw, 0);
       if (v.h) {
-        const near = d < this.q.detail; detail(v.h, near);
+        const near = d < this.q.detail; detail(v.h, near, d > 5 && this.q.shadows > 0);
         if (v.q) {
           const cart = !!v.cart, before = v.stride, gait = gaitFor(mv); v.stride += (mv * dt) / STRIDE[gait];
           if (d < 45) this.hooves(before, v.stride, gait, x, z, v.yaw, y, false, clamp(mv / 10, 0.2, 0.8));

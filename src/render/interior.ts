@@ -38,7 +38,7 @@ export function styleOf(b: Building): Style {
   const pick = <T,>(l: T[]) => l[Math.floor(hash2(b.x, b.z, 17) * l.length)]!;
   const S = (low: Style['low'], high: Style['high'], o: Partial<Style> = {}): Style => ({ low, high, ceil: 0x766856, beam: D, floor: 0x7d6248, lamp: 'lamp', ...o });
   switch (b.kind) {
-    case 'salon': return b.id === 'saloon' ? S([MAT.plank, 0x5e3d28], [MAT.paper, 0x6f5a48], { ceil: 0x6e4e36, beam: 0x3a261a, floor: 0x6d5039, curtain: 0x5a3029, lamp: 'wheel' }) : S([MAT.plank, 0x4f4032], [MAT.paper, 0x4f6259], { ceil: 0x74593f, floor: 0x6a5440, curtain: 0x2f4a46, lamp: 'wheel' });
+    case 'salon': return b.id === 'saloon' ? S([MAT.plank, 0x5a4636], [MAT.paper, 0x84745c], { ceil: 0x6a5644, beam: 0x392c24, floor: 0x6a543e, curtain: 0x5c423a, lamp: 'wheel' }) : S([MAT.plank, 0x4f4032], [MAT.paper, 0x4f6259], { ceil: 0x74593f, floor: 0x6a5440, curtain: 0x2f4a46, lamp: 'wheel' });
     case 'tavern': return S([MAT.plank, 0x604630], [MAT.plank, 0x8c7050], { ceil: 0x66503a, floor: 0x6a5038, curtain: 0x5a4a30 });
     case 'hotel': return S([MAT.plank, 0x6a4830], pick([[MAT.paper, 0x8f9a78], [MAT.paper, 0xa08a68], [MAT.paper, 0x7a8a92]]), { ceil: 0xb0a184, floor: 0x7a5c40, curtain: pick([0x5c3a34, 0x3f5a52, 0x7a6a4a]) });
     case 'inn': return S([MAT.plank, 0x6e5036], [MAT.plaster, 0xc4b594], { curtain: 0x7a4a34 });

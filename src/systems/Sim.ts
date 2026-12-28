@@ -275,6 +275,9 @@ export class Sim {
   /** The seat the player is resting on. Not saved; any movement stands the player up. */
   private squeeze = 0;
   seat: { x: number; z: number; yaw: number } | null = null;
+  /** What the player last put a hand on, for the picture only: where, how high and when. */
+  touch: { x: number; z: number; h: number; t: number } | null = null;
+  private hand(x: number, z: number, h: number) { this.touch = { x, z, h, t: this.time }; }
   sit(x: number, z: number, yaw: number) { const p = this.s.player; this.seat = { x: p.position.x, z: p.position.z, yaw }; p.position.x = x; p.position.z = z; p.position.y = this.world.ground(x, z); p.yaw = this.moveYaw = yaw; p.weaponDrawn = false; this.playerSpeed = 0; this.syncPrev(); }
   stand() { const q = this.seat, p = this.s.player; if (!q) return; this.seat = null; const f = this.world.walkable(q.x, q.z, 0.36) ? [q.x, q.z] : this.world.freeNear(p.position.x, p.position.z, 0.4, 4) ?? [q.x, q.z]; p.position.x = f[0]!; p.position.z = f[1]!; p.position.y = this.world.ground(f[0]!, f[1]!); this.syncPrev(); }
   private static way: Map<string, Wayside[]> | null = null;
@@ -409,7 +412,7 @@ export class Sim {
     if (this.seat) { this.stand(); return true; }
     const t = this.target();
     if (!t) return false;
-    if (t.kind === 'loot') { this.enc.loot(t.actor); return true; }
+    if (t.kind === 'loot') { this.hand(t.actor.x, t.actor.z, 0.3); this.enc.loot(t.actor); return true; }
     if (t.kind === 'talk') {
       if (this.inCombat()) { this.toast('Now is not the time to talk.', 'warn'); return false; }
       const a = t.actor, d = a.def;
@@ -420,6 +423,7 @@ export class Sim {
       this.talkTo(a); return true;
     }
     this.lastTalk = undefined;
+    if (t.obj.id !== 'seat') this.hand(t.obj.x, t.obj.z, t.obj.id === 'door' ? 1.32 : t.obj.model === 'herb' ? 0.3 : t.obj.model === 'crate' ? 0.75 : t.obj.model === 'cash' || t.obj.model === 'book' || t.obj.model === 'paper' ? 0.95 : 1.12);
     t.obj.use(this);
     return true;
   }

@@ -26,7 +26,7 @@ export function serialize(state: GameState, slotId: string, createdAt?: string, 
   return { ...base, checksum: checksum(base) };
 }
 export function toState(s: GameSave): GameState {
-  const { schemaVersion: _a, appVersion: _b, slotId: _c, createdAt: _d, updatedAt: _e, checksum: _f, ...st } = structuredClone(s);
+  const { schemaVersion: _a, appVersion: _b, slotId: _c, createdAt: _d, updatedAt: _e, checksum: _f, ...st } = structuredClone(s); st.people ??= {}; // unknown before 1.4; added here so that a loaded file still matches its checksum
   return st;
 }
 
@@ -105,7 +105,7 @@ export function validateSave(raw: unknown): GameSave {
   if (r['people'] !== undefined) map(r['people'], 'people', 900, (x, k) => { if (k.length > 60) fail('Invalid value: people.'); const o = rec(x, k); num(o, 'r', -100, 100, true); num(o, 'day', -1, 1e6, true); num(o, 'n', 0, 1e5, true); num(o, 'ill', 0, 1e5, true); });
   const s = r as unknown as GameSave;
   if (checksum(s) !== s.checksum) fail('The integrity check failed. The file is damaged or has been altered.');
-  const out = structuredClone(s); out.people ??= {}; return out;
+  return structuredClone(s);
 }
 /** Rules added with schema 2. */
 function validateV2(r: Rec): void {

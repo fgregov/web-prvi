@@ -43,7 +43,7 @@ describe('spremanje', () => {
   });
 });
 describe('postavke', () => {
-  it('neispravne vrijednosti se odbacuju', () => { expect(sanitize('x')).toEqual(defaults()); const s = sanitize({ master: 9, sens: NaN, quality: 'ultra', invertY: true }); expect([s.master, s.sens, s.quality, s.invertY]).toEqual([1, 1, 'medium', true]); });
+  it('neispravne vrijednosti se odbacuju', () => { expect(sanitize('x')).toEqual(defaults()); const s = sanitize({ master: 9, sens: NaN, quality: 'cinematic', invertY: true }); expect([s.master, s.sens, s.quality, s.invertY]).toEqual([1, 1, 'medium', true]); });
   it('zauzeta tipka se zamijeni', () => { const s = defaults(); rebind(s, 'map', 'KeyE'); expect([s.keys.map, s.keys.interact]).toEqual(['KeyE', 'KeyM']); });
 });
 describe('dugotrajan rad', () => {

@@ -108,6 +108,12 @@ export function rockGeo(seed: number, far: boolean): THREE.BufferGeometry {
   rock(o, V(0, 0.42, 0), V(1.15, 0.95, 1), seed, 0xa58468, d); rock(o, V(0.85, 0.18, 0.4), V(0.55, 0.5, 0.62), seed + 7, 0x967660, d - 1); rock(o, V(-0.75, 0.12, 0.5), V(0.42, 0.34, 0.46), seed + 13, 0xb0907a, d - 1);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(o.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(o.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.u, 2)); g.setAttribute('mt', new THREE.Float32BufferAttribute(o.m, 1)); g.addGroup(0, o.p.length / 3, 0); return g;
 }
+/** A pebble in the grass: a small lump of twenty faces, a little squashed. */
+export function pebbleGeo(): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(1, 0).toNonIndexed(), p = g.getAttribute('position') as THREE.BufferAttribute, n = p.count, c = new Float32Array(n * 3), v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, i); const k = 0.82 + hash2(Math.round(v.x * 9), Math.round(v.y * 9) + Math.round(v.z * 9) * 31, 17) * 0.36; v.multiplyScalar(k); p.setXYZ(i, v.x, v.y * 0.72 + 0.3, v.z * 0.88); c.fill(0.62 + v.y * 0.1, i * 3, i * 3 + 3); }
+  g.computeVertexNormals(); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g;
+}
 /** One plant, near or far. Far versions have a tenth of the leaves in larger sprays. */
 export function plantGeo(k: PlantKind, far: boolean): THREE.BufferGeometry {
   if (k === 'rock') return rockGeo(3, far);
