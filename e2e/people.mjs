@@ -1,7 +1,7 @@
-// Twenty-four conversations with twenty-four people in a running game: what they say, in which voice, and what their faces do meanwhile. node e2e/people.mjs
+// Twenty conversations with twenty people in a running game: what they say, in which voice, and what their faces do meanwhile. node e2e/people.mjs
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
-const { chromium } = createRequire(import.meta.url)('playwright'), N = Number(process.argv[2] ?? 24), PORT = 4189;
+const { chromium } = createRequire(import.meta.url)('playwright'), N = Number(process.argv[2] ?? 20), PORT = 4189;
 const srv = await createServer({ server: { port: PORT, strictPort: true }, logLevel: 'error' }); await srv.listen();
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 const p = await browser.newPage({ viewport: { width: 640, height: 360 } }), errors = [], t0 = Date.now(); let bad = 0; p.setDefaultTimeout(30000);

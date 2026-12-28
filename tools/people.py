@@ -280,7 +280,7 @@ class Head:
         lum = o @ np.array([.21, .72, .07]); sk = np.median(o[(at < .7) & (y > -.05) & (y < -.01) & (np.abs(x) > .028)], 0); hl = hair ** 2.2 
         lo = np.log(np.maximum(o, 1e-3)); dsk = np.abs(lo - np.log(sk)) @ np.array([.5, 1, .8]); dh = np.abs(lo - np.log(np.maximum(hl, 2e-3))) @ np.array([.5, 1, .8]); ishair = gaussian_filter((dh < dsk * {'02': 1.0, '04': .72}.get(h.k, .95)).astype(float), 2.5) > .5
         fz = (at < .95) & (y > h.ch) & (y < .034); beardy = fz & (y < h.n + .003); eyes = (np.abs(np.abs(x) - .032) < .021) & (np.abs(y - .001) < .0095) & (at < 1); brow = fz & (y > .009) & (y < .034)
-        rid[ishair & (y > h.ch - .01) & ~((y < .009) & fz & ~beardy)] = 2; rid[(y < -.10) & (at > 1.2)] = 1; rid[eyes] = 0; mouth = (np.abs(x) < .026) & (np.abs(y - h.m) < .0065) & (at < 1); rid[mouth & (rid != 2)] = 0
+        rid[ishair & (y > h.ch - .01) & ~((y < .009) & fz & ~beardy)] = 2; rid[(y < -.10) & (at > 1.2)] = 1; rid[eyes] = 1; mouth = (np.abs(x) < .026) & (np.abs(y - h.m) < .0065) & (at < 1); rid[mouth & (rid != 2)] = 1
         if c['hat']: rid[k > .5] = 2
         if h.k == '02': rid[(at < 1.25) & (y > .034)] = 1
         if h.k in ('03', '05', '02'): rid[(at > 1.9) & (y > -.085)] = 2
@@ -292,7 +292,7 @@ class Head:
             for _ in range(900): b8 = cv2.blur(f8, (3, 3)); f8 = np.where(z8[..., None], b8, f8)
             f = cv2.resize(f8, (H, H), interpolation=cv2.INTER_CUBIC); f = f * .7 + (sk8 * 1.02) * .3; shade = 1 - .12 * np.exp(-((y - h.m + .013) / .007) ** 2) * (np.abs(x) < .024) - .22 * sm(h.ch + .022, h.ch - .012, y) - .10 * sm(.7, 1.4, at) - .10 * np.exp(-((np.abs(x) - .036 + (y - h.n) * .5) / .006) ** 2) * (y < h.n + .003) * (y > h.m - .012); nf = np.exp(-(x / .005) ** 2) * (y > h.m + .006) * (y < h.n - .004); f = f * (shade + .028 * pores + .035 * blot - .06 * nf)[..., None]
             stub = np.exp(-((y - h.m) / .05) ** 2) * (.05 + .03 * np.clip(gaussian_filter(rng.normal(size=(H, H)), .7) * 2, -1, 1)); f = f * (1 - stub[..., None] * np.array([1.3, 1, .7])); q = q * (1 - keep) + f * keep
-            o = (np.clip(q, 0, 255) / 255) ** 2.2; rid[(zone > 0)] = 1; rid[mouth] = 0
+            o = (np.clip(q, 0, 255) / 255) ** 2.2; rid[(zone > 0)] = 1; rid[mouth] = 1
         if h.kind:
             fc = (sm(1.15, .85, at) * sm(h.ch - .012, h.ch + .004, y) * sm(.062, .05, y) * (gaussian_filter((rid != 2).astype(float), 3)))[..., None]; g8 = (np.clip(o, 0, 1) ** (1 / 2.2)).astype(np.float32); mole = ((np.abs(np.abs(x) - .0572) < .0045) & (np.abs(y + .0272) < .0045) & (at < 1.2)).astype(np.uint8)
             if h.kind == 'young': g8 = cv2.inpaint((g8 * 255).astype(np.uint8), mole, 5, cv2.INPAINT_TELEA).astype(np.float32) / 255

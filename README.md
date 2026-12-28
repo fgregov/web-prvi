@@ -21,7 +21,7 @@ npm run build     # type check and production build in dist/
 npm run preview   # serve the build locally
 npm run test      # rules, saves, map and sound (Vitest)
 npm run e2e       # the build in Chromium with real input (needs Playwright)
-npm run e2e:people      # twenty-four conversations in a running game
+npm run e2e:people      # twenty conversations in a running game
 npm run e2e:immersive   # speech, piano, rooms and a save in the new country
 ```
 

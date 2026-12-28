@@ -1,5 +1,5 @@
 DUST & OATH: RAVENWASH COUNTY
-Version 1.3 for Windows 10 and 11, 64-bit
+Version 1.4 for Windows 10 and 11, 64-bit
 
 START
   Run DustAndOath.exe. The game needs no internet connection, no account and no other program.
