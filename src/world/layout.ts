@@ -231,3 +231,9 @@ export const PENS: { poi: string; kind: 'cow' | 'hen' | 'sheep'; n: number; x0: 
 ];
 const HAND_PROPS = [...Object.values(P).flat(), ...FARM_PROPS];
 export const PROPS: Prop[] = [HAND_PROPS, TOWN_PROPS(BUILDINGS, HAND_PROPS)].flatMap((l) => l.map(([k, x, z, rot, s]) => ({ k, x, z, rot: rot ?? 0, s: s ?? 1 })));
+
+/** Chairs stand a step back from their table so that people can walk past. Whoever sits down draws the chair up; this is how far, in metres. */
+export function tuckOf(b: Building, f: Furn): number {
+  if (f.k !== 'chair') return f.k === 'pianostool' ? 0.1 : 0; const a = f.rot ?? 0, t = furnOf(b).find((q) => (q.k === 'table' || q.k === 'cardtable') && Math.hypot(q.x - f.x, q.z - f.z) < 1.7 && Math.sin(a) * (q.x - f.x) + Math.cos(a) * (q.z - f.z) > 0.8);
+  return t ? Math.max(0, Math.hypot(t.x - f.x, t.z - f.z) - t.w / 2 - 0.29) : 0;
+}

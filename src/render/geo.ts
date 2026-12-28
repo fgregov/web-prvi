@@ -23,13 +23,17 @@ export class Geo {
   tile = 1; private ju = 0; private jv = 0;
   /** When set, vertices are weighted to bones (positions are in the bind pose). */
   bind: Bind | undefined;
+  /** While set, everything added remembers how high above the ground and how far below the eaves it is: rain, splashed mud and dust read it. */
+  weather: { ground: number; eave: number } | undefined; private w: number[] = [];
+  /** Paper labels keep the texture coordinates they were made with. */
+  keepUv = false;
   get empty() { return this.p.length === 0; }
   use(m: number) { this.mat = m; return this; }
   private add(g: THREE.BufferGeometry, x: number, y: number, z: number, sx: number, sy: number, sz: number, color: Col, t: Tf = {}) {
     Q.setFromEuler(E.set(t.rx ?? 0, t.ry ?? 0, t.rz ?? 0));
     M.compose(V.set(x, y, z), Q, new THREE.Vector3(sx, sy, sz)).premultiply(this.root);
     N3.getNormalMatrix(M);
-    const pos = g.getAttribute('position'), nor = g.getAttribute('normal'), fn = typeof color === 'function' ? color : undefined;
+    const own = this.keepUv ? g.getAttribute('uv') : undefined, pos = g.getAttribute('position'), nor = g.getAttribute('normal'), fn = typeof color === 'function' ? color : undefined;
     if (!fn) { C.set(color as number); if (t.j) C.offsetHSL(0, 0, t.j); }
     this.ju = (Math.abs(x * 3.7 + z * 5.3 + y * 1.9) * 0.37) % 1; this.jv = sy > 1.5 || sx > 1.5 || sz > 1.5 ? 0 : (Math.abs(x * 1.3 + y * 7.1 + z * 2.9) * 0.61) % 1;
     for (let i = 0; i < pos.count; i++) {
@@ -38,7 +42,8 @@ export class Geo {
       if (fn) C.set(fn(V.x, V.y, V.z));
       if (this.bind) { const w = this.bind(V.x, V.y, V.z); for (let k = 0; k < 4; k++) { this.si.push(w[k]?.[0] ?? 0); this.sw.push(w[k]?.[1] ?? 0); } }
       V.set(nx, ny, nz).applyMatrix3(N3).normalize(); this.n.push(V.x, V.y, V.z);
-      this.c.push(C.r, C.g, C.b); this.m.push(this.mat);
+      this.c.push(C.r, C.g, C.b); this.m.push(this.mat); if (this.weather) this.w.push(1 + Math.max(0, this.p[this.p.length - 2]! - this.weather.ground), 1 + Math.max(0, this.weather.eave - this.p[this.p.length - 2]!)); else this.w.push(0, 0);
+      if (own) { this.u.push(own.getX(i), own.getY(i)); continue; }
       // Bark runs up the trunk; its sides are told from the ends by the real, scaled slope, because trunks taper a lot
       const bark = this.mat === MAT.bark, ax = Math.abs(nx), ay = Math.abs(ny) * (bark ? Math.max(sx, sz) / sy : 1), az = Math.abs(nz);
       let u: number, v: number;
@@ -62,6 +67,10 @@ export class Geo {
     }), x, y, z, 1, 1, 1, color, t); return this;
   }
   box(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, t?: Tf) { this.add(base('box', () => new THREE.BoxGeometry(1, 1, 1)), x, y, z, w, h, d, color, t); return this; }
+  /** One weatherboard: a face that stands out at its lower edge, the shadow line under it and its two ends. Four sides fewer than a box. */
+  lap(x: number, y: number, z: number, w: number, h: number, t: number, color: Col, tf?: Tf) {
+    this.add(base('lap', () => { const a = [-0.5, -0.5, 1], b = [0.5, -0.5, 1], c = [0.5, 0.5, 0.3], d = [-0.5, 0.5, 0.3], e = [-0.5, -0.5, 0], f = [0.5, -0.5, 0], pos: number[] = []; for (const q of [a, b, c, a, c, d, e, f, b, e, b, a, a, d, e, b, f, c]) pos.push(...q); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; }), x, y, z, w, h, t, color, tf); return this;
+  }
   /** Kutija čije je dno na y. */
   bx(x: number, y: number, z: number, w: number, h: number, d: number, color: Col, t?: Tf) { return this.box(x, y + h / 2, z, w, h, d, color, t); }
   cyl(x: number, y: number, z: number, rt: number, rb: number, h: number, color: Col, t?: Tf, seg = 8) { const r = Math.max(rt, rb, 0.001); this.add(base(`cyl${seg}_${(rt / r).toFixed(2)}_${(rb / r).toFixed(2)}`, () => new THREE.CylinderGeometry(rt / r, rb / r, 1, seg)), x, y, z, r, h, r, color, t); return this; }
@@ -88,6 +97,7 @@ export class Geo {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
     g.setAttribute('mt', new THREE.Float32BufferAttribute(this.m, 1));
+    if (this.w.some((v) => v > 0)) g.setAttribute('we', new THREE.Float32BufferAttribute(this.w, 2));
     if (this.si.length) { g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.sw, 4)); }
     g.computeBoundingSphere();
     return g;
@@ -100,16 +110,6 @@ export function blobTexture(): THREE.Texture {
   g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,.62)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = g; x.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
-}
-export function signTexture(text: string, bg: string, fg: string): THREE.Texture {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 96;
-  const x = c.getContext('2d')!;
-  x.fillStyle = bg; x.fillRect(0, 0, 512, 96); x.strokeStyle = fg; x.lineWidth = 4; x.strokeRect(8, 8, 496, 80);
-  x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
-  let size = 58; do { x.font = `700 ${size}px "Zilla Slab", Rockwell, Georgia, serif`; size -= 3; } while (x.measureText(text).width > 460 && size > 20);
-  x.fillText(text, 256, 52);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
 }
 export function glowTexture(): THREE.Texture {
   const c = document.createElement('canvas'); c.width = c.height = 64;

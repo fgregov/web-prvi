@@ -11,9 +11,9 @@ import { furnOf, BUILDINGS, L } from '../world/layout';
 import { Geo, MAT, blobTexture, glowTexture } from './geo';
 import { BEATS, STRIDE, charMat, makeCart, makeCow, makeDeer, makeHen, makeHorse, makeRabbit, makeSheep, poseHorse, type HorseLook, type Quad } from './models';
 import { detail, hold, load, makeHuman, poseHuman, strideOf, toolFor, type Human, type Mouth, type Pose } from './human';
-import { QUALITY, WorldView, type Quality } from './WorldView';
+import { QUALITY, WorldView, type Quality, type QualityName } from './WorldView';
 import { ceiling, openRoof } from './interior';
-import { light, loadSurfaces } from './material';
+import { light, loadSurfaces, veg } from './material';
 import { B, loadPeople } from './people';
 import { loadAnimals } from './animals';
 
@@ -36,7 +36,7 @@ const HATS: Record<string, number> = { default: 0x2f2b28, light: 0xcdb587 };
 export class SceneRenderer {
   readonly three: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly cam = new THREE.PerspectiveCamera(58, 1, 0.12, 1500);
+  readonly cam = new THREE.PerspectiveCamera(58, 1, 0.12, 5200);
   readonly world: WorldView;
   readonly fx: Effects;
   private sun = new THREE.DirectionalLight(0xfff0d8, 3);
@@ -73,7 +73,7 @@ export class SceneRenderer {
     const sc = this.sun.shadow.camera; sc.left = sc.bottom = -52; sc.right = sc.top = 52; sc.near = 1; sc.far = 240; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05;
     for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(0xffc284, 0, 19, 1.5); this.lights.push(l); this.scene.add(l); }
     this.skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunC: { value: new THREE.Color() }, sunD: { value: new THREE.Vector3() }, night: { value: 0 }, cloud: { value: 0 }, t: { value: 0 } };
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(1200, 24, 16), new THREE.ShaderMaterial({ uniforms: this.skyU, side: THREE.BackSide, depthWrite: false, fog: false,
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(4900, 24, 16), new THREE.ShaderMaterial({ uniforms: this.skyU, side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: 'varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader: `uniform vec3 top,hor,sunC,sunD;uniform float night,cloud,t;varying vec3 vD;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
@@ -92,9 +92,11 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
   }
   private surf = 0;
   /** Fetches the local textures; awaited once while the game starts. */
-  async load(k: 'low' | 'medium' | 'high') { this.surf = QUALITY[k].tex; await Promise.all([loadSurfaces(QUALITY[k].tex), loadPeople(k === 'low' ? 512 : 1024), loadAnimals(k === 'low' ? 512 : 1024)]); }
-  setQuality(k: 'low' | 'medium' | 'high') {
-    this.q = QUALITY[k]; this.world.cropNear = { low: 13, medium: 20, high: 30 }[k]; this.world.streetRange = this.q.street; this.world.treeRange = { low: 70, medium: 130, high: 190 }[k];
+  async load(k: QualityName) { this.surf = QUALITY[k].tex; await Promise.all([loadSurfaces(QUALITY[k].tex), loadPeople(k === 'low' ? 512 : 1024), loadAnimals(k === 'low' ? 512 : 1024)]); this.world.woods.bake(this.three); }
+  /** After the graphics driver has thrown everything away: textures whose pixels were not kept in memory are read again. */
+  restore() { void loadSurfaces(this.q.tex).then(() => this.world.woods.bake(this.three)); }
+  setQuality(k: QualityName) {
+    this.q = QUALITY[k]; this.world.setQuality(this.q);
     this.three.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.ratio));
     const on = this.q.shadows > 0;
     if (this.three.shadowMap.enabled !== on) { this.three.shadowMap.enabled = on; this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true; }); }
@@ -102,7 +104,6 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     if (on && this.sun.shadow.mapSize.x !== this.q.shadows) { this.sun.shadow.mapSize.set(this.q.shadows, this.q.shadows); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     light.uSunIn.value = on ? 1 : 0; light.uBump.value = this.q.bump; this.envKey = '';
     if (this.surf && this.surf !== this.q.tex) { this.surf = this.q.tex; void loadSurfaces(this.q.tex); void loadPeople(k === 'low' ? 512 : 1024); void loadAnimals(k === 'low' ? 512 : 1024); }
-    this.world.setGrass(this.q.grass);
     this.fx.scale = this.q.particles;
     this.resize();
   }
@@ -169,6 +170,12 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     for (const [id, m] of this.world.gates) { const open = g.flag(id); m.visible = !open; }
   }
 
+  /** Everybody who walks through grass parts it; it takes a few seconds to stand up again. */
+  private tread(dt: number, g: Sim, px: number, pz: number) {
+    const m = this.world.meadow.press, p = g.s.player; if (!p.mounted) m.stamp(px, pz, 0.42, 0.9, Math.sin(p.yaw), Math.cos(p.yaw)); const h = this.horse.root.position; if (this.horse.root.visible && dist2(h.x, h.z, px, pz) < 20) for (const o of [0.7, 0, -0.7]) m.stamp(h.x + Math.sin(this.horse.root.rotation.y) * o, h.z + Math.cos(this.horse.root.rotation.y) * o, 0.6, 1, Math.sin(this.horse.root.rotation.y) * 0.6, Math.cos(this.horse.root.rotation.y) * 0.6);
+    for (const a of g.actors) { if (a.hidden || dist2(a.x, a.z, px, pz) > 19) continue; const v = this.views.get(a.id); if (v) m.stamp(v.x, v.z, a.kind === 'human' ? 0.4 : 0.62, 0.85, Math.sin(a.yaw) * 0.6, Math.cos(a.yaw) * 0.6); }
+    m.update(dt, px, pz);
+  }
   private daylight(g: Sim, px: number, pz: number, py: number, inside?: string) {
     const h = g.hour(), wt = g.s.world.weather, cloud = { clear: 0.12, dusty: 0.35, overcast: 0.85, rain: 1 }[wt];
     const day = smooth(5, 7.4, h) * (1 - smooth(18.6, 20.8, h)), gold = Math.max(0, 1 - Math.abs(h - 6.6) / 1.9) + Math.max(0, 1 - Math.abs(h - 18.9) / 2);
@@ -181,8 +188,8 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     (this.skyU['top']!.value as THREE.Color).copy(top); (this.skyU['hor']!.value as THREE.Color).copy(hor);
     (this.skyU['sunC']!.value as THREE.Color).copy(c(0xffeecb, 0x9fb4d8, 0xffa860)).multiplyScalar(day > 0.02 ? 1 - cloud * 0.75 : 0.35);
     this.skyU['night']!.value = this.night; this.skyU['cloud']!.value = cloud; this.skyU['t']!.value = this.t;
-    this.fog.color.copy(hor); const vis = { clear: 1, dusty: 0.5, overcast: 0.85, rain: 0.6 }[wt];
-    this.fog.near = this.q.view * 0.22 * vis; this.fog.far = this.q.view * vis * 1.02;
+    this.fog.color.copy(hor).lerp(top, 0.3 * (1 - cloud)).multiplyScalar(0.96); const vis = { clear: 1, dusty: 0.5, overcast: 0.85, rain: 0.6 }[wt];
+    this.fog.near = this.q.horizon * 0.05 * vis; this.fog.far = this.q.horizon * vis * 1.02;
     // Mjesečina je namjerno jaka: noć mora biti čitljiva bez dizanja svjetline.
     this.sun.color.copy(c(0xfff1d6, 0x9db8e8, 0xffb878)); this.sun.intensity = lerp(1.5, 4.6 * (1 - cloud * 0.62), day);
     this.hemi.color.copy(c(0xd4e2ea, 0x7088b4, 0xf0c8a0)); this.hemi.groundColor.copy(c(0xb8946a, 0x46506a, 0xb08058)); this.hemi.intensity = lerp(2.3, 1.45 + cloud * 0.95, day);
@@ -244,7 +251,9 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
   private faceOf(id: string, x: number, z: number): [number, number, number] { const h = id === 'elias' ? this.player?.h : this.views.get(id)?.h; if (h && h.near1) { h.bones[B.head]!.getWorldPosition(this.tv); return [this.tv.x, this.tv.y + 0.13 * h.k, this.tv.z]; } return [x, this.w.ground(x, z) + 1.62, z]; }
   private tv = new THREE.Vector3(); private sv = new THREE.Vector3();
   /** Strength of the wind where the player is, 0…1; it moves cloth, manes and grass alike. */
-  gust = 0.3;
+  gust = 0.3; private windT = 0;
+  /** The wind follows the weather, swells and drops, and slowly turns. Everything that moves in it reads the same numbers. */
+  private blow(dt: number, wt: 'clear' | 'dusty' | 'overcast' | 'rain') { const want = { clear: 0.3, dusty: 1, overcast: 0.52, rain: 0.78 }[wt] * (0.78 + 0.22 * Math.sin(this.t * 0.13) + 0.14 * Math.sin(this.t * 0.37 + 2)); this.gust += (want - this.gust) * Math.min(1, dt * 0.35); this.windT += dt * (3.5 + this.gust * 9); const a = 0.6 + Math.sin(this.t * 0.011) * 0.5; veg.uWind.value.set(Math.cos(a), Math.sin(a), this.gust, this.windT); }
   /** A horse left alone looks at whoever is close to it now and then. */
   private glance(o: THREE.Object3D, x: number, z: number) { const d = dist2(o.position.x, o.position.z, x, z); if (d > 6 || Math.sin(this.t * 0.31 + o.id) < 0.1) return 0; const a = wrapAngle(Math.atan2(x - o.position.x, z - o.position.z) - o.rotation.y); return Math.abs(a) > 2.2 ? 0 : clamp(a, -0.9, 0.9); }
   /** Where the root of a rider stands for a seat in the saddle, following the back of the horse in its stride and on slopes. */
@@ -351,7 +360,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     const inside = this.w.buildingAt(ip.x, ip.z);
     this.daylight(g, ip.x, ip.z, py, inside?.id);
     if (showPlayer) this.camera(g, rx, py, rz, dt, cs, inside);
-    this.world.setChanges(s); this.world.update(ip.x, ip.z, this.q.view, this.night, inside?.id, this.t);
+    this.world.setChanges(s); this.blow(dt, s.world.weather); this.tread(dt, g, ip.x, ip.z); this.world.update(ip.x, ip.z, this.q.view, this.night, inside?.id, this.t, g.hour());
     this.fx.update(playing ? dt : 0, this.cam.position, s.world.weather === 'rain' && !inside && !this.reduceFx, py);
     this.sky.position.copy(this.cam.position);
     this.three.render(this.scene, this.cam);

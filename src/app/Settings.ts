@@ -8,7 +8,7 @@ export const ACTIONS: { id: Action; label: string; key: string }[] = [
   { id: 'inventory', label: 'Inventory (also Tab)', key: 'KeyI' }, { id: 'map', label: 'World Map', key: 'KeyM' }, { id: 'journal', label: 'Journal', key: 'KeyJ' },
 ];
 export interface Settings {
-  quality: 'low' | 'medium' | 'high'; master: number; effects: number; horse: number; ambient: number; dialogue: number; /** Remarks of passers-by, and the piano. */ ambientVoice: number; music: number; mute: boolean;
+  quality: 'low' | 'medium' | 'high' | 'ultra'; master: number; effects: number; horse: number; ambient: number; dialogue: number; /** Remarks of passers-by, and the piano. */ ambientVoice: number; music: number; mute: boolean;
   reducedMotion: boolean; /** How closely the camera follows. */ camera: 'close' | 'standard' | 'far'; shake: number; barks: boolean;
   sens: number; invertY: boolean; aimToggle: boolean; pointerLock: boolean; captions: boolean; /** Text of what is said. Lines without a recording are always shown. */ subtitles: boolean; subBack: boolean; subSize: 'm' | 'l' | 'xl'; autoAdvance: boolean; textSize: 'm' | 'l' | 'xl';
   reduceFx: boolean; tutorial: boolean; keys: Record<Action, string>;
@@ -27,7 +27,7 @@ export function sanitize(raw: unknown): Settings {
   const n = (k: 'master' | 'effects' | 'horse' | 'ambient' | 'dialogue' | 'ambientVoice' | 'music' | 'shake' | 'sens', lo: number, hi: number) => { const v = r[k]; if (typeof v === 'number' && Number.isFinite(v)) d[k] = Math.min(hi, Math.max(lo, v)); };
   n('master', 0, 1); n('effects', 0, 1); n('horse', 0, 1); n('ambient', 0, 1); n('dialogue', 0, 1); n('ambientVoice', 0, 1); n('music', 0, 1); n('shake', 0, 1); n('sens', 0.2, 3);
   for (const k of ['mute', 'invertY', 'aimToggle', 'pointerLock', 'captions', 'reduceFx', 'tutorial', 'reducedMotion', 'barks', 'subtitles', 'subBack', 'autoAdvance'] as const) if (typeof r[k] === 'boolean') d[k] = r[k];
-  if (r['quality'] === 'low' || r['quality'] === 'medium' || r['quality'] === 'high') d.quality = r['quality'];
+  if (r['quality'] === 'low' || r['quality'] === 'medium' || r['quality'] === 'high' || r['quality'] === 'ultra') d.quality = r['quality'];
   if (r['camera'] === 'close' || r['camera'] === 'standard' || r['camera'] === 'far') d.camera = r['camera'];
   if (r['textSize'] === 'm' || r['textSize'] === 'l' || r['textSize'] === 'xl') d.textSize = r['textSize'];
   if (r['subSize'] === 'm' || r['subSize'] === 'l' || r['subSize'] === 'xl') d.subSize = r['subSize'];

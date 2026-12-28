@@ -21,7 +21,7 @@ describe('people are somebody', () => {
   it('answers differently: twenty neighbours, twenty conversations', () => {
     const g = sim(), l = folk(g).slice(0, 24), said: string[] = []; expect(l.length).toBeGreaterThanOrEqual(20);
     for (const a of l) { g.talkTo(a); const t: string[] = []; for (const c of ['Greet', 'Small talk', 'Compliment', 'Small talk']) { if (!chip(g, c)) { const i = g.choices().findIndex((q) => q.c.to?.startsWith('c_open')); if (i >= 0) g.choose(i); chip(g, c); } t.push(g.dialogueText()); } said.push(t.join('|')); g.closeDialogue(); }
-    expect(new Set(said).size).toBe(l.length); const lines = said.flatMap((s) => s.split('|')); let close = 0; lines.forEach((t, i) => { if (lines.slice(Math.max(0, i - 4), i).includes(t)) close++; }); expect(close).toBeLessThanOrEqual(2);
+    expect(said.filter((t, i) => said.indexOf(t) !== i)).toEqual([]); const lines = said.flatMap((s) => s.split('|')); let close = 0; lines.forEach((t, i) => { if (lines.slice(Math.max(0, i - 4), i).includes(t)) close++; }); expect(close).toBeLessThanOrEqual(2);
   });
   it('remembers insults and apologies, and the save keeps it', () => {
     const g = sim(), a = folk(g).find((q) => personaOf(q.def!).trait === 'friendly')!, id = a.id; g.talkTo(a); expect(toneOf(g, a.def!)).not.toBe('cold');

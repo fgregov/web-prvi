@@ -26,7 +26,7 @@ export const CATEGORIES: readonly Cat[] = ['greet', 'praise', 'taunt', 'sorry', 
 export function linesOf(v: VoiceId, cat: Cat, tone: Tone): string[] { const l = SAID[cat][tone], n = Math.min(l.length, cat === 'ask' ? 2 : cat === 'greet' && !OWN[v] ? 3 : 2), s = hashStr(v + cat + tone) % l.length; return Array.from({ length: n }, (_, i) => l[(s + i * (l.length > 5 ? 3 : 1)) % l.length]!).filter((t, i, a) => a.indexOf(t) === i); }
 const moreOf = (v: VoiceId) => { const s = hashStr('more' + v); return [0, 3, 5].map((i) => MORE[(s + i) % MORE.length]!); };
 export const more = (g: Sim, d: NpcDef) => pick(g, moreOf(personaOf(d).voice), hashStr(d.id));
-export function topicsOf(v: VoiceId, tone: Tone): [Topic, string][] { const n = tone === 'warm' || tone === 'plain' ? 6 : 4, s = hashStr(v + 'topic' + tone); return Array.from({ length: n }, (_, i) => { const t = TOPIC[(s + i) % TOPIC.length]!; return [t, TALKED[t][tone][(s >> (i + 3)) & 1]!] as [Topic, string]; }); }
+export function topicsOf(v: VoiceId, tone: Tone): [Topic, string][] { const n = 6, s = hashStr(v + 'topic' + tone); return Array.from({ length: n }, (_, i) => { const t = TOPIC[(s + i) % TOPIC.length]!; return [t, TALKED[t][tone][(s >> (i + 3)) & 1]!] as [Topic, string]; }); }
 
 export const relation = (g: Sim, id: string): Relation => g.s.people[id] ?? { r: 0, day: -1, n: 0, ill: 0 };
 /** Remembers a meeting. Entries exist only for people Elias has dealt with. */

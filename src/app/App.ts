@@ -61,7 +61,7 @@ export class App {
     addEventListener('blur', () => { if (this.gameplay()) this.screens.pause(); });
     addEventListener('pagehide', () => { if (this.sim && !this.saveBlock()) void this.saveTo('auto'); });
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; if (this.sim && !this.saveBlock()) void this.saveTo('auto'); this.screens.open('lost', 'Display interrupted', [h('p', {}, 'The graphics context was lost. Your progress was saved if that was possible. Wait a moment or reload the page.')], { cls: 'small', closable: false, foot: [h('button', { class: 'pri', click: () => location.reload() }, 'Reload')] }); });
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.screens.close('lost'); });
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.r.restore(); this.screens.close('lost'); });
   }
 
   /** Stvarne faze pripreme; preglednik između njih iscrta stanje. */
