@@ -62,7 +62,7 @@ The waiting times of the browser checks were raised, because this version is slo
 | Pine forest | 100 / 192 / 304 / 395 | 0.27 / 0.65 / 1.25 / 2.18 M |
 | Open plains | 135 / 246 / 313 / 435 | 0.30 / 0.63 / 1.08 / 2.04 M |
 
-The script's own work for one picture, without drawing: 1.3 to 5 ms on Low to High. On the software renderer Low draws about a quarter slower than 1.3 in the main street, and Medium about a third to a half slower. A real graphics card does this work differently, so neither the old nor the new speed can be read from it. If a computer ran 1.3 on Medium with little to spare, start 1.4 on Low.
+The script's own work for one picture, without drawing: 1.3 to 5 ms on Low to High. On the software renderer Low draws about a quarter slower than 1.3 in the main street. The other levels were not compared with 1.3 in time; Medium has about 1.5 times as many triangles there (1.35 instead of 0.88 M) and 1.5 times as many draw calls. A real graphics card does this work differently, so neither the old nor the new speed can be read from it. If a computer ran 1.3 on Medium with little to spare, start 1.4 on Low.
 
 **Memory.** Script memory after a forced clean-up on High: 384 MB after the first round through six places, 264 MB after the second, 262 MB after the third, so nothing piles up. Before a clean-up the browser lets it grow to about 1 GB. Graphics memory added up from every texture and buffer the game creates in Last Ember: 153 MB on Low, 229 MB on Medium, 374 MB on High, plus the screen buffers.
 

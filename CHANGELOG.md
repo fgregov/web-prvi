@@ -43,8 +43,17 @@ An upgrade in place. Coordinates, collision, missions, IDs, controls and the sav
 - Seated people sat beside or in their chairs, and card players held nothing.
 - Untouched saves from 1.0 to 1.2 failed their own checksum after conversion in a development build. Also found by the tests before release.
 
+- Bare heads were flat or ridged on top, brown patches lay around eyes and lips, an open mouth showed the inside of the head, and neckerchiefs cut through blouses.
+
 ### Test results
-@@RESULTS@@
+Details and how to repeat them: [docs/QA_v1.4.md](docs/QA_v1.4.md). Everything ran on Linux with a software renderer.
+
+- 257 of 257 automatic tests, among them twelve real saves of versions 1.0 to 1.2.
+- All nine browser parts passed on the production build: story and ride, weapons, interface, edges, map, services, saves, sound, frontier.
+- Twenty conversations with twenty residents: 13 voices, 10 characters, 20 different first sentences, 18 different answers; every line was recorded and every face moved while it was heard.
+- Riding at 13.5 m/s for 41 seconds, into a town and into a forest: on High the ground was always complete to at least 254 m and houses to 182 m; on Ultra to 372 m and 245 m. No hole within 25 m in any picture.
+- Memory settled at 262 MB after three rounds through six places on High. Graphics memory adds up to 153 MB on Low, 229 MB on Medium and 374 MB on High.
+- On the software renderer Low is about a quarter slower than 1.3 in the main street. The higher levels draw more than before and were not compared in time. A real graphics card was not available.
 
 ### Remaining limitations
 - **Not measured: frame rate, video memory and temperature on a real graphics card, and any run on a real Windows computer.** This version was built and tested on Linux with a software renderer.

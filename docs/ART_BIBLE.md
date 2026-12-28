@@ -44,4 +44,17 @@ Every building keeps its place, size, door and collision. Its front is made of p
 
 ## Quality levels
 
-@@QUALITY@@
+| | Low | Medium | High | Ultra |
+|---|---|---|---|---|
+| Detailed country and houses up to | 280 m | 420 m | 640 m | 900 m |
+| Horizon | 1300 m | 2100 m | 3000 m | 3800 m |
+| Painted grass up to | 22 m | 46 m | 76 m | 112 m |
+| Modelled blades up to | none | 8 m | 14 m | 21 m |
+| Trees: full model / picture of a tree from | 36 / 120 m | 75 / 210 m | 115 / 320 m | 180 / 480 m |
+| Trim of houses up to | 64 m | 105 m | 150 m | 220 m |
+| People and horses with fingers and faces up to | 7 m | 20 m | 30 m | 48 m |
+| Surface tiles | 256 px | 512 px | 1024 px | 1024 px |
+| Relief of surfaces | no | yes | yes | yes |
+| Shadow map | none | 1024 | 2048 | 4096 |
+
+Riding fast moves the building of new country further ahead. The numbers are in `QUALITY` in `src/render/WorldView.ts`.
