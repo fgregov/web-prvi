@@ -130,8 +130,8 @@ def plaster():
             for ox in (-S, 0, S):
                 for oy in (-S, 0, S): cv2.line(crack, (int(x + ox), int(y + oy)), (int(nx + ox), int(ny + oy)), 1, 1 + K // 2, cv2.LINE_AA)
             x, y = nx % S, ny % S
-    gone = np.clip((noise(6, 84, oct=5) - .69) * 26, 0, 1); stain = np.clip((noise(3, 85, 3, .8, 4) - .5) * 2.2, 0, 1); HEIGHT['plaster'] = np.clip(.62 + (trowel - .5) * .5 + (n - .5) * .2 - crack * .5 - gone * .4, 0, 1)
-    lath = siding / siding.mean() * .5; o = grey(.86 + .22 * n) * (1 - .5 * crack[:, :, None]); o = o * (1 - .24 * stain[:, :, None] * np.array([.7, .95, 1.3])); return o * (1 - gone[:, :, None]) + (lath * .5 + earth / earth.mean() * .25) * gone[:, :, None]
+    gone = np.clip((noise(6, 84, oct=5) - .775) * 22, 0, 1); stain = np.clip((noise(3, 85, 3, .8, 4) - .5) * 2.2, 0, 1); HEIGHT['plaster'] = np.clip(.62 + (trowel - .5) * .5 + (n - .5) * .2 - crack * .5 - gone * .4, 0, 1)
+    lath = siding / siding.mean() * .5; o = grey(.86 + .22 * n) * (1 - .34 * crack[:, :, None]); o = o * (1 - .24 * stain[:, :, None] * np.array([.7, .95, 1.3])); return o * (1 - gone[:, :, None]) + (grey(lath.mean(2)) * .62 * np.array([1.06, 1., .92]) + .12) * gone[:, :, None]
 def tin():
     x = np.arange(S) / S * 26 * 2 * np.pi; w = np.repeat((.5 + .5 * np.sin(x))[None], S, 0).astype(np.float32); rust = np.clip((noise(6, 91, 3, .7, 6) - .42) * 3.4, 0, 1); lap = np.zeros((S, S), np.float32); lap[:3 * K] = 1; lap[S // 2:S // 2 + 3 * K] = 1
     HEIGHT['tin'] = np.clip(w * .9 - lap * .3 - rust * .06 * noise(90, 92), 0, 1); o = grey(.78 + .3 * w) * (.86 + .28 * grey(noise(12, 93, 2, .3))); r3 = np.array([.8, .47, .3]) * (.55 + .8 * noise(40, 94))[:, :, None]; return (o * (1 - rust[:, :, None]) + r3 * rust[:, :, None]) * (1 - .55 * lap[:, :, None])

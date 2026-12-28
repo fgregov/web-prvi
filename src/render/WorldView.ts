@@ -15,6 +15,7 @@ import { OLD, adOf, aged, boardUp, derelict, door, dress, extras, glow, openings
 import { fit } from './furniture';
 import { barrel, crystal, labelMat } from './props';
 import { ceiling, holes, openRoof, room, roomBox, styleOf, wallSide } from './interior';
+import { decor } from './decor';
 import { DITHER, NOISE, allMaterials, light, litMaterial, setRoom, surfaceMaterial, veg, wind, type Shader } from './material';
 
 const col = (h: number) => new THREE.Color(h);
@@ -251,7 +252,7 @@ diffuseColor.rgb+=foam*vec3(.34,.36,.33);diffuseColor.a=clamp(smoothstep(-.02,.1
   /** Linings, ceiling, lamps and furniture are made for houses the player is close to, well before the door. */
   private interior(b: Building) {
     const g = new Geo(), gl = new Geo(), root = new THREE.Matrix4().makeRotationY(doorYaw[b.door]).setPosition(b.x, this.y(b.x, b.z), b.z), out: THREE.Object3D[] = [];
-    const cr = this.crGeo = new Geo(), lb = this.lbGeo = new Geo(); for (const q of [g, gl, cr, lb]) q.root.copy(root); for (const f of furnOf(b)) this.furn(g, gl, f, b);
+    const cr = this.crGeo = new Geo(), lb = this.lbGeo = new Geo(); for (const q of [g, gl, cr, lb]) q.root.copy(root); for (const f of furnOf(b)) this.furn(g, gl, f, b); decor({ g, gl, cr, lb }, b, holes(b));
     this.roomLamps.set(b.id, room(b, g, gl).map((q) => new THREE.Vector3(...q).applyMatrix4(root)));
     for (const [q, m] of [[g, this.wood], [gl, this.bulb], [lb, labelMat()], [cr, crystal]] as const) if (!q.empty) { const o = new THREE.Mesh(q.build(), m); o.receiveShadow = q !== cr; o.castShadow = q === g; if (q === cr) o.renderOrder = 2; this.group.add(o); out.push(o); }
     this.interiors.set(b.id, out);
@@ -466,14 +467,9 @@ diffuseColor.rgb+=foam*vec3(.34,.36,.33);diffuseColor.a=clamp(smoothstep(-.02,.1
   private furn12(g: Geo, gl: Geo, f: Furn): boolean {
     const { x, z, w, d, h } = f, br = 0x6d5038, dk = 0x4a3222, b = 0.14, I = 0x3a3d40, long = w > d;
     switch (f.k) {
-      case 'oven': g.use(MAT.brick).bx(x, b, z, w, h - 0.5, d, 0xa4604a).gable(x, h - 0.4, z, w, 0.5, d, 0x9a5848).use(MAT.plain).box(x, 0.95, z + d / 2 + 0.02, 0.7, 0.5, 0.05, 0x1a1412); gl.box(x, 0.88, z + d / 2 + 0.05, 0.5, 0.26, 0.03, 0xffffff); break;
-      case 'bolts': g.bx(x, b, z, w, h, d * 0.4, dk); g.use(MAT.cloth); for (let r = 0; r < 4; r++) for (let i = 0; i < Math.floor(w / 0.42); i++) g.cyl(x - w / 2 + 0.3 + i * 0.42, 0.5 + r * 0.5, z + 0.12, 0.15, 0.15, 0.42, [0xb0506a, 0x3f6f7a, 0xd9b06a, 0x6a7a4a, 0xe6d6b2, 0x4a3a5a][(i * 3 + r) % 6]!, { rx: Math.PI / 2 }, 8); break;
-      case 'dummy': g.cyl(x, 0.5, z, 0.03, 0.03, 0.8, dk).cyl(x, 0.17, z, 0.2, 0.24, 0.06, dk).use(MAT.cloth).loft(x, 0.85, z, [[0, 0.17, 0.13], [0.2, 0.15, 0.11], [0.45, 0.2, 0.13], [0.62, 0.19, 0.11], [0.7, 0.06, 0.06]], z > 1 ? 0x5a3a5a : 0x3f5f5a); break;
-      case 'mirror': g.bx(x, 0.8, z, w, h - 0.7, d, 0x6a4226).use(MAT.plain); if (long) g.box(x, 0.8 + (h - 0.7) / 2, z + d / 2 + 0.02, w * 0.84, h * 0.55, 0.02, 0xa8bcc0); else g.box(x + (x < 0 ? 1 : -1) * (w / 2 + 0.02), 0.8 + (h - 0.7) / 2, z, 0.02, h * 0.55, d * 0.84, 0xa8bcc0); break;
-      case 'barberchair': g.cyl(x, 0.32, z, 0.08, 0.26, 0.4, I).use(MAT.cloth).bx(x, 0.52, z, 0.56, 0.12, 0.56, 0x7a2f26).box(x, 0.95, z - 0.27, 0.54, 0.75, 0.1, 0x7a2f26, { rx: -0.15 }).use(MAT.plank).box(x - 0.32, 0.8, z, 0.07, 0.06, 0.5, br).box(x + 0.32, 0.8, z, 0.07, 0.06, 0.5, br).box(x, 0.25, z + 0.42, 0.4, 0.05, 0.2, I); break;
+      case 'dummy': g.cyl(x, 0.5, z, 0.03, 0.03, 0.8, dk).cyl(x, 0.17, z, 0.2, 0.24, 0.06, dk).use(MAT.cloth).loft(x, 0.85, z, [[0, 0.17, 0.13], [0.2, 0.15, 0.11], [0.45, 0.2, 0.13], [0.62, 0.19, 0.11], [0.7, 0.06, 0.06]], z > 1 ? 0x4a3a40 : 0x44504a); break;
       case 'bench_high': g.bx(x, b, z + d / 2 - 0.1, w, h - 0.1, 0.12, 0x6a4226).bx(x, h, z + d / 2 - 0.25, w + 0.2, 0.07, 0.5, dk).bx(x - w / 2, b, z, 0.12, h - 0.1, d, 0x6a4226).bx(x + w / 2, b, z, 0.12, h - 0.1, d, 0x6a4226).bx(x, b, z - 0.1, w, 0.4, d * 0.7, br).bx(x, 0.95, z - 0.35, 0.6, 1.1, 0.1, 0x7a2f26); break;
       case 'rail': g.bx(x, h - 0.08, z, w, 0.1, 0.14, dk); for (let i = 0; i < w; i += 0.4) g.bx(x - w / 2 + 0.1 + i, b, z, 0.06, h - 0.2, 0.06, br); break;
-      case 'pew': g.bx(x, 0.44, z, w, 0.06, d * 0.75, br).bx(x, 0.5, z + d * 0.36, w, 0.45, 0.06, br); for (const s of [-1, 0, 1]) g.bx(x + s * (w / 2 - 0.1), b, z, 0.07, 0.35, d * 0.7, dk); break;
       case 'flagstand': g.cyl(x, 1.35, z, 0.025, 0.03, 2.4, 0xc7a04e, {}, 7).use(MAT.cloth).box(x + 0.22, 1.95, z, 0.45, 0.9, 0.05, 0x5c8d92, { rz: 0.06 }); break;
       case 'press': g.bx(x, b, z, w, 0.7, d, dk).use(MAT.plain).bx(x - w * 0.36, 0.8, z, 0.14, 1.3, 0.3, I).bx(x + w * 0.36, 0.8, z, 0.14, 1.3, 0.3, I).bx(x, 2, z, w * 0.86, 0.2, 0.36, I).cyl(x, 1.55, z, 0.07, 0.07, 0.8, 0x6d7176).box(x, 1.12, z, w * 0.5, 0.1, d * 0.5, 0x6d7176).box(x + 0.42, 1.7, z + 0.2, 0.7, 0.05, 0.05, 0xb0a070, { ry: 0.6 }).box(x, 0.9, z + 0.1, w * 0.56, 0.04, d * 0.7, 0xf0e6cc); break;
       case 'papers': g.bx(x, b, z, w, 0.3, d, br).use(MAT.plain); for (let i = 0; i < 3; i++) g.bx(x, 0.44 + i * 0.1, z - d * 0.28 + i * d * 0.26, w * 0.7, 0.1 + i * 0.05, d * 0.24, 0xe8dfc8); break;
@@ -485,7 +481,6 @@ diffuseColor.rgb+=foam*vec3(.34,.36,.33);diffuseColor.a=clamp(smoothstep(-.02,.1
       case 'planks': for (let r = 0; r < Math.floor(h / 0.14); r++) for (let i = 0; i < 3; i++) g.bx(x + (i - 1) * w * 0.32, b + r * 0.14, z + ((r + i) % 2) * 0.08, w * 0.3, 0.1, d * 0.96, 0xc49a66, { j: ((i * 5 + r) % 4) * 0.02 - 0.03 }); break;
       case 'forge': g.use(MAT.brick).bx(x, b, z, w, h - 0.4, d, 0x8a5548).bx(x, 1.9, z - d * 0.2, w * 0.9, 1, d * 0.6, 0x8a5548).use(MAT.plain).box(x, h - 0.2, z + 0.1, w * 0.7, 0.1, d * 0.6, 0x2a2220); gl.box(x, h - 0.14, z + 0.1, w * 0.45, 0.06, d * 0.36, 0xffffff); break;
       case 'anvil': g.cyl(x, 0.4, z, 0.24, 0.28, 0.5, 0x6f5237, {}, 10).use(MAT.plain).box(x, 0.72, z, 0.28, 0.14, 0.18, I).box(x, 0.84, z, 0.62, 0.12, 0.2, 0x5a5e62).cyl(x + 0.4, 0.85, z, 0.012, 0.07, 0.24, 0x5a5e62, { rz: -Math.PI / 2 }, 8); break;
-      case 'sacks': g.use(MAT.cloth); for (const [a, c, e] of [[-0.3, 0.3, 0], [0.3, 0.3, 0.1], [0, 0.6, 0]] as const) g.ell(x + a * w * 0.8, b + c - 0.12, z + e, 0.3, 0.2, 0.42, 0xd2c096); break;
       default: return false;
     }
     return true;
@@ -495,11 +490,7 @@ diffuseColor.rgb+=foam*vec3(.34,.36,.33);diffuseColor.a=clamp(smoothstep(-.02,.1
     if (fit({ g, gl, cr: this.crGeo, lb: this.lbGeo }, f, bd)) return;
     if (this.furn12(g, gl, f)) return;
     const { w, d, h } = f, br = 0x6d5038, dk = 0x4a3222, b = 0.14, jit = (i: number) => hash2(i, Math.round(f.x * 10), 3); let { x, z } = f;
-    const goods = [0x8a5a42, 0x5a7072, 0xc4b494, 0x7a3a30, 0xa8884c, 0x5f6a48];
     switch (f.k) {
-      case 'longtable': g.bx(x, h - 0.08, z, w, 0.08, d, br); for (const s of [-1, 1]) g.bx(x, b, z + s * (d / 2 - 0.4), w * 0.7, h - 0.2, 0.12, dk).bx(x + s * (w / 2 + 0.35), 0.42, z, 0.3, 0.06, d * 0.9, br).bx(x + s * (w / 2 + 0.35), b, z, 0.12, 0.3, d * 0.6, dk); break;
-      case 'desk': g.bx(x, h - 0.07, z, w, 0.07, d, br).bx(x - w / 2 + 0.25, b, z, 0.45, h - 0.2, d * 0.9, dk).bx(x + w / 2 - 0.25, b, z, 0.45, h - 0.2, d * 0.9, dk).box(x - 0.4, h + 0.01, z, 0.3, 0.02, 0.22, 0xf0e6cc).cyl(x + w * 0.38, h + 0.1, z - 0.2, 0.05, 0.07, 0.18, 0xc9a050); gl.cyl(x + w * 0.38, h + 0.25, z - 0.2, 0.05, 0.05, 0.14, 0xffffff); break;
-      case 'bed': g.bx(x, b, z, w, h - 0.24, d, dk).bx(x, h - 0.12, z, w - 0.1, 0.16, d - 0.1, 0xd8ccb0).bx(x, h - 0.05, z + d * 0.14, w - 0.04, 0.13, d * 0.66, goods[Math.floor(jit(4) * 6)]!).bx(x, h, z - d / 2 + 0.3, w * 0.7, 0.13, 0.36, 0xf4ecd8).bx(x, b, z - d / 2, w, 1, 0.1, br); break;
       case 'piano': { // An upright: the keys themselves are separate, because they move
         const a = f.rot ?? 0, S = Math.sin(a), C = Math.cos(a), W = 1.56, at = (l: number, y: number, k: number, sw: number, sh: number, sd: number, c: number, t: { rx?: number } = {}) => g.box(x + l * C + k * S, b + y, z - l * S + k * C, sw, sh, sd, c, { ry: a, ...t }), D = 0x40261a, E = 0x2a1710, T = 0x5c3822;
         at(0, 0.66, 0.27, W, 1.24, 0.34, D); at(0, 1.3, 0.24, W + 0.08, 0.05, 0.44, E); at(0, 0.06, 0.27, W + 0.05, 0.12, 0.38, E); at(0, 0.95, 0.09, W - 0.16, 0.5, 0.02, T); for (const s of [-1, 1]) at(s * 0.42, 0.95, 0.075, 0.5, 0.36, 0.02, D); at(0, 0.36, 0.09, W - 0.16, 0.42, 0.02, T);
@@ -509,21 +500,14 @@ diffuseColor.rgb+=foam*vec3(.34,.36,.33);diffuseColor.a=clamp(smoothstep(-.02,.1
       }
       case 'pianostool': case 'stool': { const y = b + (f.k === 'stool' ? 0.6 : 0.42); { const a = f.rot ?? 0, t = tuckOf(bd, f); x += Math.sin(a) * t; z += Math.cos(a) * t; } g.cyl(x, y, z, 0.18, 0.17, 0.05, f.k === 'stool' ? br : 0x5a1f22, {}, 14); if (f.k === 'stool') { for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.785, sx = Math.sin(a), cz = Math.cos(a); g.cyl(x + sx * 0.15, b + 0.29, z + cz * 0.15, 0.018, 0.022, 0.58, dk, { rx: -cz * 0.12, rz: sx * 0.12 }, 6); } g.cyl(x, b + 0.24, z, 0.17, 0.17, 0.025, dk, {}, 12); } else { g.cyl(x, b + 0.26, z, 0.03, 0.03, 0.3, dk, {}, 8); for (let i = 0; i < 3; i++) g.box(x + Math.sin(i * 2.1) * 0.1, b + 0.06, z + Math.cos(i * 2.1) * 0.1, 0.05, 0.06, 0.24, dk, { ry: i * 2.1 }); } break; }
       case 'cell': g.bx(x, h - 0.1, z, w, 0.1, d, 0x3a3d40); for (let i = 0; i <= 10; i++) { const o = -w / 2 + (i * w) / 10; g.bx(x + o, b, z + d / 2, 0.05, h - 0.2, 0.05, 0x3a3d40).bx(x + w / 2, b, z + o, 0.05, h - 0.2, 0.05, 0x3a3d40); } g.bx(x - 0.4, 0.4, z - d / 2 + 0.4, 1.8, 0.1, 0.7, br); break;
-      case 'crate': case 'crates': { const n = f.k === 'crates' ? 2 : 1, s = w / n; for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) for (let v = 0; v < n; v++) { const sz = d / n, sh = (h - b) / n; if (n > 1 && v === 1 && jit(i * 2 + k) < 0.3) continue; const px = x - w / 2 + s * (i + 0.5), pz = z - d / 2 + sz * (k + 0.5), py = b + v * sh; g.bx(px, py, pz, s * 0.94, sh * 0.96, sz * 0.94, 0x9a7446, { j: jit(i + k * 3 + v * 5) * 0.06 - 0.03 }).bx(px, py + sh * 0.4, pz, s * 0.97, sh * 0.12, sz * 0.97, dk); } break; }
       case 'stall': g.bx(x, b, z, 0.14, h, d, br).bx(x, b, z + d / 2, 0.22, h + 1.2, 0.22, dk); break;
-      case 'hay': for (let i = 0; i < 3; i++) g.bx(x + (i % 2) * 0.3 - 0.1, b + i * 0.38, z, w * 0.75, 0.37, d * 0.9, 0xc9a24a, { ry: i * 0.12, j: i * 0.02 }); break;
       case 'trough': g.bx(x, b, z, w, h - 0.2, d, dk).bx(x, h - 0.12, z, w * 0.8, 0.04, d * 0.92, 0x4a7a80); break;
-      case 'safe': g.bx(x, b, z, w, h - 0.15, d, 0x33383a).cyl(x, 0.75, z + d / 2 + 0.03, 0.12, 0.12, 0.06, 0xb0a070, { rx: Math.PI / 2 }); break;
       case 'post': g.bx(x, b, z, w, h, d, dk); if (x > 0) g.bx(0, h - 0.25, z, Math.abs(x) * 2 + 0.6, 0.35, 0.4, dk); break;
       case 'lintel': { const t = ceiling(bd), S = styleOf(bd); g.use(S.high[0]).bx(x, h, z, w, t - h, d, S.high[1]).use(MAT.plank).bx(x, h - 0.04, z, w, 0.12, d + 0.07, S.beam); for (const e of [-1, 1]) g.bx(x + (e * w) / 2, b, z, 0.1, h - b, d + 0.07, S.beam); break; }
       case 'iwall': { const t = ceiling(bd) - b, S = styleOf(bd); g.use(S.high[0]).bx(x, b, z, w, t, d, S.high[1]).use(MAT.plank).bx(x, b, z, w + (w > d ? 0 : 0.05), 0.88, d + (w > d ? 0.05 : 0), S.low?.[1] ?? 0x8a6444, { v: 1 }).bx(x, b + 0.88, z, w + (w > d ? 0 : 0.09), 0.06, d + (w > d ? 0.09 : 0), S.beam); break; }
       case 'washstand': g.bx(x, b, z, w, h - 0.2, d, br).use(MAT.plain).cyl(x, h + 0.02, z, 0.2, 0.12, 0.13, 0xf0ead8, {}, 14).cyl(x, h + 0.07, z, 0.17, 0.17, 0.01, 0x7aa0a4, {}, 14).loft(x + w * 0.3, h - 0.04, z - 0.08, [[0, 0.05, 0.05], [0.09, 0.08, 0.08], [0.19, 0.04, 0.04], [0.24, 0.055, 0.055]], 0xf0ead8, undefined, 10).use(MAT.cloth).box(x - w * 0.38, h - 0.2, z + d / 2 + 0.02, 0.16, 0.42, 0.02, 0xe8dfc8).use(MAT.plain).box(x, 1.65, z - d / 2 + 0.04, 0.42, 0.56, 0.03, 0x6a4226).box(x, 1.65, z - d / 2 + 0.06, 0.34, 0.48, 0.02, 0xa9bcc0); break;
-      case 'wardrobe': g.bx(x, b, z, w, h, d, 0x6a4226).bx(x, b + h, z, w + 0.1, 0.08, d + 0.1, dk); for (const s of [-1, 1]) g.box(x + w / 2 + 0.01, b + h / 2, z + s * d * 0.24, 0.03, h * 0.86, d * 0.42, 0x7f5232).box(x + w / 2 + 0.04, b + h / 2, z + s * 0.06, 0.03, 0.08, 0.02, 0xc7a04e); break;
-      case 'keys': g.bx(x, 1, z, w, 1.1, 0.1, br); for (let i = 0; i < 8; i++) g.box(x - w / 2 + 0.25 + (i % 4) * ((w - 0.5) / 3), 1.75 - Math.floor(i / 4) * 0.45, z + 0.08, 0.05, 0.13, 0.02, 0xc7a04e); break;
       case 'stairs': { const n = 13; for (let i = 0; i < n; i++) { const sz = z + d / 2 - (i + 0.5) * (d / n), sh = ((i + 1) / n) * 3.0; g.bx(x, b + sh - 0.24, sz, w, 0.24, d / n + 0.02, i % 2 ? br : 0x86603f); if (i % 2 === 0) g.bx(x - w / 2 + 0.05, b + sh, sz, 0.05, 0.85, 0.05, dk); } g.box(x - w / 2 + 0.05, b + 2.42, z, 0.08, 0.08, Math.hypot(d, 3), dk, { rx: Math.atan2(3, d) }).box(x - w / 2 + 0.03, b + 0.75, z - d * 0.2, 0.05, 1.5, d * 0.6, 0x7a5a3c); break; }
       case 'plant': g.use(MAT.plain).cyl(x, b + 0.2, z, 0.2, 0.15, 0.4, 0xa4603e, {}, 10); for (let i = 0; i < 9; i++) g.ell(x + Math.sin(i * 2.4) * 0.17, 0.75 + (i % 3) * 0.16, z + Math.cos(i * 2.4) * 0.17, 0.05, 0.26, 0.13, i % 2 ? 0x5f7d42 : 0x70904c, { rx: Math.cos(i * 2.4) * 0.6, rz: -Math.sin(i * 2.4) * 0.6 }, 6); break;
-      case 'gunrack': { const long = w > d, n = Math.floor((long ? w : d) / 0.55), sx = long ? 0 : 1; g.bx(x, b, z, w, h, d * (long ? 0.4 : 1), dk); for (let i = 0; i < n; i++) { const o = -(long ? w : d) / 2 + 0.35 + i * 0.55, px = long ? x + o : x + w / 2 + 0.05, pz = long ? z + 0.17 : z + o; g.use(MAT.plain).box(px, 1.55, pz, 0.03, 0.75, 0.03, 0x4a4e54, { rx: sx ? 0 : 0.06 }).box(px, 1.0, pz, 0.05, 0.42, 0.06, [0x7a4a28, 0x5f3a20, 0x8a5530][i % 3]!, { rx: sx ? 0 : 0.06 }); } g.use(MAT.plank).box(x, 1.55, z + (long ? 0.13 : 0), long ? w : w + 0.1, 0.07, long ? 0.12 : d, br).box(x, 0.75, z + (long ? 0.13 : 0), long ? w : w + 0.16, 0.07, long ? 0.2 : d, br); break; }
-      case 'workbench': g.bx(x, h - 0.1, z, w, 0.1, d, br).bx(x, b, z, w * 0.8, h - 0.25, d * 0.85, dk).use(MAT.plain).box(x, h + 0.05, z - 0.4, 0.2, 0.1, 0.3, 0x4a4e54).box(x - 0.1, h + 0.02, z + 0.3, 0.05, 0.04, 0.6, 0x4a4e54, { ry: 0.4 }).cyl(x + 0.2, h + 0.07, z + 0.7, 0.05, 0.05, 0.14, 0xb98a4a, {}, 9); break;
       case 'ore': for (let i = 0; i < 9; i++) g.ico(x + (jit(i) - 0.5) * w, b + 0.2 + jit(i + 9) * 0.4, z + (jit(i + 20) - 0.5) * d, 0.35, 0.3, 0.35, i % 3 ? 0x6a5a50 : 0xb9774a, { ry: i }); break;
     }
   }
@@ -727,7 +711,7 @@ diffuseColor.rgb+=foam*vec3(.34,.36,.33);diffuseColor.a=clamp(smoothstep(-.02,.1
     wind.value = t;
     // The rooms around the player, nearest first: this is what keeps sky and sun out of them
     const day = 1 - night, near = [...this.interiors.keys()].map((id) => { const b = buildingById(id); return { b, d: id === inside ? -1 : dist2(b.x, b.z, px, pz) }; }).sort((a, b) => a.d - b.d);
-    for (let i = 0; i < 4; i++) { const q = near[i]?.b; if (!q) { setRoom(i); continue; } const y = this.y(q.x, q.z), barn = openRoof(q); setRoom(i, roomBox(q), y - 0.5, y + (barn ? q.h + q.w * 0.3 : q.h), q.kind === 'mine' ? 0.1 : barn ? 0.34 + day * 0.3 : 0.24 + day * 0.4, lerp(barn ? 0.5 : 1.2, barn ? 0.42 : 0.85, day)); }
+    for (let i = 0; i < 4; i++) { const q = near[i]?.b; if (!q) { setRoom(i); continue; } const y = this.y(q.x, q.z), barn = openRoof(q); setRoom(i, roomBox(q), y - 0.5, y + (barn ? q.h + q.w * 0.3 : q.h), q.kind === 'mine' ? 0.1 : barn ? 0.34 + day * 0.3 : 0.24 + day * 0.62, lerp(barn ? 0.5 : 1.2, barn ? 0.42 : 0.85, day)); }
     light.uFill.value.setRGB(1, lerp(0.8, 0.9, day), lerp(0.58, 0.77, day));
     this.pane.opacity = lerp(0.2, 0.55, night); this.pane.emissiveIntensity = night * 0.7; this.pane.color.setRGB(lerp(0.28, 0.1, night), lerp(0.34, 0.1, night), lerp(0.36, 0.1, night));
     this.vanes.forEach((v, i) => (v.rotation.z = -t * (0.8 + i * 0.13)));
