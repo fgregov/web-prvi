@@ -3,7 +3,7 @@ import { clamp, lerp, smooth } from '../core/math';
 import { hash2, noise2 } from '../core/rng';
 import { gaitFor, STRIDE, type Gait } from '../systems/Sim';
 import { Geo, MAT, surfaceMaterial, type Bind, type Col, type Ring } from './geo';
-import { COW, HORSE, animalMaterial, ankleOf, beast, type Beast, ear, mane, place } from './animals';
+import { COW, animalMaterial, ankleOf, beast, type Beast, ear, horseGeo, horseMaterial, place, steed } from './animals';
 import { Mesh } from './people';
 
 /** Shared by people, animals and small objects. */
@@ -80,16 +80,22 @@ const only = (b: number): Bind => () => [[b, 1]];
 /* ── Four-legged animals ────────────────────────────── */
 /** Joints of the walking legs: hip, knee and fetlock in the bind pose. */
 interface Limb { hip: V3; knee: V3; ank: V3; a0: number; a1: number; l0: number; l1: number }
-export interface Quad { root: THREE.Group; body: THREE.Bone; neck: THREE.Bone; head: THREE.Bone; tail: THREE.Bone; up: THREE.Bone[]; lo: THREE.Bone[]; k: number; gait: Gait; blend: number; from: Float32Array; v: Float32Array; by: number; graze: number; more?: { ft: THREE.Bone[]; tail: [THREE.Bone, THREE.Bone]; ears: [THREE.Bone, THREE.Bone]; mane: THREE.Bone; belly: THREE.Bone; rein: THREE.Bone; lid: THREE.Bone; limbs: Limb[]; ground: Float32Array; blink: number; flick: [number, number]; ear: [number, number]; swing: [number, number, number, number]; last: number; brake: number } }
+export interface Quad { root: THREE.Group; body: THREE.Bone; neck: THREE.Bone; head: THREE.Bone; tail: THREE.Bone; up: THREE.Bone[]; lo: THREE.Bone[]; k: number; gait: Gait; blend: number; from: Float32Array; v: Float32Array; by: number; graze: number; more?: { ft: THREE.Bone[]; tail: [THREE.Bone, THREE.Bone]; ears: [THREE.Bone, THREE.Bone]; mane: THREE.Bone; belly: THREE.Bone; rein: THREE.Bone; lid: THREE.Bone; /** Detailed and plain meshes. */ lod?: [THREE.Object3D, THREE.Object3D]; limbs: Limb[]; ground: Float32Array; blink: number; flick: [number, number]; ear: [number, number]; swing: [number, number, number, number]; last: number; brake: number } }
 const QPAR = [-1, 0, 1, 0, 0, 0, 0, 0, 4, 5, 6, 7], QMORE = [...QPAR, 8, 9, 10, 11, 3, 16, 2, 2, 1, 0, 0, 2];
-/** Order: right fore, left fore, right hind, left hind. The bones are 4…7 (upper) and 8…11 (lower); see `beast` for the rest. */
-function photo(at0: V3[], kind: Beast, earAt: V3, eye: [number, number], f: (g: Geo, m: Mesh) => void, mat: THREE.Material, k: number, h: number, r: number): Quad {
-  const A = [ankleOf(kind, false), ankleOf(kind, true)], T = at0[3]!, at: V3[] = [...at0, ...[0, 1, 2, 3].map((i): V3 => { const q = A[i >> 1]!; return [(i % 2 ? 1 : -1) * q[0], q[1], q[2]]; }), [0, T[1] * 0.76, T[2] - 0.08], [0, T[1] * 0.5, T[2] - 0.1], [-earAt[0], earAt[1], earAt[2]], earAt, [0, at0[2]![1] - 0.2, at0[2]![2] - 0.25], [0, at0[0]![1] - 0.05, -0.08], [0, 1.64, 0.2], [0, eye[1], eye[0]]];
-  const root = new THREE.Group(), b = rig(root, at, QMORE), sk = new THREE.Skeleton(b), g = new Geo(), q = new Mesh(); g.use(MAT.plain); f(g, q);
-  const geo = q.build(g); geo.clearGroups(); const m = new THREE.SkinnedMesh(geo, mat); m.castShadow = true; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, h, 0), r); root.add(m); m.bind(sk, new THREE.Matrix4());
+/** Order: right fore, left fore, right hind, left hind. The bones are 4…7 (upper) and 8…11 (lower), 12…15 the hooves; see `beast` for the rest. */
+function steedRig(at0: V3[], earAt: V3, eye: [number, number], k: number, add: (root: THREE.Group, sk: THREE.Skeleton) => void): Quad {
+  const T = at0[3]!, at: V3[] = [...at0, [0, T[1] * 0.76, T[2] - 0.08], [0, T[1] * 0.5, T[2] - 0.1], [-earAt[0], earAt[1], earAt[2]], earAt, [0, at0[2]![1] - 0.2, at0[2]![2] - 0.25], [0, at0[0]![1] - 0.05, -0.08], [0, 1.64, 0.2], [0, eye[1], eye[0]]];
+  const root = new THREE.Group(), b = rig(root, at, QMORE), sk = new THREE.Skeleton(b); add(root, sk);
   const limbs = [0, 1, 2, 3].map((i): Limb => { const p = at[4 + i]!, n = at[8 + i]!, a = at[12 + i]!; return { hip: p, knee: n, ank: a, a0: Math.atan2(n[2] - p[2], p[1] - n[1]), a1: Math.atan2(a[2] - n[2], n[1] - a[1]), l0: Math.hypot(n[2] - p[2], p[1] - n[1]), l1: Math.hypot(a[2] - n[2], n[1] - a[1]) }; });
   return { root, body: b[0]!, neck: b[1]!, head: b[2]!, tail: b[3]!, up: b.slice(4, 8), lo: b.slice(8, 12), k, gait: 'idle', blend: 1, from: new Float32Array(20), v: new Float32Array(20), by: at[0]![1], graze: 0, more: { ft: b.slice(12, 16), tail: [b[16]!, b[17]!], ears: [b[18]!, b[19]!], mane: b[20]!, belly: b[21]!, rein: b[22]!, lid: b[23]!, limbs, ground: new Float32Array(4), blink: Math.random() * 5, flick: [0, 0], ear: [0, 0], swing: [0, 0, 0, 0], last: 0, brake: 0 } };
 }
+const skinned = (root: THREE.Object3D, sk: THREE.Skeleton, geo: THREE.BufferGeometry, mat: THREE.Material, h: number, r: number) => { const m = new THREE.SkinnedMesh(geo, mat); m.castShadow = true; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, h, 0), r); root.add(m); m.bind(sk, new THREE.Matrix4()); return m; };
+function photo(at0: V3[], kind: Beast, earAt: V3, eye: [number, number], f: (g: Geo, m: Mesh) => void, mat: THREE.Material, k: number, h: number, r: number): Quad {
+  const A = [ankleOf(kind, false), ankleOf(kind, true)];
+  return steedRig([...at0, ...[0, 1, 2, 3].map((i): V3 => { const q = A[i >> 1]!; return [(i % 2 ? 1 : -1) * q[0], q[1], q[2]]; })], earAt, eye, k, (root, sk) => { const g = new Geo(), q = new Mesh(); g.use(MAT.plain); f(g, q); const geo = q.build(g); geo.clearGroups(); skinned(root, sk, geo, mat, h, r); });
+}
+/** Shows the detailed or the plain horse. */
+export function horseDetail(h: Quad, near: boolean) { const l = h.more?.lod; if (l && l[0].visible !== near) { l[0].visible = near; l[1].visible = !near; } }
 function quad(at: V3[], f: (g: Geo) => void, k: number, h: number, r: number): Quad {
   const root = new THREE.Group(), b = rig(root, at, QPAR), sk = new THREE.Skeleton(b), g = new Geo(); g.use(MAT.plain); f(g); skin(root, g, sk, h, r);
   return { root, body: b[0]!, neck: b[1]!, head: b[2]!, tail: b[3]!, up: b.slice(4, 8), lo: b.slice(8, 12), k, gait: 'idle', blend: 1, from: new Float32Array(13), v: new Float32Array(13), by: at[0]![1], graze: 0 };
@@ -97,30 +103,14 @@ function quad(at: V3[], f: (g: Geo) => void, k: number, h: number, r: number): Q
 const joint = (u: number, l: number, y: number): Bind => (_x, q) => { const k = clamp((y + 0.05 - q) / 0.1, 0, 1); return [[l, k], [u, 1 - k]]; };
 export interface HorseLook { color: number; mane: number; saddle: boolean; pattern?: 'solid' | 'socks' | 'dapple' | 'paint'; blanket?: number; harness?: boolean }
 export function makeHorse(o: HorseLook): Quad {
-  const { color } = o, seed = color % 97;
-  return photo([[0, 1.2, 0], [0, 1.32, 0.56], [0, 1.88, 1.17], [0, 1.42, -0.88], [-0.142, 1.05, 0.5], [0.142, 1.05, 0.5], [-0.158, 1.12, -0.66], [0.158, 1.12, -0.66], [-0.142, 0.55, 0.51], [0.142, 0.55, 0.51], [-0.158, 0.63, -0.83], [0.158, 0.63, -0.83]], HORSE, [0.052, 1.925, 1.205], place(HORSE, 440, 85), (g, m) => {
-    beast(m, HORSE, 0.56, 1.88); mane(m, HORSE, -1, (i, j) => hash2(i + seed, j, 8));
-    for (const s of [-1, 1]) { ear(m, 0, [s * 0.052, 1.925, 1.205], [s * 0.28, 1, 0.12], 0.155, 0.036, s, s < 0 ? 18 : 19); const [ez, ey] = place(HORSE, 440, 85); g.bind = only(2); g.ell(s * 0.0865, ey, ez, 0.013, 0.02, 0.023, 0x0c0806, {}, 9); g.bind = only(23); g.ell(s * 0.0872, ey + 0.002, ez, 0.014, 0.022, 0.025, dk(color, 0.6), {}, 9); }
-    const hx = 2.24, P = (px: number, py: number) => place(HORSE, px, py);
-    if (!o.saddle && !o.harness) return;
-    const L = 0x3c2618, tan = 0x74451f;
-    // Bridle: straps wrapped around the measured sections of the head
-    g.bind = only(2); { const band = (q: number, w: number) => { const S = HORSE.torso, a = S[Math.floor(q)]!, c = S[Math.floor(q) + 1]!, f = q % 1, [tz, ty] = P(lerp(a[0], c[0], f), lerp(a[1], c[1], f)), [bz, by] = P(lerp(a[2], c[2], f), lerp(a[3], c[3], f)), hw = lerp(a[4], c[4], f) + 0.005, hl = Math.hypot(ty - by, tz - bz) / 2 + 0.005, an = Math.atan2(tz - bz, ty - by); g.loft(0, (ty + by) / 2, (tz + bz) / 2, [[-w, hw, hl], [w, hw, hl]], L, { rx: an + Math.PI / 2 }, 16); };
-      band(20.6, 0.01); band(17.7, 0.011); const [z1, y1] = P(418, 118), [z2, y2] = P(466, 62); for (const s of [-1, 1]) { g.box(s * 0.088, (y1 + y2) / 2, (z1 + z2) / 2, 0.008, Math.hypot(y2 - y1, z2 - z1), 0.02, L, { rx: Math.atan2(z2 - z1, y2 - y1), ry: 0, rz: -s * 0.12 }); const [rz, ry] = P(408, 158); g.cyl(s * 0.064, ry, rz, 0.02, 0.02, 0.01, 0xb9b2a0, { rz: Math.PI / 2 }, 10); } } void hx;
-    if (o.harness) { g.bind = only(0); g.loft(0, 1.2, 0, [[0.56, 0.235, 0.33, -0.02], [0.66, 0.2, 0.3, -0.04]], L, { rx: Math.PI / 2 }, 14).loft(0, 1.2, 0, [[-0.02, 0.292, 0.32, 0.034], [0.04, 0.292, 0.322, 0.034]], L, { rx: Math.PI / 2 }, 14); for (const s of [-1, 1]) g.box(s * 0.29, 1.12, -0.5, 0.02, 0.045, 2.3, L); return; }
-    // Reins run from the bit along the neck to the pommel
-    g.bind = (_x, _y, z) => (z > 1.1 ? [[2, 1]] : z > 0.75 ? [[1, 1]] : [[1, clamp((z - 0.2) / 0.55, 0, 1)], [22, 1 - clamp((z - 0.2) / 0.55, 0, 1)]]);
-    for (const s of [-1, 1]) { const q: V3[] = [[408, 158, 0.07], [450, 150, 0.105], [520, 128, 0.112], [580, 122, 0.142], [650, 128, 0.215], [710, 128, 0.17], [742, 122, 0.05]].map(([px, py, w]) => { const [z, y] = P(px!, py!); return [s * w!, y, z] as V3; }); for (let i = 0; i < q.length - 1; i++) { const a = new THREE.Vector3(...q[i]!), c = new THREE.Vector3(...q[i + 1]!), b = new THREE.BoxGeometry(0.007, 0.019, a.distanceTo(c) + 0.01), e = new THREE.Object3D(); e.position.copy(a).lerp(c, 0.5); e.lookAt(c); e.updateMatrix(); b.applyMatrix4(e.matrix); g.raw(b, 0, 0, 0, L); } }
-    g.bind = only(0);
-    g.use(MAT.cloth).loft(0, 1.36, 0, [[-0.36, 0.293, 0.182], [-0.34, 0.3, 0.19], [0.3, 0.292, 0.196], [0.32, 0.285, 0.188]], o.blanket ?? 0x8c3f2c, { rx: Math.PI / 2 }, 20); for (const z of [-0.345, -0.3, 0.27, 0.305]) g.loft(0, 1.36, 0, [[z - 0.008, 0.302, 0.193, z > 0 ? 0.002 : 0], [z + 0.008, 0.302, 0.193, z > 0 ? 0.002 : 0]], 0xd7b06d, { rx: Math.PI / 2 }, 20); g.use(MAT.leather); g.tile = 2.5; g.loft(0, 1.4, 0, [[-0.27, 0.3, 0.15, -0.004], [-0.25, 0.309, 0.158], [0.16, 0.303, 0.162], [0.2, 0.292, 0.152]], dk(tan, 0.85), { rx: Math.PI / 2 }, 20);
-    g.loft(0, 1.545, 0, [[-0.27, 0.16, 0.045, -0.04], [-0.2, 0.185, 0.045, -0.01], [0, 0.165, 0.04, 0], [0.16, 0.14, 0.05, -0.012], [0.22, 0.1, 0.04, -0.02]], tan, { rx: Math.PI / 2 }, 14).loft(0, 1.6, -0.25, [[0, 0.16, 0.022], [0.06, 0.145, 0.018, -0.016], [0.085, 0.09, 0.012, -0.022]], tan, undefined, 12).cyl(0, 1.64, 0.2, 0.016, 0.022, 0.09, L, {}, 8).ell(0, 1.69, 0.2, 0.032, 0.014, 0.032, L, {}, 8);
-    g.loft(0, 1.2, 0, [[0.1, 0.29, 0.322, 0.02], [0.16, 0.288, 0.323, 0.02]], L, { rx: Math.PI / 2 }, 14);
-    for (const s of [-1, 1]) {
-      g.loft(s * 0.3, 1.32, 0.03, [[0, 0.012, 0.1], [-0.2, 0.012, 0.085, 0.01, s * 0.022], [-0.36, 0.01, 0.05, 0.02, s * 0.028]], tan, undefined, 8).box(s * 0.33, 0.93, 0.06, 0.012, 0.16, 0.04, L).box(s * 0.335, 0.83, 0.06, 0.085, 0.016, 0.1, 0x6a5a48).box(s * 0.295, 0.88, 0.06, 0.012, 0.11, 0.05, 0x6a5a48).box(s * 0.375, 0.88, 0.06, 0.012, 0.11, 0.05, 0x6a5a48);
-      g.box(s * 0.325, 1.26, -0.42, 0.1, 0.27, 0.27, 0x6a4226, { rz: s * 0.1 }).box(s * 0.372, 1.35, -0.42, 0.02, 0.12, 0.28, 0x54331c, { rz: s * 0.1 }).box(s * 0.385, 1.27, -0.42, 0.01, 0.03, 0.03, 0xc7a04e);
-    }
-    g.use(MAT.cloth).cyl(0, 1.6, -0.42, 0.085, 0.085, 0.52, 0x5c7d82, { rz: Math.PI / 2 }, 10).use(MAT.plain); for (const s of [-0.15, 0.15]) g.cyl(s, 1.6, -0.42, 0.09, 0.09, 0.022, L, { rz: Math.PI / 2 }, 10);
-  }, animalMaterial(color, o.mane, o.pattern ?? 'solid', seed), 1, 1.2, 1.9);
+  const E = steed.eye, mat = horseMaterial(o.color, o.mane, o.pattern ?? 'solid', o.blanket, o.color % 97), ridden = o.saddle; let lod: [THREE.Object3D, THREE.Object3D] | undefined;
+  const h = steedRig(steed.at, steed.ear, [E[2], E[1]], 1, (root, sk) => {
+    const near = new THREE.Group(), g = new Geo(), L = 0x3c2618; root.add(near); skinned(near, sk, horseGeo(ridden, false), mat, 1.2, 1.9); g.use(MAT.plain); g.bind = only(23);
+    for (const s of [-1, 1]) g.ell(s * (E[0] - 0.014), E[1], E[2], 0.015, 0.021, 0.024, dk(o.color, 0.55), {}, 9);
+    if (o.harness) { g.use(MAT.leather); g.bind = only(0); g.loft(0, 1.2, 0, [[0.5, 0.25, 0.36, 0.02], [0.58, 0.225, 0.35, 0.04]], L, { rx: Math.PI / 2 }, 14).loft(0, 1.2, 0, [[-0.02, 0.33, 0.35, 0.0], [0.04, 0.33, 0.35, 0.0]], L, { rx: Math.PI / 2 }, 14); for (const s of [-1, 1]) g.box(s * 0.36, 1.12, -0.5, 0.02, 0.045, 2.3, L); }
+    skinned(near, sk, g.build(), charMat, 1.2, 1.9); const far = skinned(root, sk, horseGeo(ridden, true), mat, 1.2, 1.9); far.visible = false; lod = [near, far];
+  });
+  if (lod) h.more!.lod = lod; return h;
 }
 export function makeDeer(): Quad {
   const h = makeHorse({ color: 0x9a6b42, mane: 0x8a5d38, saddle: false }), g = new Geo(); g.use(MAT.plain); g.bind = only(0);

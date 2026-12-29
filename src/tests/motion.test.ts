@@ -4,9 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { NPCS } from '../content/npcs';
 import { makeHuman, poseHuman, strideOf, type Pose } from '../render/human';
 import { STRIDE, makeHorse, poseHorse } from '../render/models';
+import { useHorse } from '../render/animals';
 import { B, Ex, HP, usePeople } from '../render/people';
 import { gaitFor, type Gait } from '../systems/Sim';
 
+const hb = readFileSync('public/people/horse.bin'); useHorse(JSON.parse(readFileSync('public/people/horse.json', 'utf8')), hb.buffer.slice(hb.byteOffset, hb.byteOffset + hb.byteLength) as ArrayBuffer);
 const bin = readFileSync('public/people/cast.bin'); usePeople(JSON.parse(readFileSync('public/people/cast.json', 'utf8')), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer);
 const DT = 1 / 60, P: Pose = { speed: 0, phase: 0, t: 0, aim: 0, ride: false, gait: 0, down: 0, hurt: 0, talk: false, seat: false, carry: false, surrender: false, long: false, reload: 0, dodge: 0, turn: 0, tired: false }, at = (b: THREE.Object3D) => b.getWorldPosition(new THREE.Vector3());
 /** Metres that something slides per second while it is on the ground. */

@@ -11,7 +11,7 @@ import type { Playing } from './keys';
 import { Saloon, type Spot } from './saloon';
 import { furnOf, BUILDINGS, L } from '../world/layout';
 import { Geo, MAT, blobTexture, glowTexture } from './geo';
-import { BEATS, STRIDE, charMat, makeCart, makeCow, makeDeer, makeHen, makeHorse, makeRabbit, makeSheep, poseHorse, type HorseLook, type Quad } from './models';
+import { BEATS, STRIDE, charMat, makeCart, makeCow, makeDeer, horseDetail, makeHen, makeHorse, makeRabbit, makeSheep, poseHorse, type HorseLook, type Quad } from './models';
 import { detail, hold, load, makeHuman, poseHuman, strideOf, toolFor, type Human, type Mouth, type Pose } from './human';
 import { QUALITY, WorldView, type Quality, type QualityName } from './WorldView';
 import { ceiling, openRoof } from './interior';
@@ -96,7 +96,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
   }
   private surf = 0;
   /** Fetches the local textures; awaited once while the game starts. */
-  async load(k: QualityName) { probe(this.three); this.surf = QUALITY[k].tex; await Promise.all([loadSurfaces(QUALITY[k].tex), loadPeople(QUALITY[k].people), loadAnimals(k === 'low' ? 512 : 1024)]); this.world.woods.bake(this.three); }
+  async load(k: QualityName) { probe(this.three); this.surf = QUALITY[k].tex; await Promise.all([loadSurfaces(QUALITY[k].tex), loadPeople(QUALITY[k].people), loadAnimals(QUALITY[k].people)]); this.world.woods.bake(this.three); }
   /** After the graphics driver has thrown everything away: textures whose pixels were not kept in memory are read again. */
   restore() { void loadSurfaces(this.q.tex).then(() => this.world.woods.bake(this.three)); }
   setQuality(k: QualityName) {
@@ -107,7 +107,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     this.sun.castShadow = on; (this.blobs.material as THREE.MeshBasicMaterial).opacity = on ? 0.42 : 0.62;
     if (on && this.sun.shadow.mapSize.x !== this.q.shadows) { this.sun.shadow.mapSize.set(this.q.shadows, this.q.shadows); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     light.uSunIn.value = on ? 1 : 0; light.uBump.value = this.q.bump; this.envKey = '';
-    if (this.surf && this.surf !== this.q.tex) { this.surf = this.q.tex; void loadSurfaces(this.q.tex); void loadPeople(QUALITY[k].people); void loadAnimals(k === 'low' ? 512 : 1024); }
+    if (this.surf && this.surf !== this.q.tex) { this.surf = this.q.tex; void loadSurfaces(this.q.tex); void loadPeople(QUALITY[k].people); void loadAnimals(QUALITY[k].people); }
     this.fx.scale = this.q.particles;
     this.resize();
   }
@@ -261,12 +261,12 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
   /** A horse left alone looks at whoever is close to it now and then. */
   private glance(o: THREE.Object3D, x: number, z: number) { const d = dist2(o.position.x, o.position.z, x, z); if (d > 6 || Math.sin(this.t * 0.31 + o.id) < 0.1) return 0; const a = wrapAngle(Math.atan2(x - o.position.x, z - o.position.z) - o.rotation.y); return Math.abs(a) > 2.2 ? 0 : clamp(a, -0.9, 0.9); }
   /** Where the root of a rider stands for a seat in the saddle, following the back of the horse in its stride and on slopes. */
-  private saddle(q: Quad, k: number) { q.root.updateMatrix(); this.sv.set(0, 1.645 + q.body.position.y - q.by, -0.02).applyMatrix4(q.root.matrix); this.sv.y -= 0.895 * k; }
+  private saddle(q: Quad, k: number) { q.root.updateMatrix(); this.sv.set(0, 1.7 + q.body.position.y - q.by, -0.06).applyMatrix4(q.root.matrix); this.sv.y -= 0.895 * k; }
   /** Reins in the hands and feet in the stirrups. `n` hands are on the reins: both, the left one, or none. */
   private tack(q: Quad, h: Human, n: number): Partial<Pose> {
     const dy = q.body.position.y - q.by, inv = h.root.matrix.compose(h.root.position, h.root.quaternion, h.root.scale).clone().invert(), at = (x: number, y: number, z: number): [number, number, number] => { const v = this.tv.set(x, y + dy, z).applyMatrix4(q.root.matrix).applyMatrix4(inv); return [v.x, v.y, v.z]; }, r = q.more!.rein, nod = q.neck.rotation.x * 0.12;
-    r.position.set(0, (n ? 1.79 : 1.64) - q.by, n ? 0.27 + nod : 0.2); const g = (e: number) => ({ p: at(e * 0.055, 1.83, 0.2 + nod), f: [-e * 0.25, -0.25, 1] as const, n: [-e, -0.15, 0] as const, hand: 'reins' as const, el: [e * 0.5, -0.8, -0.35] as const });
-    return { feet: [at(0.335, 0.94, 0), at(-0.335, 0.94, 0)], ...(n > 0 ? { gL: g(1) } : {}), ...(n > 1 ? { gR: g(-1) } : {}) };
+    r.position.set(0, (n ? 1.75 : 1.64) - q.by, n ? 0.11 + nod : 0.2); const g = (e: number) => ({ p: at(e * 0.06, 1.89, 0.24 + nod), f: [-e * 0.25, -0.25, 1] as const, n: [-e, -0.15, 0] as const, hand: 'reins' as const, el: [e * 0.5, -0.8, -0.35] as const });
+    return { feet: [at(0.3, 0.92, 0.12), at(-0.3, 0.92, 0.12)], ...(n > 0 ? { gL: g(1) } : {}), ...(n > 1 ? { gR: g(-1) } : {}) };
   }
   /** The right hand goes out to whatever was used: down to the ground for a herb, up to a door to knock, and comes back. */
   private touching(g: Sim, h: Human, x: number, z: number, yaw: number): Partial<Pose> {
@@ -329,7 +329,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
           const cart = !!v.cart, before = v.stride, gait = gaitFor(mv); v.stride += (mv * dt) / STRIDE[gait];
           if (d < 45) this.hooves(before, v.stride, gait, x, z, v.yaw, y, false, clamp(mv / 10, 0.2, 0.8));
           if (d < 60) { const f = 0.7, sn = Math.sin(v.yaw), cs = Math.cos(v.yaw), tl = Math.atan2(this.w.ground(x - sn * f, z - cs * f) - this.w.ground(x + sn * f, z + cs * f), f * 2); v.q.root.rotation.x += (clamp(tl, -0.42, 0.42) - v.q.root.rotation.x) * damp(9, dt); }
-          v.root.updateMatrixWorld(); poseHorse(v.q, { speed: mv, phase: v.stride, t: this.t + v.root.id, graze: 0, wind: this.gust, ground: d < 26 ? this.heightAt : undefined }, dt); if (cart) for (const q of v.cart!.wheels) q.rotation.x += (mv * dt) / 0.56;
+          v.root.updateMatrixWorld(); horseDetail(v.q, d < this.q.detail * 1.3); poseHorse(v.q, { speed: mv, phase: v.stride, t: this.t + v.root.id, graze: 0, wind: this.gust, ground: d < 26 ? this.heightAt : undefined }, dt); if (cart) for (const q of v.cart!.wheels) q.rotation.x += (mv * dt) / 0.56;
           if (cart) v.h.root.position.set(0, 0.56, 0.62); else { this.saddle(v.q, v.h.k); v.h.root.position.copy(this.sv); } this.blob(x, y, z, 1.2, 2.5, v.yaw);
           poseHuman(v.h, this.pose({ t: this.t + v.root.id, phase: v.stride * Math.PI * 2, ride: !cart, gait: clamp((mv - 4) / 7, 0, 1), ...(near && !cart ? this.tack(v.q, v.h, 2) : {}), act: cart ? 'sit' : undefined, seat: cart, talk: !!this.mouth(a.id), mouth: this.mouth(a.id) }), dt);
         } else {
@@ -349,7 +349,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
         const before = v.stride; v.stride += (mv * dt) / (STRIDE[gaitFor(mv / v.q.k)] * v.q.k);
         if (a.kind === 'horse' && d < 40) this.hooves(before, v.stride, gaitFor(mv), x, z, v.yaw, y, false, clamp(mv / 10, 0.2, 0.8));
         const idle = mv < 0.2, gz = idle && (a.st === 'graze' || a.pen !== undefined) && Math.sin(this.t * 0.17 + v.root.id) > -0.35 ? 0.92 : 0;
-        if (!skip) { v.root.updateMatrixWorld(); poseHorse(v.q, { speed: mv, phase: v.stride, t: this.t + v.root.id, graze: gz, wind: this.gust, look: idle && !gz && a.kind === 'horse' ? this.glance(v.root, ip.x, ip.z) : 0, ground: d < 22 && a.st !== 'defeated' ? this.heightAt : undefined }, dt); } v.root.rotation.z = a.st === 'defeated' ? 1.45 : 0;
+        if (!skip) { v.root.updateMatrixWorld(); horseDetail(v.q, d < this.q.detail * 1.3); poseHorse(v.q, { speed: mv, phase: v.stride, t: this.t + v.root.id, graze: gz, wind: this.gust, look: idle && !gz && a.kind === 'horse' ? this.glance(v.root, ip.x, ip.z) : 0, ground: d < 22 && a.st !== 'defeated' ? this.heightAt : undefined }, dt); } v.root.rotation.z = a.st === 'defeated' ? 1.45 : 0;
         const w0 = a.kind === 'sheep' ? 0.6 : a.kind === 'cow' ? 1.1 : 0.9; this.blob(x, y, z, w0, w0 * 2, v.yaw);
       } else if (v.r) {
         v.phase += mv * dt * 2.4; const hen = a.kind === 'hen'; this.blob(x, y, z, 0.34, 0.42, v.yaw);

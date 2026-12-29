@@ -24,7 +24,7 @@ for (const i of [0, 1]) for (let f = 0; f < 5; f++) HPAR.push(15 + i, B.f0 + i *
 /** Height of the eyes; glasses and headgear are modelled for 1.703 and moved with it. */
 const HEAD = 1.675;
 /** One mesh of the binary file: how many vertices and indices, and where each attribute starts. */
-interface Part { n: number; i: number; p: number; q: number; u: number; b: number; w: number; x: number; c: number; k?: number }
+export interface Part { n: number; i: number; p: number; q: number; u: number; b: number; w: number; x: number; c: number; k?: number }
 type RGB = [number, number, number];
 interface BodyDef { name: string; near: Part; far: Part; ring: number[][]; mean: (RGB | null)[] }
 interface HeadDef { name: string; fem: boolean; near: Part; far: Part; m: number; skin: RGB; hair: RGB }
@@ -141,21 +141,21 @@ export const build = (l: Look, c: Cast): { shape: THREE.Vector3; own: THREE.Vect
 
 /* ── Meshes, shared by everybody who wears them ── */
 const cache = new Map<string, THREE.BufferGeometry>();
-interface Raw { n: number; p: Float32Array; q: Int8Array; u: Uint16Array; b: Uint8Array; w: Uint8Array; c: Uint8Array; k: Uint8Array; x: Uint16Array }
-function raw(a: Part, kind: number): Raw { const q = new Int16Array(D, a.p, a.n * 3), p = new Float32Array(a.n * 3); for (let i = 0; i < p.length; i++) p[i] = q[i]! / 16000; return { n: a.n, p, q: new Int8Array(D, a.q, a.n * 3), u: new Uint16Array(D, a.u, a.n * 2), b: new Uint8Array(D, a.b, a.n * 4), w: new Uint8Array(D, a.w, a.n * 4), c: new Uint8Array(D, a.c, a.n * 4), k: a.k === undefined ? new Uint8Array(a.n).fill(kind) : new Uint8Array(D, a.k, a.n), x: new Uint16Array(D, a.x, a.i) }; }
+export interface Raw { n: number; p: Float32Array; q: Int8Array; u: Uint16Array; b: Uint8Array; w: Uint8Array; c: Uint8Array; k: Uint8Array; x: Uint16Array }
+export function raw(a: Part, kind: number, D: ArrayBuffer): Raw { const q = new Int16Array(D, a.p, a.n * 3), p = new Float32Array(a.n * 3); for (let i = 0; i < p.length; i++) p[i] = q[i]! / 16000; return { n: a.n, p, q: new Int8Array(D, a.q, a.n * 3), u: new Uint16Array(D, a.u, a.n * 2), b: new Uint8Array(D, a.b, a.n * 4), w: new Uint8Array(D, a.w, a.n * 4), c: new Uint8Array(D, a.c, a.n * 4), k: a.k === undefined ? new Uint8Array(a.n).fill(kind) : new Uint8Array(D, a.k, a.n), x: new Uint16Array(D, a.x, a.i) }; }
 /** The other hand: mirrored, with the bones of the other side. */
 const mirror = (r: Raw): Raw => { const p = r.p.slice(), q = r.q.slice(), b = r.b.slice(), x = r.x.slice(); for (let i = 0; i < r.n; i++) { p[i * 3] = -p[i * 3]!; q[i * 3] = -q[i * 3]!; } for (let i = 0; i < b.length; i++) { const v = b[i]!; b[i] = v >= B.f0 ? v + 10 : v + 1; } for (let i = 0; i < x.length; i += 3) { const t = x[i + 1]!; x[i + 1] = x[i + 2]!; x[i + 2] = t; } return { ...r, p, q, b, x }; };
-function join(list: Raw[]): THREE.BufferGeometry {
+export function join(list: Raw[]): THREE.BufferGeometry {
   const n = list.reduce((a, r) => a + r.n, 0), m = list.reduce((a, r) => a + r.x.length, 0), g = new THREE.BufferGeometry(), all = <T extends Float32Array | Int8Array | Uint8Array | Uint16Array>(out: T, k: 'p' | 'q' | 'u' | 'b' | 'w' | 'c' | 'k'): T => { let o = 0; for (const r of list) { out.set(r[k], o); o += r[k].length; } return out; };
   g.setAttribute('position', new THREE.BufferAttribute(all(new Float32Array(n * 3), 'p'), 3)); g.setAttribute('normal', new THREE.BufferAttribute(all(new Int8Array(n * 3), 'q'), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(all(new Uint16Array(n * 2), 'u'), 2, true));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(all(new Uint8Array(n * 4), 'b'), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(all(new Uint8Array(n * 4), 'w'), 4, true)); g.setAttribute('pc', new THREE.BufferAttribute(all(new Uint8Array(n * 4), 'c'), 4, true)); g.setAttribute('kd', new THREE.BufferAttribute(all(new Uint8Array(n), 'k'), 1));
   const x = n > 65535 ? new Uint32Array(m) : new Uint16Array(m); let o = 0, v = 0; for (const r of list) { for (let i = 0; i < r.x.length; i++) x[o + i] = r.x[i]! + v; o += r.x.length; v += r.n; } g.setIndex(new THREE.BufferAttribute(x, 1)); g.userData['shared'] = true; return g;
 }
 const shared = (k: string, f: () => Raw[]) => { let g = cache.get(k); if (!g) cache.set(k, (g = join(f()))); return g; };
-const hands = (h: number, lv: 'near' | 'far') => { const r = raw(meta.hands[meta.heads[h]!.fem ? 'female' : 'male'][lv], K.hand); r.k = new Uint8Array(r.n).fill(K.hand); return [r, mirror(r)]; };
+const hands = (h: number, lv: 'near' | 'far') => { const r = raw(meta.hands[meta.heads[h]!.fem ? 'female' : 'male'][lv], K.hand, D); r.k = new Uint8Array(r.n).fill(K.hand); return [r, mirror(r)]; };
 /** Up close clothes, head with hands, and hat are separate meshes that people share; far away they are one. */
-export const nearGeos = (c: Cast): THREE.BufferGeometry[] => [shared('b' + c.body, () => [raw(meta.bodies[c.body]!.near, K.cloth)]), shared('h' + c.head, () => [raw(meta.heads[c.head]!.near, K.skin), ...hands(c.head, 'near')]), ...(c.hat ? [shared('t' + c.hat, () => [raw(meta.hats[c.hat!].near, K.hat)])] : [])];
-export const farGeo = (c: Cast): THREE.BufferGeometry => shared(`f${c.body}.${c.head}.${c.hat ?? ''}`, () => [raw(meta.bodies[c.body]!.far, K.cloth), raw(meta.heads[c.head]!.far, K.skin), ...hands(c.head, 'far'), ...(c.hat ? [raw(meta.hats[c.hat].far, K.hat)] : [])]);
+export const nearGeos = (c: Cast): THREE.BufferGeometry[] => [shared('b' + c.body, () => [raw(meta.bodies[c.body]!.near, K.cloth, D)]), shared('h' + c.head, () => [raw(meta.heads[c.head]!.near, K.skin, D), ...hands(c.head, 'near')]), ...(c.hat ? [shared('t' + c.hat, () => [raw(meta.hats[c.hat!].near, K.hat, D)])] : [])];
+export const farGeo = (c: Cast): THREE.BufferGeometry => shared(`f${c.body}.${c.head}.${c.hat ?? ''}`, () => [raw(meta.bodies[c.body]!.far, K.cloth, D), raw(meta.heads[c.head]!.far, K.skin, D), ...hands(c.head, 'far'), ...(c.hat ? [raw(meta.hats[c.hat].far, K.hat, D)] : [])]);
 export const morphBase = (c: Cast): number => meta.heads[c.head]!.m;
 /** Whatever is modelled on top of the scans: a badge, a strap, glasses, a headscarf. Undefined when there is nothing. */
 export function extras(l: Look, c: Cast): Geo | undefined {
@@ -198,7 +198,11 @@ function dress(g: Geo, l: Look, c: Cast, hi: boolean, surf: (x: number, y: numbe
   if (l.rifle) { g.bind = () => [[B.chest, 1]]; g.use(MAT.iron).box(0.03, 1.26, -0.17, 0.028, 0.72, 0.03, 0x45484d, { rz: 0.7 }).use(MAT.plank).box(0.29, 0.97, -0.17, 0.045, 0.3, 0.05, 0x6f4426, { rz: 0.72 }).box(0.16, 1.11, -0.17, 0.04, 0.24, 0.045, 0x6f4426, { rz: 0.7 }); }
   head();
   if (l.glasses && hi) { g.use(MAT.iron); for (const e of [-1, 1]) { for (let i = 0; i < 18; i++) { const a = (i * Math.PI) / 9; g.box(e * 0.0275 + Math.cos(a) * 0.0175, 1.7 + Math.sin(a) * 0.0155, 0.078, 0.0014, 0.0066, 0.0016, 0x6a5a34, { rz: a }); } g.box(e * 0.058, 1.703, 0.034, 0.0016, 0.0024, 0.092, 0x8a7a52, { ry: e * -0.24 }).box(0, 1.705, 0.079, 0.02, 0.003, 0.003, 0x8a7a52); } }
-  if (l.headscarf !== undefined) g.use(MAT.plain).loft(0, 0, 0, [[1.62, 0.055, 0.03, -0.1], [1.67, 0.092, 0.078, -0.05], [1.735, 0.1, 0.1, -0.022], [1.79, 0.096, 0.112, -0.01], [1.83, 0.072, 0.088, -0.012], [1.852, 0.03, 0.04, -0.016]], l.headscarf, undefined, hi ? 16 : 7).box(0.02, 1.6, -0.125, 0.05, 0.12, 0.02, dk(l.headscarf, 0.85), { rz: 0.3, rx: 0.2 });
+  if (l.headscarf !== undefined) { // cotton tied behind the neck: follows the skull, free of the forehead, with folds
+    const S = l.headscarf, n = hi ? 11 : 5, m = hi ? 26 : 10; g.use(MAT.cloth); const fold = (a: number, t: number) => 1 + Math.sin(a * 9 + t * 5) * 0.012 * (1 - t);
+    g.sheet(n, m, (r, k) => { const t = r / n, a = (k / m) * Math.PI * 2, c = Math.cos(a), low = lerp(1.632, 1.752, Math.max(0, c) ** 0.55), el = t * Math.PI * 0.5, f = fold(a, t), q = Math.cos(el) ** 0.8; return [Math.sin(a) * 0.101 * q * f, lerp(low, 1.832, Math.sin(el)), -0.016 + c * (c > 0 ? 0.107 : 0.124) * q * f]; }, S);
+    g.ell(0, 1.65, -0.142, 0.022, 0.018, 0.016, dk(S, 0.85), {}, 8).box(0.022, 1.59, -0.146, 0.034, 0.11, 0.006, dk(S, 0.9), { rz: 0.22, rx: 0.12 }).box(-0.02, 1.6, -0.148, 0.03, 0.09, 0.006, dk(S, 0.8), { rz: -0.25, rx: 0.16 });
+  }
   if (l.hat !== undefined && l.hatStyle === 'bonnet') bonnet(g.use(MAT.plain), l.hat);
 }
 function bonnet(g: Geo, c: number) { const n = 24; g.loft(0, 0, 0, [[1.63, 0.05, 0.03, -0.09], [1.69, 0.098, 0.085, -0.045], [1.75, 0.104, 0.108, -0.026], [1.81, 0.095, 0.105, -0.02], [1.85, 0.055, 0.065, -0.025], [1.862, 0.01, 0.01, -0.025]], c, undefined, n); g.box(0, 1.83, 0.11, 0.17, 0.01, 0.1, c, { rx: 0.22 }); for (const s of [-1, 1]) g.box(s * 0.097, 1.76, 0.09, 0.01, 0.15, 0.1, c, { rz: s * 0.14, rx: 0.12 }); }

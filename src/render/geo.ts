@@ -92,6 +92,12 @@ export class Geo {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
     }), x, y, z, w, h, d, color, t); return this;
   }
+  /** A curved sheet through a grid of points. */
+  sheet(rows: number, cols: number, at: (r: number, c: number) => [number, number, number], color: Col) {
+    const g = new THREE.BufferGeometry(), p: number[] = [], u: number[] = [], x: number[] = [];
+    for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) { p.push(...at(r, c)); u.push(c / cols, r / rows); if (r < rows && c < cols) { const i = r * (cols + 1) + c; x.push(i, i + 1, i + cols + 2, i, i + cols + 2, i + cols + 1); } }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(x); g.computeVertexNormals(); return this.add(g, 0, 0, 0, 1, 1, 1, color);
+  }
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
