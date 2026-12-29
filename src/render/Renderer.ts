@@ -28,7 +28,7 @@ import { loadAnimals } from './animals';
 
 const ZERO = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 export interface CamState { yaw: number; pitch: number; aim: boolean; shake: number }
-type View = { was?: THREE.Vector3; h?: Human; q?: Quad; r?: THREE.Group; cart?: ReturnType<typeof makeCart>; phase: number; stride: number; root: THREE.Object3D; x: number; z: number; yaw: number; seat: boolean; act: string; spot?: Spot | undefined; tuck: number };
+type View = { was?: THREE.Vector3; /** Wants to sit where there is no chair. */ stand?: boolean; h?: Human; q?: Quad; r?: THREE.Group; cart?: ReturnType<typeof makeCart>; phase: number; stride: number; root: THREE.Object3D; x: number; z: number; yaw: number; seat: boolean; act: string; spot?: Spot | undefined; tuck: number };
 const view = (root: THREE.Object3D, o: Partial<View> = {}): View => ({ root, phase: Math.random(), stride: 0, x: 1e9, z: 0, yaw: 0, seat: false, act: '', tuck: 0, ...o });
 export type Surface = 'dirt' | 'grass' | 'dust' | 'stone' | 'wood' | 'water';
 export interface StepEvent { kind: 'foot' | 'hoof'; surf: Surface; x: number; z: number; own: boolean; power: number; gait?: Gait }
@@ -345,8 +345,12 @@ export class SceneRenderer {
           poseHuman(v.h, this.pose({ t: this.t + v.root.id, phase: v.stride * Math.PI * 2, ride: !cart, gait: clamp((mv - 4) / 7, 0, 1), ...(near && !cart ? this.tack(v.q, v.h, 2) : {}), act: cart ? 'sit' : undefined, seat: cart, talk: !!this.mouth(a.id), mouth: this.mouth(a.id) }), dt);
         } else {
           if (playing) this.feet(v, x, z, mv, dt, false, y);
-          const act = a.act ?? '', key = act + a.station; if (key !== v.act) { v.act = key; v.seat = ['sit', 'drink', 'rest', 'write', 'chat', 'stand', 'bar', 'piano', 'cards'].includes(act) && SEATS.some(([sx, sz]) => dist2(sx, sz, a.x, a.z) < 0.55); v.spot = v.seat ? this.saloon.spotAt(a.x, a.z) : undefined; }
-          const aim = a.st === 'combat' ? 1 : 0, say = d < 40 ? this.mouth(a.id) : undefined, facing = !!g.dialogueWith(a.id), talk = !!say && facing, busy = !mv && (!facing || v.seat) && (a.st === 'idle' || a.st === 'wander' || a.st === 'travel') ? a.act : undefined;
+          const act = a.act ?? '', key = act + a.station; if (key !== v.act) {
+            v.act = key; v.seat = false; v.spot = undefined;
+            if (['sit', 'drink', 'rest', 'write', 'chat', 'stand', 'bar', 'piano', 'cards'].includes(act)) { let at: [number, number] | undefined, best = act === 'sit' ? 1.96 : 0.55; for (const q of SEATS) { const e = dist2(q[0], q[1], a.x, a.z); if (e < best) { best = e; at = q; } } if (at) { v.spot = this.saloon.spotAt(at[0], at[1]); v.seat = best < 0.55 || !!v.spot; } }
+            v.stand = act === 'sit' && !v.seat && !!this.w.buildingAt(a.x, a.z);
+          }
+          const aim = a.st === 'combat' ? 1 : 0, say = d < 40 ? this.mouth(a.id) : undefined, facing = !!g.dialogueWith(a.id), talk = !!say && facing, busy = !mv && (!facing || v.seat) && (a.st === 'idle' || a.st === 'wander' || a.st === 'travel') ? (v.stand ? 'stand' : a.act) : undefined;
           const armed = a.hostile || (a.faction === 'law' && s.law.wantedLevel >= 2 && a.id.startsWith('law'));
           // People at tables, bars and pianos: the chair is drawn up, hands and feet have places of their own
           const sit = v.seat && !!busy, sp = v.spot; v.tuck += ((sit && sp ? 1 : 0) - v.tuck) * damp(5, dt); if (sp && v.tuck > 0.002) { v.root.position.x += (sp.x - x) * v.tuck; v.root.position.z += (sp.z - z) * v.tuck; if (sit) v.root.rotation.y = v.yaw + wrapAngle(sp.yaw - v.yaw) * v.tuck; }
