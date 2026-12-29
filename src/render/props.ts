@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { scan } from './scans';
 import { hash2 } from '../core/rng';
 import { Geo, MAT } from './geo';
 import { litMaterial } from './material';
@@ -68,6 +69,7 @@ export function candle(w: Ware, x: number, y: number, z: number, seed: number) {
 }
 /** A coopered barrel: bulging staves, six hoops, a head sunk into the rim. `lie` puts it on its side along x. */
 export function barrel(g: Geo, x: number, y: number, z: number, r: number, h: number, wood: number, lie = false, seg = 16) {
+  if (h > 0.45 && scan(g, 'wine_barrel_01', x, y, z, { s: [r * 2, h, r * 2], ry: lie ? 0 : hash2(Math.round(x * 9), Math.round(z * 9), 4) * 6.28, ...(lie ? { rz: Math.PI / 2 } : {}) })) return;
   const R = r * 0.82, t = lie ? { rz: Math.PI / 2 } : {}, at = (k: number, o = 0): [number, number, number] => (lie ? [x - k, y, z + o] : [x, y + k, z + o]), tone = (X: number, Y: number, Z: number) => { const a = Math.round((Math.atan2(lie ? Y - y : X - x, Z - z) / (Math.PI * 2)) * seg), c = new THREE.Color(wood); c.multiplyScalar(0.84 + hash2(a, Math.round(r * 90 + h * 30), 6) * 0.3); return c.getHex(); };
   g.use(MAT.bark).loft(x, y, z, [[0, R, R], [h * 0.18, r * 0.93, r * 0.93], [h * 0.36, r * 0.995, r * 0.995], [h * 0.5, r, r], [h * 0.64, r * 0.995, r * 0.995], [h * 0.82, r * 0.93, r * 0.93], [h, R, R]], g.root.elements[0] === 1 && g.root.elements[12] === 0 ? tone : wood, t, seg);
   g.use(MAT.iron); for (const [k, q] of [[0.035, 0.838], [0.13, 0.905], [0.3, 0.985], [0.7, 0.985], [0.87, 0.905], [0.965, 0.838]] as const) g.cyl(...at(h * k), r * (q + (k < 0.5 ? 0.014 : -0.004)) + 0.004, r * (q - (k < 0.5 ? 0.004 : -0.014)) + 0.004, h * 0.045, 0x57504a, t, seg);

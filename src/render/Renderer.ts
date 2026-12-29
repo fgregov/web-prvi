@@ -17,6 +17,7 @@ import { QUALITY, WorldView, tuned, type Quality, type QualityName } from './Wor
 import { plainGraphics, type Graphics } from '../app/Settings';
 import { ceiling, openRoof } from './interior';
 import { loadFlora } from './flora';
+import { loadScans } from './scans';
 import { light, loadSurfaces, veg } from './material';
 import { B, loadPeople } from './people';
 import { probe } from './photos';
@@ -40,6 +41,8 @@ const HATS: Record<string, number> = { default: 0x2f2b28, light: 0xcdb587 };
 
 /** Čita stanje simulacije i crta ga. Nikad ne mijenja domensko stanje. */
 const ELIAS = { id: 'elias', act: 'sit' as const };
+/** Scanned objects need sharp pictures only when somebody stands right in front of them. */
+const scanSize = (k: QualityName, tex: number): 256 | 512 | 1024 => (tex < 1024 ? 256 : k === 'high' ? 512 : 1024);
 export class SceneRenderer {
   readonly three: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -77,7 +80,7 @@ export class SceneRenderer {
     this.blobs = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0x17100a, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 260); this.blobs.frustumCulled = false; this.blobs.renderOrder = 2; this.scene.add(this.blobs);
     this.scene.fog = this.fog; this.scene.add(this.hemi);
     for (const l of this.suns) this.scene.add(l, l.target); this.after.add(this.world.after);
-    for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(0xffc284, 0, 19, 1.5); this.lights.push(l); this.scene.add(l); }
+    for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(0xffd9b0, 0, 19, 1.5); this.lights.push(l); this.scene.add(l); }
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(4900, 48, 24), skyMaterial());
     this.sky.frustumCulled = false; this.sky.renderOrder = -1; this.scene.add(this.sky);
     this.fx = new Effects(glowTexture()); this.after.add(this.fx.group);
@@ -88,9 +91,10 @@ export class SceneRenderer {
   }
   private surf = 0; private skin = 0;
   /** Fetches the local textures; awaited once while the game starts. */
-  async load(k: QualityName, g: Graphics = plainGraphics()) { probe(this.three); const q = tuned(k, g); this.surf = q.tex; this.skin = q.people; await Promise.all([loadSurfaces(q.tex), loadFlora((q.tex * 4) as 1024 | 2048 | 4096), loadPeople(q.people), loadAnimals(q.people)]); this.world.woods.bake(this.three); }
+  private scanned: 256 | 512 | 1024 = 512;
+  async load(k: QualityName, g: Graphics = plainGraphics()) { probe(this.three); const q = tuned(k, g); this.scanned = scanSize(k, q.tex); this.surf = q.tex; this.skin = q.people; await Promise.all([loadSurfaces(q.tex), loadFlora((q.tex * 4) as 1024 | 2048 | 4096), loadScans(scanSize(k, q.tex)), loadPeople(q.people), loadAnimals(q.people)]); this.world.woods.bake(this.three); }
   /** After the graphics driver has thrown everything away: textures whose pixels were not kept in memory are read again. */
-  restore() { void Promise.all([loadSurfaces(this.q.tex), loadFlora((this.q.tex * 4) as 1024 | 2048 | 4096)]).then(() => this.world.woods.bake(this.three)); }
+  restore() { void Promise.all([loadSurfaces(this.q.tex), loadFlora((this.q.tex * 4) as 1024 | 2048 | 4096), loadScans(this.scanned)]).then(() => this.world.woods.bake(this.three)); }
   setQuality(k: QualityName, g: Graphics = plainGraphics()) {
     this.q = tuned(k, g); this.world.setQuality(this.q);
     this.three.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[k].ratio) * g.scale);
@@ -104,6 +108,7 @@ export class SceneRenderer {
     (this.blobs.material as THREE.MeshBasicMaterial).opacity = on ? (this.q.look.ao ? 0.16 : 0.34) : 0.6; screen.uTaps.value = this.q.taps; this.air.quality(...this.q.sky);
     light.uSunIn.value = on ? 1 : 0; light.uBump.value = this.q.bump; this.envKey = '';
     if (this.surf && this.surf !== this.q.tex) { this.surf = this.q.tex; void loadSurfaces(this.q.tex); void loadFlora((this.q.tex * 4) as 1024 | 2048 | 4096); }
+    { const z = scanSize(k, this.q.tex); if (this.scanned !== z) { if (this.surf) void loadScans(z); this.scanned = z; } }
     if (this.skin && this.skin !== this.q.people) { this.skin = this.q.people; void loadPeople(this.q.people); void loadAnimals(this.q.people); }
     this.fx.scale = this.q.particles;
     this.resize();
@@ -385,7 +390,7 @@ export class SceneRenderer {
     this.fx.update(playing ? dt : 0, this.cam.position, s.world.weather === 'rain' && !inside && !this.reduceFx, py);
     this.sky.position.copy(this.cam.position);
     const eye = this.cam.position, cut = eye.distanceTo(this.lastE) > 1.2 + dt * 45; this.lastE.copy(eye); if (cut) this.post.reset(); const b = this.player.root.position, m = this.horse?.root.visible && s.player.mounted ? 1.7 : 0.62; this.mv.copy(b).sub(this.lastB); if (this.mv.length() > 3) this.mv.set(0, 0, 0); this.lastB.copy(b); this.post.body(b.x, b.y, b.z, m, this.mv);
-    this.post.begin(this.cam); this.post.scene(this.scene, this.after, this.cam); this.post.finish(this.cam, dt, { grain: this.reduceFx ? 0 : 0.012, blur: this.q.look.blur && !this.reducedMotion ? 0.45 : 0, focus: this.q.look.dof ? this.focusOn(dt) : 0, bias: lerp(1, 0.72, this.night * (1 - this.roomK)) });
+    this.post.begin(this.cam); this.post.scene(this.scene, this.after, this.cam); this.post.finish(this.cam, dt, { grain: this.reduceFx ? 0 : 0.012, blur: this.q.look.blur && !this.reducedMotion ? 0.45 : 0, focus: this.q.look.dof ? this.focusOn(dt) : 0, bias: lerp(lerp(1, 0.86, this.roomK), 0.5, this.night * (1 - this.roomK)) });
   }
 
   private camera(g: Sim, x: number, y: number, z: number, dt: number, cs: CamState, inside: ReturnType<World['buildingAt']>) {

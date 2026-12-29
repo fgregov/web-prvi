@@ -13,7 +13,7 @@ export const light = {
   /** World-space boxes of the rooms in view: x0, z0, x1, z1 and floor, ceiling, daylight reaching the room, warm lamp light. */
   uRoom: { value: Array.from({ length: ROOMS }, () => new THREE.Vector4(9e8, 9e8, -9e8, -9e8)) }, uRoomY: { value: Array.from({ length: ROOMS }, () => new THREE.Vector4()) },
   /** What is left of the sun under a roof: 1 with shadow maps (the roof itself blocks it), 0 without them. */
-  uSunIn: { value: 1 }, uFill: { value: new THREE.Color(0xffd6ae) }, /** Windows and doorways of the nearest room: middle and area, the way they face inward, and the light of day outside them. */ uWin: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uWinN: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uDay: { value: new THREE.Color() }, uBump: { value: 1 }, uWet: { value: 0 }, uSurf: { value: null as THREE.Texture | null }, /** Normals of the same surfaces. */ uRel: { value: null as THREE.Texture | null },
+  uSunIn: { value: 1 }, uFill: { value: new THREE.Color(0xffe8d2) }, /** Windows and doorways of the nearest room: middle and area, the way they face inward, and the light of day outside them. */ uWin: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uWinN: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uDay: { value: new THREE.Color() }, uBump: { value: 1 }, uWet: { value: 0 }, uSurf: { value: null as THREE.Texture | null }, /** Normals of the same surfaces. */ uRel: { value: null as THREE.Texture | null },
 };
 export const setRoom = (i: number, box?: [number, number, number, number], y0 = 0, y1 = 0, day = 0, lamp = 0) => { const r = light.uRoom.value[i]!; if (!box) { r.set(9e8, 9e8, -9e8, -9e8); return; } r.set(...box); light.uRoomY.value[i]!.set(y0, y1, day, lamp); };
 export const NOISE = `float hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -54,7 +54,7 @@ ${NOISE}
 ${SCREEN}`).replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${CSM}`).replace('#include <fog_fragment>', '#ifdef USE_FOG\ngl_FragColor.rgb=hazed(gl_FragColor.rgb,vWp);\n#endif').replace('#include <lights_fragment_begin>', `float rmSun=1.,rmSky=1.,rmFill=0.;vec3 rmDay=vec3(0.);
 for(int i=0;i<${ROOMS};i++){vec4 r=uRoom[i],q=uRoomY[i];if(vWp.x>r.x&&vWp.x<r.z&&vWp.z>r.y&&vWp.z<r.w&&vWp.y>q.x&&vWp.y<q.y){
 float e=min(min(vWp.x-r.x,r.z-vWp.x),min(vWp.z-r.y,r.w-vWp.z)),ao=mix(.62,1.,smoothstep(0.,1.1,e))*mix(.7,1.,smoothstep(0.,.8,q.y-vWp.y))*mix(.8,1.,smoothstep(0.,.5,vWp.y-q.x));
-rmSun=uSunIn;rmSky=q.z*ao;rmFill=q.w*ao;if(i==0){vec3 wn=inverseTransformDirection(normal,viewMatrix);for(int k=0;k<8;k++){float A=uWin[k].w;if(A<=0.)break;vec3 d=uWin[k].xyz-vWp;float r2=dot(d,d),r=inversesqrt(r2+1e-4);rmDay+=uDay*(A*max(0.,-dot(d,uWinN[k])*r)*max(0.,dot(wn,d)*r*.9+.1)/(r2+A*.32));}}}}
+vec3 wn=inverseTransformDirection(normal,viewMatrix);rmSun=uSunIn;rmSky=q.z*ao;rmFill=q.w*ao*(.72+.5*wn.y);if(i==0){for(int k=0;k<8;k++){float A=uWin[k].w;if(A<=0.)break;vec3 d=uWin[k].xyz-vWp;float r2=dot(d,d),r=inversesqrt(r2+1e-4);rmDay+=uDay*(A*max(0.,-dot(d,uWinN[k])*r)*max(0.,dot(wn,d)*r*.9+.1)/(r2+A*.32));}}}}
 ` + THREE.ShaderChunk.lights_fragment_begin.replace(dirLoop, SUNLIT))
     .replace('#include <lights_fragment_end>', `vec4 sgi=screenGi(vWp);irradiance=(irradiance*rmSky+uFill*rmFill+rmDay)*sgi.a+sgi.rgb;
 #ifdef STANDARD

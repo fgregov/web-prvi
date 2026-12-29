@@ -19,6 +19,8 @@ import { decor } from './decor';
 import type { Graphics, Tune } from '../app/Settings';
 import { air, DOMEUV } from './air';
 import { lookAt, screen, SCREEN, type Look } from './post';
+import { crates, dressing } from './dressing';
+import { scan } from './scans';
 import { DITHER, NOISE, allMaterials, light, litMaterial, setRoom, surfaceMaterial, veg, wind, type Shader } from './material';
 
 const col = (h: number) => new THREE.Color(h);
@@ -273,6 +275,7 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
     for (const b of c.bridges) this.bridge(wood, b);
     wood.root.identity(); plain.root.identity(); yield;
     for (const [g, m] of [[wood, this.wood], [plain, this.plain], [glass, this.glass]] as const) if (!g.empty) { const o = new THREE.Mesh(g.build(), m); o.castShadow = m !== this.glass; o.receiveShadow = true; group.add(o); yield; }
+    for (const g of [wood, plain]) if (g.pile) { group.add(g.pile.mesh()); yield; }
     if (!paper.empty) { const o = new THREE.Mesh(paper.build(), labelMat()); o.receiveShadow = true; group.add(o); }
     if (!glassware.empty) { const o = new THREE.Mesh(glassware.build(), crystal); o.renderOrder = 2; group.add(o); }
     if (!panes.empty) { const o = new THREE.Mesh(panes.build(), this.pane); o.renderOrder = 3; group.add(o); }
@@ -282,7 +285,7 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
   /** Silhouettes, colours and lit windows of 192 m of county. Kept for good: they are light, and a town must never appear out of nothing. */
   private *buildTile(t: Tile): Generator<undefined, void> {
     t.stale = false; const group = new THREE.Group(), wood = new Geo(), glass = new Geo(), sink = { lamps: [], fires: [], chimneys: [], vanes: [] }, here = () => { this.sink = sink; this.into = group; this.paneGeo = new Geo(); };
-    let n = 0; for (const b of t.b) { here(); this.shell(b, wood, glass); if (n++ % 4 === 3) yield; }
+    wood.far = true; let n = 0; for (const b of t.b) { here(); this.shell(b, wood, glass); if (n++ % 4 === 3) yield; }
     for (const q of t.p) { if (n++ % 8 === 7) yield; here(); wood.mat = MAT.plank; this.prop(q, wood, wood, glass); }
     here(); wood.mat = MAT.plank; for (const [, x0, z0, x1, z1, tall] of t.f) this.fence(wood, x0, z0, x1, z1, tall, false); for (const b of t.bridges) this.bridge(wood, b); wood.root.identity(); yield;
     group.clear(); for (const [g, m] of [[wood, this.woodFar], [glass, this.glassFar]] as const) if (!g.empty) group.add(new THREE.Mesh(g.build(), m));
@@ -295,6 +298,7 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
     const cr = this.crGeo = new Geo(), lb = this.lbGeo = new Geo(); for (const q of [g, gl, cr, lb]) q.root.copy(root); for (const f of furnOf(b)) { this.furn(g, gl, f, b); yield; } decor({ g, gl, cr, lb }, b, holes(b)); yield;
     this.roomLamps.set(b.id, room(b, g, gl).map((q) => new THREE.Vector3(...q).applyMatrix4(root))); yield;
     for (const [q, m] of [[g, this.wood], [gl, this.bulb], [lb, labelMat()], [cr, crystal]] as const) if (!q.empty) { const o = new THREE.Mesh(q.build(), m); o.receiveShadow = q !== cr; o.castShadow = q === g; if (q === cr) o.renderOrder = 2; this.group.add(o); out.push(o); yield; }
+    if (g.pile) { const o = g.pile.mesh(); this.group.add(o); out.push(o); }
     this.interiors.set(b.id, out);
   }
   /** Distant version of a building. */
@@ -431,7 +435,7 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
       for (const s of [-1, 1]) { const len = hw - 1.9, mid = s * (hw - len / 2), rz = hd + pd - 0.12; if (len > 1 && rv !== 3) { g.bx(mid, 0.86, rz, len, 0.07, 0.08, trim, old ? { rz: s * 0.05 } : {}).bx(mid, 0.2, rz, len, 0.05, 0.05, trim); if (rv === 0) for (let q = 0.25; q < len; q += 0.21) { if (hash2(Math.round(q * 20), s + 3, 8) > gone) g.bx(s * (hw - q), 0.24, rz, 0.035, 0.62, 0.035, trim); } else if (rv === 1) { const n = Math.max(1, Math.round(len / 1.1)), l = len / n, a = Math.atan2(0.6, l); for (let i = 0; i < n; i++) for (const e of [-1, 1]) g.box(mid - len / 2 + l * (i + 0.5), 0.55, rz, Math.hypot(l, 0.6), 0.045, 0.035, trim, { rz: e * a }); } else for (const yy of [0.42, 0.64]) g.box(mid, yy, rz, len, 0.09, 0.03, trim); } }
       g.weather = { ground: y, eave: y + h };
     }
-    if (b.kind !== 'mine') { extras(g, gl, b, many); const ad = adOf(b); if (ad) { const s = hash2(Math.round(b.x), Math.round(b.z), 57) < 0.5 ? -1 : 1, one = b.floors === 1, aw = Math.min(d * 0.42, 4.6), m = new THREE.Mesh(new THREE.PlaneGeometry(aw, aw * 0.42), this.signMat(ad, true)), zz = one ? d * 0.03 : -d * 0.12, [x, z] = L(b, s * (hw + T / 2 + 0.045), zz); m.position.set(x, y + (one ? Math.min(h - aw * 0.21 - 0.12, 2.62) : 4.35), z); m.rotation.y = doorYaw[b.door] + (s * Math.PI) / 2; m.receiveShadow = true; if (!one || !openings(b).some((o) => o.side === (s < 0 ? 'l' : 'r') && Math.abs(o.c - zz) < aw / 2 + o.w / 2)) this.into.add(m); } }
+    if (b.kind !== 'mine') { extras(g, gl, b, many); if (!derelict(b)) dressing(g, b); const ad = adOf(b); if (ad) { const s = hash2(Math.round(b.x), Math.round(b.z), 57) < 0.5 ? -1 : 1, one = b.floors === 1, aw = Math.min(d * 0.42, 4.6), m = new THREE.Mesh(new THREE.PlaneGeometry(aw, aw * 0.42), this.signMat(ad, true)), zz = one ? d * 0.03 : -d * 0.12, [x, z] = L(b, s * (hw + T / 2 + 0.045), zz); m.position.set(x, y + (one ? Math.min(h - aw * 0.21 - 0.12, 2.62) : 4.35), z); m.rotation.y = doorYaw[b.door] + (s * Math.PI) / 2; m.receiveShadow = true; if (!one || !openings(b).some((o) => o.side === (s < 0 ? 'l' : 'r') && Math.abs(o.c - zz) < aw / 2 + o.w / 2)) this.into.add(m); } }
     // The roof is part of the house: it never lifts away, whoever is inside
     const r = g; this.detail(b, g, gl, r, y);
     this.roof(b, g, r, roofC, wall, roofM);
@@ -469,7 +473,6 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
       case 'salon':
         for (const s of [-1, 1]) g.box(s * 0.72, 1.25, hd + 0.2, 0.62, 1.05, 0.05, 0x7a3a26, { ry: s * 0.8 }).box(s * 0.72, 1.25, hd + 0.23, 0.44, 0.8, 0.04, 0x5a2a1c, { ry: s * 0.8 });
         for (const x of [-w * 0.32, w * 0.32]) { g.cyl(x, 2.55, fz - 0.2, 0.05, 0.09, 0.08, I, {}, 7); gl.cyl(x, 2.4, fz - 0.2, 0.08, 0.06, 0.2, 0xffffff, {}, 7); }
-        for (let i = 0; i < 9; i++) g.box(-hw + 1 + i * ((w - 2) / 8), 2.72, fz + 0.1, 0.5, 0.22, 0.04, i % 2 ? 0xe6d6b2 : 0x7a2f22, { rz: 0.785 });
         if (b.floors === 2) { // The rooms upstairs open onto a gallery that stands on the porch posts
           const zz = fz - 0.12, P = [-hw + 0.1, -w * 0.2, w * 0.2, hw - 0.1]; g.use(MAT.boards).bx(0, 3.02, hd + 1.15, w + 0.4, 0.09, 2.35, 0x8a6c4c, { v: 1 }).use(MAT.paint).bx(0, 2.86, fz + 0.06, w + 0.44, 0.24, 0.05, trim);
           for (const x of P) { g.bx(x, 3.11, zz, 0.17, 0.96, 0.17, trim).cyl(x, 4.75, zz, 0.052, 0.068, 1.5, trim, {}, 12).bx(x, 5.44, zz, 0.17, 0.16, 0.17, trim).cyl(x, 4.12, zz, 0.09, 0.09, 0.06, trim, {}, 12); for (const s2 of [-1, 1]) if (Math.abs(x + s2 * 0.4) < hw) for (let i = 0; i < 4; i++) g.box(x + s2 * (0.12 + i * 0.1), 5.36 - i * 0.02 - (3 - i) ** 2 * 0.026, zz, 0.09, 0.14, 0.05, trim, { rz: -s2 * (0.95 - i * 0.2) }); }
@@ -491,7 +494,7 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
         for (const s of [-1, 1]) win2(g, gl, s * hw, 4.6, -d * 0.2, trim);
         break;
       case 'inn': for (const x of [-wx, wx]) { shutters(x, 1.7, 0x7a3a2c); flowers(x, 1.7); } g.bx(-hw - 0.5, 0, fz + 1.2, 0.14, 3.1, 0.14, D).box(-hw + 0.05, 2.95, fz + 1.2, 1.2, 0.08, 0.08, D).box(-hw + 0.15, 2.5, fz + 1.2, 0.9, 0.6, 0.06, 0xe6d6b2).cyl(-hw + 0.15, 2.52, fz + 1.25, 0.17, 0.17, 0.03, 0xd79a3a, { rx: Math.PI / 2 }, 14); break;
-      case 'store': for (let i = 0; i < 12; i++) g.box(-hw + (i + 0.5) * (w / 12), 2.6, fz + 0.45, w / 12, 0.04, 0.95, i % 2 ? 0xe6dcc4 : 0x9a3b2c, { rx: 0.5 }); for (const s of [-1, 1]) { g.use(MAT.plank).bx(s * wx, 0.1, hd + 0.6, 1.7, 0.6, 0.6, 0x9a7446).use(MAT.plain); for (let i = 0; i < 10; i++) g.ico(s * wx - 0.65 + (i % 5) * 0.32, 0.78, hd + 0.45 + (i > 4 ? 0.28 : 0), 0.13, 0.12, 0.13, s > 0 ? 0xb5402c : 0xc99a3c, { ry: i }); g.use(MAT.paint); } break;
+      case 'store': for (let i = 0; i < 12; i++) g.box(-hw + (i + 0.5) * (w / 12), 2.6, fz + 0.45, w / 12, 0.04, 0.95, i % 2 ? 0xe6dcc4 : 0x9a3b2c, { rx: 0.5 }); for (const s of [-1, 1]) { g.use(MAT.plank).bx(s * wx, 0.1, hd + 0.6, 1.7, 0.6, 0.6, 0x9a7446).use(MAT.plain); for (let i = 0; i < 34; i++) { const q = i % 12, r = Math.floor(i / 12); g.ell(s * wx - 0.68 + q * 0.122 + (r % 2) * 0.05, 0.735 + hash2(i, 3, 1) * 0.02, hd + 0.4 + r * 0.13, 0.055, 0.052, 0.055, s > 0 ? [0x8a3426, 0x7a2c22, 0x96502c][i % 3]! : [0xa8843c, 0x9a7a40, 0xb0904a][i % 3]!, { ry: i }, 9); } g.use(MAT.paint); } break;
       case 'sheriff': for (const x of [-wx, wx]) for (let i = 0; i < 5; i++) g.bx(x - 0.4 + i * 0.2, 1.08, hd + 0.24, 0.035, 1.25, 0.035, I); hang(hw * 0.4, () => g.cyl(hw * 0.4, 2.1, hd + 1.55, 0.3, 0.3, 0.05, 0xd8ab4c, { rx: Math.PI / 2, ry: Math.PI / 2 }, 5)); break;
       case 'post': g.cyl(-hw + 0.3, 5.6, hd + 0.1, 0.03, 0.04, 3.4, 0xd8ccb0, {}, 7).use(MAT.cloth).box(-hw + 0.95, 6.8, hd + 0.1, 1.2, 0.7, 0.03, 0x5c8d92, { rz: 0.04 }).box(-hw + 0.95, 6.8, hd + 0.1, 1.2, 0.2, 0.04, 0xe6d6b2, { rz: 0.04 }).use(MAT.paint).bx(wx, 0.75, hd + 0.3, 0.55, 0.7, 0.35, 0x7a2f22).box(wx, 1.25, hd + 0.49, 0.36, 0.04, 0.02, 0x1c1511); break;
       case 'doctor': hang(-hw * 0.45, () => { g.box(-hw * 0.45, 2.05, hd + 1.55, 0.04, 0.55, 0.7, 0xf0ead8).cyl(-hw * 0.45 + 0.03, 1.98, hd + 1.55, 0.16, 0.1, 0.22, 0x4a7a80, {}, 10).cyl(-hw * 0.45 + 0.03, 2.16, hd + 1.62, 0.02, 0.03, 0.26, 0x4a7a80, { rx: 0.6 }, 6); }); for (const x of [-wx, wx]) shutters(x, 1.7, 0x4a7a80); break;
@@ -506,8 +509,6 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
         if (b.id === 'd_bank') { for (const x of [-hw + 0.5, -w * 0.17, w * 0.17, hw - 0.5]) g.cyl(x, 3, hd + 0.35, 0.2, 0.25, 6, 0xe0d5ba, {}, 12).bx(x, 0, hd + 0.35, 0.6, 0.3, 0.6, 0xcfc4a8).bx(x, 5.8, hd + 0.35, 0.6, 0.22, 0.6, 0xcfc4a8); g.cyl(0, 6.9, hd + 0.3, 0.55, 0.55, 0.1, 0xf0ead8, { rx: Math.PI / 2 }, 20).box(0, 7.03, hd + 0.37, 0.05, 0.36, 0.02, I).box(0.1, 6.9, hd + 0.37, 0.26, 0.05, 0.02, I); break; }
         if (v !== 1) for (const x of [-wx, wx]) shutters(x, 1.7, c); if (v !== 2) flowers(-wx, 1.7);
         if (b.roof === 'gable' && b.floors === 1 && w > 9.5) { const x = hw * 0.45; r.use(MAT.paint).bx(x, h + 0.35, hd * 0.35, 1.5, 1.2, 1.4, b.color).use(MAT.shingle).gable(x, h + 1.5, hd * 0.35, 1.9, 0.6, 1.7, 0x5a4030); gl.box(x, h + 1, hd * 0.35 + 0.73, 0.75, 0.75, 0.04, 0xffffff); }
-        // A rocking chair waits on the porch
-        g.use(MAT.plank).box(wx, 0.5, hd + 1.1, 0.5, 0.05, 0.5, 0x7a5335).box(wx, 0.86, hd + 0.86, 0.5, 0.75, 0.05, 0x7a5335, { rx: -0.2 }); for (const s of [-1, 1]) g.box(wx + s * 0.24, 0.16, hd + 1.08, 0.05, 0.05, 0.85, D).box(wx + s * 0.24, 0.34, hd + 1.1, 0.04, 0.36, 0.04, D).box(wx + s * 0.26, 0.74, hd + 1.1, 0.05, 0.04, 0.5, 0x7a5335);
         break;
       }
       case 'church': g.use(MAT.stone).bx(0, 0, hd + 0.5, 2.6, 0.14, 1, 0x9a9080); break;
@@ -545,6 +546,8 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
         g.use(MAT.plank); break;
       }
       case 'pianostool': case 'stool': { const y = b + (f.k === 'stool' ? 0.6 : 0.42); { const a = f.rot ?? 0, t = tuckOf(bd, f); x += Math.sin(a) * t; z += Math.cos(a) * t; } g.cyl(x, y, z, 0.18, 0.17, 0.05, f.k === 'stool' ? br : 0x5a1f22, {}, 14); if (f.k === 'stool') { for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.785, sx = Math.sin(a), cz = Math.cos(a); g.cyl(x + sx * 0.15, b + 0.29, z + cz * 0.15, 0.018, 0.022, 0.58, dk, { rx: -cz * 0.12, rz: sx * 0.12 }, 6); } g.cyl(x, b + 0.24, z, 0.17, 0.17, 0.025, dk, {}, 12); } else { g.cyl(x, b + 0.26, z, 0.03, 0.03, 0.3, dk, {}, 8); for (let i = 0; i < 3; i++) g.box(x + Math.sin(i * 2.1) * 0.1, b + 0.06, z + Math.cos(i * 2.1) * 0.1, 0.05, 0.06, 0.24, dk, { ry: i * 2.1 }); } break; }
+      case 'gclock': scan(g, 'vintage_grandfather_clock_01', x, b, z, { h, ry: x < 0 ? Math.PI / 2 : -Math.PI / 2 }); break;
+      case 'column': { const t = ceiling(bd); g.use(MAT.plank).bx(x, b, z, 0.2, t - b, 0.2, 0x4a3022).bx(x, b, z, 0.28, 0.3, 0.28, 0x3a251a).bx(x, t - 0.5, z, 0.27, 0.1, 0.27, 0x3a251a); for (const e of [-1, 1]) g.box(x + e * 0.27, t - 0.42, z, 0.1, 0.72, 0.12, 0x4a3022, { rz: -e * 0.8 }); break; }
       case 'cell': g.bx(x, h - 0.1, z, w, 0.1, d, 0x3a3d40); for (let i = 0; i <= 10; i++) { const o = -w / 2 + (i * w) / 10; g.bx(x + o, b, z + d / 2, 0.05, h - 0.2, 0.05, 0x3a3d40).bx(x + w / 2, b, z + o, 0.05, h - 0.2, 0.05, 0x3a3d40); } g.bx(x - 0.4, 0.4, z - d / 2 + 0.4, 1.8, 0.1, 0.7, br); break;
       case 'trough': g.bx(x, b, z, w, h - 0.2, d, dk).bx(x, h - 0.12, z, w * 0.8, 0.04, d * 0.92, 0x4a7a80); break;
       case 'post': g.bx(x, b, z, w, h, d, dk); if (x > 0) g.bx(0, h - 0.25, z, Math.abs(x) * 2 + 0.6, 0.35, 0.4, dk); break;
@@ -564,8 +567,8 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
     const wheel = (x: number, wy: number, z: number, rad: number) => { g.cyl(x, wy, z, rad, rad, 0.08, D, { rz: Math.PI / 2 }, 12).cyl(x, wy, z, rad * 0.72, rad * 0.72, 0.1, 0xa98a62, { rz: Math.PI / 2 }, 12).cyl(x, wy, z, 0.12, 0.12, 0.2, D, { rz: Math.PI / 2 }); };
     switch (p.k) {
       case 'barrel': barrel(g, 0, 0, 0, 0.42, 1.08, [0x7a5c3e, 0x6a523a, 0x84683f][Math.floor(hash2(p.x, p.z, 3) * 3)]!); g.use(MAT.plank); break;
-      case 'crate': g.bx(0, 0, 0, 1, 0.95, 1, 0x9a7446).bx(0, 0.4, 0, 1.04, 0.14, 1.04, D); break;
-      case 'cratestack': g.bx(-0.45, 0, 0, 0.95, 0.95, 1.3, 0x9a7446).bx(0.5, 0, 0.1, 0.9, 0.95, 1.2, 0x8a6840, { ry: 0.1 }).bx(0, 0.95, 0, 1.1, 0.95, 1.1, 0xa07c4c, { ry: 0.3 }).bx(0, 1.35, 0, 1.14, 0.12, 1.14, D, { ry: 0.3 }); break;
+      case 'crate': if (crates(g, 0, 0, 0, 1, 0.94, 1, Math.round(p.x + p.z))) break; g.bx(0, 0, 0, 1, 0.95, 1, 0x9a7446).bx(0, 0.4, 0, 1.04, 0.14, 1.04, D); break;
+      case 'cratestack': if (crates(g, -0.45, 0, 0, 0.95, 0.94, 1.3, 1) && crates(g, 0.5, 0, 0.1, 0.9, 0.94, 1.2, 2, 0.1) && crates(g, 0, 0.94, 0, 1.05, 0.9, 1.1, 3, 0.3)) break; g.bx(-0.45, 0, 0, 0.95, 0.95, 1.3, 0x9a7446).bx(0.5, 0, 0.1, 0.9, 0.95, 1.2, 0x8a6840, { ry: 0.1 }).bx(0, 0.95, 0, 1.1, 0.95, 1.1, 0xa07c4c, { ry: 0.3 }).bx(0, 1.35, 0, 1.14, 0.12, 1.14, D, { ry: 0.3 }); break;
       case 'well': r.use(MAT.stone).cyl(0, 0.4, 0, 1.1, 1.2, 0.85, 0x8b8276, {}, 10); g.bx(-1, 0, 0, 0.16, 2.3, 0.16, D).bx(1, 0, 0, 0.16, 2.3, 0.16, D).box(0, 1.8, 0, 2, 0.14, 0.14, W); for (const s of [-1, 1]) g.box(0, 2.45, s * 0.42, 2.6, 0.08, 1.1, 0x6b4a35, { rx: s * 0.6 }); r.cyl(0, 0.84, 0, 0.85, 0.85, 0.02, 0x1c2a2c, {}, 10); break;
       case 'watertower': for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) g.bx(a * 1.3, 0, b * 1.3, 0.22, 5, 0.22, D, { rz: a * 0.03 }); g.box(0, 2.4, 1.3, 2.9, 0.12, 0.1, W, { rz: 0.7 }).box(0, 2.4, -1.3, 2.9, 0.12, 0.1, W, { rz: -0.7 }).bx(0, 5, 0, 3.4, 0.16, 3.4, W).cyl(0, 6.6, 0, 1.6, 1.7, 3, 0x9a7148, {}, 12).cyl(0, 5.8, 0, 1.73, 1.73, 0.1, I, {}, 12).cyl(0, 7.4, 0, 1.67, 1.67, 0.1, I, {}, 12).cyl(0, 8.7, 0, 0.1, 1.9, 1.2, 0x6b4a35, {}, 12); break;
       case 'wagon': g.bx(0, 0.75, 0, 1.4, 0.14, 2.9, W).bx(-0.7, 0.85, 0, 0.08, 0.5, 2.9, W).bx(0.7, 0.85, 0, 0.08, 0.5, 2.9, W).box(0, 0.55, 2.1, 0.09, 0.09, 1.8, D); for (const a of [-0.85, 0.85]) { spoke(a, 0.55, 0.95, 0.5); spoke(a, 0.62, -0.95, 0.6); } r.use(MAT.cloth).cyl(0, 1.35, 0, 0.78, 0.78, 2.7, 0xe6dabc, { rx: Math.PI / 2 }, 10); break;
@@ -573,7 +576,7 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
       case 'hay': r.use(MAT.straw).bx(0, 0, 0, 1.4, 0.55, 0.9, 0xc9a24a).bx(0.1, 0.55, 0, 1.1, 0.5, 0.85, 0xbd9642, { ry: 0.3 }); break;
       case 'lamp': g.bx(0, 0, 0, 0.13, 3, 0.13, D).box(0.25, 2.95, 0, 0.6, 0.08, 0.08, D).cyl(0.5, 2.88, 0, 0.03, 0.15, 0.1, I, {}, 6); gl.cyl(0.5, 2.68, 0, 0.1, 0.08, 0.26, 0xffffff, {}, 6); this.sink.lamps.push(new THREE.Vector3(0.5, 2.65, 0).applyMatrix4(m)); break;
       case 'board': g.bx(-0.7, 0, 0, 0.12, 2.2, 0.12, D).bx(0.7, 0, 0, 0.12, 2.2, 0.12, D).bx(0, 0.9, 0, 1.5, 1.1, 0.08, W).box(0, 2.15, 0.05, 1.9, 0.08, 0.5, 0x6b4a35, { rx: 0.2 }); for (const [a, b, c] of [[-0.45, 1.55, 0.05], [0, 1.35, -0.06], [0.42, 1.6, 0.03], [0.35, 1.15, 0.08], [-0.4, 1.12, -0.04]] as const) r.box(a, b, 0.06, 0.32, 0.4, 0.02, 0xe6d6b2, { rz: c }); break;
-      case 'campfire': for (let i = 0; i < 8; i++) r.ico(Math.sin(i * 0.785) * 0.55, 0.08, Math.cos(i * 0.785) * 0.55, 0.17, 0.14, 0.17, 0x7a7268, { ry: i }); for (let i = 0; i < 3; i++) g.cyl(0, 0.16, 0, 0.06, 0.07, 0.85, D, { rz: 1.3, ry: i * 1.05 }, 6); this.sink.fires.push(new THREE.Vector3(p.x, y + 0.25, p.z)); break;
+      case 'campfire': if (!scan(g, 'stone_fire_pit', 0, -0.02, 0, { s: [1.3, 0.3, 1.3] })) for (let i = 0; i < 8; i++) r.ico(Math.sin(i * 0.785) * 0.55, 0.08, Math.cos(i * 0.785) * 0.55, 0.17, 0.14, 0.17, 0x7a7268, { ry: i }); for (let i = 0; i < 3; i++) g.cyl(0, 0.16, 0, 0.06, 0.07, 0.85, D, { rz: 1.3, ry: i * 1.05 }, 6); this.sink.fires.push(new THREE.Vector3(p.x, y + 0.25, p.z)); break;
       case 'tent': r.use(MAT.cloth).gable(0, 0, 0, 2.3, 1.7, 2.6, 0xcbbd98).gable(0, 0, 1.31, 1.1, 1.3, 0.04, 0x3a332a); break;
       case 'grave': r.use(MAT.stone).bx(0, 0, 0, 0.55, 0.75, 0.13, 0x8f8a80).cyl(0, 0.75, 0, 0.275, 0.275, 0.13, 0x8f8a80, { rx: Math.PI / 2 }, 10).bx(0, 0, 0.75, 0.7, 0.1, 1.4, 0x7a6248); break;
       case 'headframe': for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) g.box(a * 1.5, 4.5, b * 1.5, 0.3, 9.2, 0.3, D, { rz: a * 0.11, rx: -b * 0.11 }); for (const q of [2.5, 5, 7.5]) g.box(0, q, 1.6 - q * 0.1, 3.8 - q * 0.22, 0.2, 0.2, W).box(0, q, -1.6 + q * 0.1, 3.8 - q * 0.22, 0.2, 0.2, W); g.bx(0, 9, 0, 2.4, 0.2, 2.4, W); wheel(0, 9.9, 0, 1); r.cyl(0, 0.1, 0, 1.5, 1.5, 0.2, 0x15110e, {}, 10); break;
@@ -585,8 +588,8 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
       case 'tower': for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) g.bx(a * 1.1, 0, b * 1.1, 0.24, 7.6, 0.24, D); g.bx(0, 5, 0, 3, 0.16, 3, W); for (const s of [-1, 1]) g.bx(s * 1.45, 5.1, 0, 0.1, 1, 3, W).bx(0, 5.1, s * 1.45, 3, 1, 0.1, W); g.cyl(0, 8.1, 0, 0.1, 2.4, 1.1, 0x4a4f50, { ry: Math.PI / 4 }, 4); gl.cyl(0, 7, 0, 0.18, 0.14, 0.4, 0xffffff); this.sink.lamps.push(new THREE.Vector3(p.x, y + 6.9, p.z)); break;
       case 'boat': g.ell(0, 0.4, 0, 0.75, 0.42, 1.9, W, {}, 8).box(0, 0.8, 0, 0.12, 0.1, 3.5, D); break;
       case 'garden': for (let i = 0; i < 4; i++) { r.bx(-2.4 + i * 1.6, 0, 0, 1, 0.12, 5.4, 0x5b3f2a); for (let k = 0; k < 6; k++) r.ico(-2.4 + i * 1.6, 0.26, -2.3 + k * 0.92, 0.26, 0.24, 0.26, i % 2 ? 0x6a8a3a : 0x84953f, { ry: k }).ico(-2.2 + i * 1.6, 0.2, -2.1 + k * 0.92, 0.12, 0.11, 0.12, i % 2 ? 0xc96a2a : 0x7a9a4a); } break;
-      case 'bench': g.bx(0, 0.42, 0, 1.6, 0.06, 0.42, W).box(0, 0.72, -0.2, 1.6, 0.14, 0.04, W, { rx: -0.12 }).box(0, 0.9, -0.23, 1.6, 0.1, 0.04, W, { rx: -0.12 }); for (const s of [-1, 1]) g.bx(s * 0.68, 0, 0.14, 0.07, 0.44, 0.07, D).bx(s * 0.68, 0, -0.17, 0.07, 0.95, 0.07, D, { rx: -0.06 }); break;
-      case 'rainbarrel': g.cyl(0, 0.3, 0, 0.44, 0.36, 0.6, W, {}, 14).cyl(0, 0.86, 0, 0.37, 0.44, 0.54, W, {}, 14).cyl(0, 0.3, 0, 0.445, 0.43, 0.05, I, {}, 14).cyl(0, 0.85, 0, 0.445, 0.445, 0.05, I, {}, 14); r.cyl(0, 1.1, 0, 0.33, 0.33, 0.02, 0x4a7a80, {}, 14); g.box(0.1, 2, -0.3, 0.09, 1.8, 0.09, D); break;
+      case 'bench': if (scan(g, 'painted_wooden_bench', 0, 0, 0, { s: [1.6, 0.92, 0.5], tint: 0xb08a6a })) break; g.bx(0, 0.42, 0, 1.6, 0.06, 0.42, W).box(0, 0.72, -0.2, 1.6, 0.14, 0.04, W, { rx: -0.12 }).box(0, 0.9, -0.23, 1.6, 0.1, 0.04, W, { rx: -0.12 }); for (const s of [-1, 1]) g.bx(s * 0.68, 0, 0.14, 0.07, 0.44, 0.07, D).bx(s * 0.68, 0, -0.17, 0.07, 0.95, 0.07, D, { rx: -0.06 }); break;
+      case 'rainbarrel': if (scan(g, 'wine_barrel_01', 0, 0, 0, { s: [0.88, 1.12, 0.88] })) { r.cyl(0, 1.115, 0, 0.35, 0.35, 0.012, 0x31444a, {}, 18); g.use(MAT.tin).box(0.1, 2, -0.3, 0.09, 1.8, 0.09, 0x7f786c).use(MAT.plank); break; } g.cyl(0, 0.3, 0, 0.44, 0.36, 0.6, W, {}, 14).cyl(0, 0.86, 0, 0.37, 0.44, 0.54, W, {}, 14).cyl(0, 0.3, 0, 0.445, 0.43, 0.05, I, {}, 14).cyl(0, 0.85, 0, 0.445, 0.445, 0.05, I, {}, 14); r.cyl(0, 1.1, 0, 0.33, 0.33, 0.02, 0x4a7a80, {}, 14); g.box(0.1, 2, -0.3, 0.09, 1.8, 0.09, D); break;
       case 'windmill': for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) g.box(a * 0.72, 4.2, b * 0.72, 0.12, 8.5, 0.12, W, { rz: a * 0.12, rx: -b * 0.12 }); for (let i = 0; i < 4; i++) { const q = 1.3 + i * 1.9, ww = 2.5 - i * 0.46; for (const s of [-1, 1]) g.box(0, q, s * ww / 2, ww, 0.07, 0.07, W).box(s * ww / 2, q, 0, 0.07, 0.07, ww, W).box(0, q + 0.9, s * (ww - 0.22) / 2, Math.hypot(ww, 1.8), 0.05, 0.05, D, { rz: s * 0.7 }); } r.box(0, 8.6, -0.9, 0.05, 0.7, 1.2, 0x9aa0a2).box(0, 8.6, 0.1, 0.12, 0.14, 1.6, I); this.addVane(new THREE.Vector3(0, 8.6, 0.95).applyMatrix4(m), p.rot); break;
       case 'appletree': g.cyl(0, 0.85, 0, 0.13, 0.2, 1.8, 0x6a5038, { rz: 0.05 }, 8).cyl(0.35, 1.85, 0.05, 0.06, 0.1, 1, 0x6a5038, { rz: -0.8 }, 6).cyl(-0.3, 1.9, 0, 0.06, 0.1, 0.9, 0x6a5038, { rz: 0.8 }, 6); r.ico(0, 2.75, 0, 1.25, 0.95, 1.2, 0x6f8a3f).ico(0.75, 2.4, 0.3, 0.8, 0.65, 0.8, 0x7d9a48).ico(-0.75, 2.45, -0.2, 0.85, 0.68, 0.8, 0x648038); for (let i = 0; i < 16; i++) { const a = i * 2.4, q = 0.9 + (i % 4) * 0.12; r.ico(Math.sin(a) * q * 1.15, 2.15 + (i % 5) * 0.24, Math.cos(a) * q * 1.1, 0.075, 0.075, 0.075, i % 3 ? 0xb8402c : 0xd3a03c); } break;
       case 'scarecrow': g.bx(0, 0, 0, 0.09, 1.9, 0.09, D).box(0, 1.4, 0, 1.5, 0.07, 0.07, D); r.use(MAT.cloth).box(0, 1.2, 0, 0.46, 0.62, 0.22, 0x7a4a34).box(0.45, 1.4, 0, 0.55, 0.18, 0.16, 0x7a4a34, { rz: -0.08 }).box(-0.45, 1.4, 0, 0.55, 0.18, 0.16, 0x7a4a34, { rz: 0.08 }).ell(0, 1.75, 0, 0.14, 0.17, 0.14, 0xd8c59a, {}, 9).cyl(0, 1.87, 0, 0.3, 0.3, 0.03, 0xb08a4a, {}, 12).cyl(0, 1.96, 0, 0.11, 0.15, 0.17, 0xb08a4a, {}, 10); break;
@@ -706,7 +709,7 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
   }
   setQuality(q: Quality) { this.q = q; this.cropNear = q.crop; this.uView.value = q.view; this.uWater.value = q.water; veg.uLod.value.set(q.tree[0], 9, q.tree[1], 26); veg.uLow.value = q.tree[1] * 0.72; veg.uStreet.value.set(q.street, 9); this.meadow.setLevel(q.grass); this.boost = 40; }
   private lampGlow() {
-    this.glow = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ map: glowTexture(), color: 0xffb45a, size: 3.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+    this.glow = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ map: glowTexture(), color: 0xffbe78, size: 2.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
     this.glow.frustumCulled = false; this.group.add(this.glow);
   }
   /** Counts for the developer view and the performance notes. */
@@ -760,12 +763,12 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
     wind.value = t;
     // The rooms around the player, nearest first: this is what keeps sky and sun out of them
     const day = 1 - night, near = [...this.interiors.keys()].map((id) => { const b = buildingById(id); return { b, d: id === inside ? -1 : dist2(b.x, b.z, px, pz) }; }).sort((a, b) => a.d - b.d);
-    for (let i = 0; i < 4; i++) { const q = near[i]?.b; if (!q) { setRoom(i); continue; } const y = this.y(q.x, q.z), barn = openRoof(q); setRoom(i, roomBox(q), y - 0.5, y + (barn ? q.h + q.w * 0.3 : q.h), q.kind === 'mine' ? 0.06 : barn ? 0.3 + day * 0.2 : 0.1, lerp(barn ? 0.3 : 0.62, barn ? 0.12 : 0.2, day)); if (!i && this.lit !== q.id) this.windows(q, y); }
-    light.uFill.value.setRGB(1, lerp(0.74, 0.86, day), lerp(0.46, 0.68, day));
+    for (let i = 0; i < 4; i++) { const q = near[i]?.b; if (!q) { setRoom(i); continue; } const y = this.y(q.x, q.z), barn = openRoof(q); setRoom(i, roomBox(q), y - 0.5, y + (barn ? q.h + q.w * 0.3 : q.h), q.kind === 'mine' ? 0.06 : barn ? 0.3 + day * 0.2 : 0.1, lerp(barn ? 0.2 : 0.34, barn ? 0.1 : 0.14, day)); if (!i && this.lit !== q.id) this.windows(q, y); }
+    light.uFill.value.setRGB(1, lerp(0.8, 0.9, day), lerp(0.58, 0.78, day));
     this.pane.opacity = lerp(0.2, 0.55, night); this.pane.emissiveIntensity = night * 0.7; this.pane.color.setRGB(lerp(0.28, 0.1, night), lerp(0.34, 0.1, night), lerp(0.36, 0.1, night));
     this.vanes.forEach((v, i) => (v.rotation.z = -t * (0.8 + i * 0.13)));
     this.meadow.update(px, pz); this.uNight.value = night; this.uLate.value = hour > 12 ? lerp(1, 0.42, clamp((hour - 20) / 4, 0, 1)) : hour < 4.5 ? lerp(0.42, 0.1, clamp(hour / 2, 0, 1)) : lerp(0.1, 0.8, clamp((hour - 4.5) / 1.4, 0, 1));
-    (this.glow.material as THREE.PointsMaterial).opacity = night * 0.85;
+    (this.glow.material as THREE.PointsMaterial).opacity = night * 0.6;
   }
 }
 /** The county map painted from the same terrain, roads and buildings as the world: 1 px = 2 m. */

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MAT } from './material';
+import type { Pile } from './scans';
 export { MAT, surfaceMaterial } from './material';
 
 const cache = new Map<string, THREE.BufferGeometry>();
@@ -27,6 +28,10 @@ export class Geo {
   weather: { ground: number; eave: number } | undefined; private w: number[] = [];
   /** Paper labels keep the texture coordinates they were made with. */
   keepUv = false;
+  /** Scanned objects standing among what is built here. */
+  pile: Pile | undefined;
+  /** Seen only from afar: scanned objects are replaced by simple shapes. */
+  far = false;
   get empty() { return this.p.length === 0; }
   use(m: number) { this.mat = m; return this; }
   private add(g: THREE.BufferGeometry, x: number, y: number, z: number, sx: number, sy: number, sz: number, color: Col, t: Tf = {}) {
