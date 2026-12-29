@@ -24,6 +24,9 @@ function start() {
 }
 const layer = (tiles: Tile[], size: number, kind: Kind, cover: boolean, cells?: number[]) => new Promise<Uint8Array<ArrayBuffer>>((ok) => { if (!pool) start(); const job: Job = { id: ++ids, tiles, size, kind, cover, cells }, r = { ok, job }; if (!pool!.length) { self1(r); return; } wait.set(job.id, r); pool![next++ % pool!.length]!.postMessage(job); });
 export interface Photos { name: string; size: number; layers: Tile[][]; normal?: boolean; repeat?: boolean; cover?: boolean; /** One plain picture instead of a stack. */ flat?: boolean; cells?: number[] }
+const live = new Set<THREE.Texture>();
+/** After a lost graphics context: these pictures are gone and the page has no copy, so nothing tries to send them again. New ones are read. */
+export function forget() { for (const t of live) (t as { version: number }).version = 0; }
 /** Pictures as one array texture with every level of detail, compressed for the card. */
 export async function photos(o: Photos): Promise<THREE.Texture> {
   const kind: Kind = o.normal ? (can.bc5 ? 'bc5' : 'rg') : can.bc7 ? 'bc7' : 'rgba', n = o.layers.length, L: { data: Uint8Array<ArrayBuffer>; width: number; height: number }[] = [], at: number[] = []; let sum = 0;
@@ -36,6 +39,7 @@ export async function photos(o: Photos): Promise<THREE.Texture> {
   else { const q = new THREE.DataArrayTexture(L[0]!.data, o.size, o.size, n); if (kind === 'rg') { q.format = THREE.RGFormat; q.unpackAlignment = 1; } q.generateMipmaps = true; t = q; }
   if (!o.normal) t.colorSpace = THREE.SRGBColorSpace;
   t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = o.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = can.aniso; t.flipY = false; t.needsUpdate = true; photoStats.bytes.set(o.name, sum * n);
+  live.add(t); t.addEventListener('dispose', () => live.delete(t));
   // Once the card has them, the page lets go of its copy
   t.onUpdate = () => { for (const m of L) (m as { data: Uint8Array | null }).data = null; const im = t.image as { data?: unknown }; if (im && 'data' in im) im.data = null; };
   return t;

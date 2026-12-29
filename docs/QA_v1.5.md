@@ -90,6 +90,7 @@ Same place, hour, camera and level (High, 1280 × 720). The 1.4 pictures were ta
 | 7 | Eyes were a bright, flat blue | The picture of the iris was used without shade |
 | 8 | Lone crumbs of cloud hung in the sky | Clouds began at the faintest cover |
 | 9 | Low was up to 1.6 times slower than in 1.4 in the software renderer | Distant people and scanned objects had no lighter mesh |
+| 10 | After a lost and restored graphics context (a driver restart) people, objects, light of the sky and clouds stayed black | Released pictures were sent again without data, and maps that are drawn once were not drawn again |
 
 The waiting times of the browser checks were raised from 12 to 40 seconds, because this version is slower to draw in software. One check looked for the setting "Ambient" and found the new "Ambient occlusion"; it now looks at what is visible.
 

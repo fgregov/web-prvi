@@ -92,9 +92,14 @@ export class Air {
   private lut = target(256, 160, { wrapS: THREE.RepeatWrapping }); private wx: THREE.WebGLRenderTarget; private n3: THREE.WebGL3DRenderTarget; private domes: THREE.WebGLRenderTarget[] = [];
   private sky = new Pass(SKY, air as unknown as Record<string, THREE.IUniform>); private cloud: Pass | undefined; private key = ''; private tile = 0; private size = 0; private made = false; private readonly own = { uN3: { value: null as THREE.Texture | null }, uLitC: { value: new THREE.Color() }, uLitM: { value: new THREE.Color() }, uSeed: { value: 0 }, uAcc: { value: 1 }, uLast: { value: null as THREE.Texture | null } };
   constructor(private readonly r: THREE.WebGLRenderer) {
-    this.wx = target(512, 512, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }); const w = new Pass(WX, {}); w.run(r, this.wx); w.dispose(); air.uWx.value = this.wx.texture;
-    const N = 64; this.n3 = new THREE.WebGL3DRenderTarget(N, N, N, { depthBuffer: false }); const t = this.n3.texture; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.format = THREE.RGBAFormat;
-    const z = { value: 0 }, p = new Pass(NOISE3, { uZ: z }); for (let i = 0; i < N; i++) { z.value = (i + 0.5) / N; p.run3(r, this.n3, i); } p.dispose(); r.setRenderTarget(null); this.own.uN3.value = t; air.uSky.value = this.lut.texture;
+    this.wx = target(512, 512, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }); air.uWx.value = this.wx.texture;
+    this.n3 = new THREE.WebGL3DRenderTarget(64, 64, 64, { depthBuffer: false }); const t = this.n3.texture; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.format = THREE.RGBAFormat;
+    this.own.uN3.value = t; air.uSky.value = this.lut.texture; this.noise();
+  }
+  /** Draws the maps the clouds are made from; once at the start and again after a lost graphics context. */
+  private noise() {
+    const r = this.r, w = new Pass(WX, {}), z = { value: 0 }, p = new Pass(NOISE3, { uZ: z }), N = 64; w.run(r, this.wx); w.dispose();
+    for (let i = 0; i < N; i++) { z.value = (i + 0.5) / N; p.run3(r, this.n3, i); } p.dispose(); r.setRenderTarget(null);
   }
   /** Size of the picture of the clouds and the number of steps through them. */
   quality(size: number, steps: number, light: number) {
@@ -134,8 +139,8 @@ export class Air {
   }
   /** The one before, the newest, and the one that is being drawn. */
   private flip() { this.domes.push(this.domes.shift()!); air.uDome0.value = this.domes[0]!.texture; air.uDome.value = this.domes[1]!.texture; }
-  /** Forgets what was drawn: after a jump in time or a lost graphics context. */
-  stale() { this.made = false; this.key = ''; }
+  /** Draws everything anew after a lost graphics context. */
+  restore() { this.noise(); this.made = false; this.key = ''; }
 }
 /** Sky, sun, moon in its phase, stars and the picture of the clouds, for the dome and for reflections. */
 export function skyMaterial(): THREE.ShaderMaterial {

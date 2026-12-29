@@ -20,7 +20,7 @@ import { loadFlora } from './flora';
 import { loadScans } from './scans';
 import { light, loadSurfaces, veg } from './material';
 import { B, loadPeople } from './people';
-import { probe } from './photos';
+import { forget, probe } from './photos';
 import { Air, air, skyMaterial } from './air';
 import { haze, Post, screen } from './post';
 import { WORLD } from '../world/worldDefinition';
@@ -94,7 +94,7 @@ export class SceneRenderer {
   private scanned: 256 | 512 | 1024 = 512;
   async load(k: QualityName, g: Graphics = plainGraphics()) { probe(this.three); const q = tuned(k, g); this.scanned = scanSize(k, q.tex); this.surf = q.tex; this.skin = q.people; await Promise.all([loadSurfaces(q.tex), loadFlora((q.tex * 4) as 1024 | 2048 | 4096), loadScans(scanSize(k, q.tex)), loadPeople(q.people), loadAnimals(q.people)]); this.world.woods.bake(this.three); }
   /** After the graphics driver has thrown everything away: textures whose pixels were not kept in memory are read again. */
-  restore() { void Promise.all([loadSurfaces(this.q.tex), loadFlora((this.q.tex * 4) as 1024 | 2048 | 4096), loadScans(this.scanned)]).then(() => this.world.woods.bake(this.three)); }
+  restore(): Promise<void> { forget(); this.air.restore(); this.post.reset(true); this.envKey = ''; this.pmrem = undefined; for (const l of this.suns) l.shadow.needsUpdate = true; return Promise.all([loadSurfaces(this.q.tex), loadFlora((this.q.tex * 4) as 1024 | 2048 | 4096), loadScans(this.scanned), loadPeople(this.q.people), loadAnimals(this.q.people)]).then(() => this.world.woods.bake(this.three)); }
   setQuality(k: QualityName, g: Graphics = plainGraphics()) {
     this.q = tuned(k, g); this.world.setQuality(this.q);
     this.three.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[k].ratio) * g.scale);
