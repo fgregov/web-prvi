@@ -216,7 +216,7 @@ export class SceneRenderer {
     if (this.night > 0.15) add(this.world.lamps, 15 * this.night);
     src.sort((x, y) => x.d - y.d);
     this.lights.forEach((l, i) => { const s = i < this.q.lights ? src[i] : undefined; if (!s) { l.intensity = 0; return; } l.position.copy(s.p); l.position.y += s.f ? 0.6 : -0.05; l.intensity = s.f ? (8 + Math.sin(this.t * 11) * 1.4 + Math.sin(this.t * 17)) * (0.35 + this.night) : s.k * (1 + Math.sin(this.t * 7 + i * 2) * 0.02); });
-    this.lights.forEach((l, i) => { this.post.s.uL.value[i]!.set(l.position.x, l.position.y, l.position.z, l.intensity > 0 ? 0.012 * (1 - this.roomK * 0.72) : 0); this.post.s.uLC.value[i]!.copy(l.color).multiplyScalar(l.intensity); });
+    this.lights.forEach((l, i) => { this.post.s.uL.value[i]!.set(l.position.x, l.position.y, l.position.z, l.intensity > 0 ? 0.012 * (1 - this.roomK * 0.86) : 0); this.post.s.uLC.value[i]!.copy(l.color).multiplyScalar(l.intensity); });
     light.uWet.value += ((wt === 'rain' ? 1 : 0) - light.uWet.value) * 0.01;
     this.reflect();
   }
