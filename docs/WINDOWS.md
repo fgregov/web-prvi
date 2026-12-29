@@ -1,23 +1,27 @@
-# Dust & Oath for Windows
+# The Last Frontier for Windows
 
 The Windows version is the browser game in its own window. Code, story, map and save format are the same; there is no second version to maintain.
 
+## The new name
+
+Up to version 1.5 the game was called *Dust & Oath: Ravenwash County*. The setup of 1.6 finds an installation of 1.5, updates it in its folder and replaces the old shortcuts and program file. Saves and settings stay where they were, in `%APPDATA%\Dust and Oath`: that folder keeps its name on purpose, so that nothing has to be moved.
+
 ## Install
 
-1. Run `DustAndOath-Setup-v1.5-x64.exe`.
-2. Choose a folder. The suggestion is `%LOCALAPPDATA%\Programs\Dust and Oath`, which needs no administrator rights.
+1. Run `TheLastFrontier-Setup-v1.6-x64.exe`.
+2. Choose a folder. The suggestion is `%LOCALAPPDATA%\Programs\The Last Frontier`, which needs no administrator rights.
 3. Choose the shortcuts: Start Menu (on) and desktop (off).
 
 The setup installs the game for your account only. It adds no services, drivers, start-up entries or other programs, and downloads nothing.
 
-**Portable version:** unpack `DustAndOath-Portable-v1.5-x64.zip` and run `DustAndOath.exe` in the folder. All files in the folder are needed; the `.exe` does not run alone. Saves still go to your Windows profile, not to the folder, so a USB stick does not carry them. Use Export for that.
+**Portable version:** unpack `TheLastFrontier-Portable-v1.6-x64.zip` and run `TheLastFrontier.exe` in the folder. All files in the folder are needed; the `.exe` does not run alone. Saves still go to your Windows profile, not to the folder, so a USB stick does not carry them. Use Export for that.
 
 ## This build is not signed
 
 There is no code-signing certificate, so Windows may show a notice about an unknown publisher. Check that your file is the one that was built before you decide: compare its SHA-256 sum with `SHA256SUMS.txt`.
 
 ```powershell
-Get-FileHash .\DustAndOath-Setup-v1.5-x64.exe -Algorithm SHA256
+Get-FileHash .\TheLastFrontier-Setup-v1.6-x64.exe -Algorithm SHA256
 ```
 
 Leave your antivirus program on. If it objects, do not run the file and report it.
@@ -49,7 +53,7 @@ Files in `%APPDATA%\Dust and Oath\saves`: `auto.json`, `slot1.json`, `slot2.json
 
 **Update:** run the new setup. It replaces the program and leaves the saves.
 
-**Uninstall:** Windows Settings → Apps, or *Uninstall Dust and Oath* in the program folder. Saves stay. A separate choice, off by default and with its own question, deletes them.
+**Uninstall:** Windows Settings → Apps, or *Uninstall The Last Frontier* in the program folder. Saves stay. A separate choice, off by default and with its own question, deletes them.
 
 ## If something goes wrong
 
@@ -68,7 +72,7 @@ npm run build:windows:portable
 npm run e2e:desktop               # checks the shell with Electron on this machine
 ```
 
-The first build downloads Electron and NSIS. To sign the files with your own certificate, sign `DustAndOath.exe` and the finished setup with `signtool` in your release process.
+The first build downloads Electron and NSIS. To sign the files with your own certificate, sign `TheLastFrontier.exe` and the finished setup with `signtool` in your release process.
 
 | File | Purpose |
 |---|---|

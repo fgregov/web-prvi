@@ -413,7 +413,7 @@ export class SceneRenderer {
     this.roomK += ((inside && !openRoof(inside) ? 1 : 0) - this.roomK) * (this.first ? 1 : damp(calm ? 40 : 6, dt)); const ik = this.roomK * (1 - rk);
     // Close enough to read the back of his coat; it falls back a little when he runs and more when the horse does
     const pace = calm ? 0 : clamp((sp - 2.5) / 3, 0, 1); this.paceK += (pace - this.paceK) * damp(2.2, dt); const horseK = calm ? 0 : clamp((sp - 6) / 7, 0, 1.1);
-    const D = this.camSet.dist, want = cs.aim ? lerp(1.75, 3.1, rk) : lerp(lerp(Math.min(3.3, D - (inside ? 0.2 : 0) + this.paceK * 0.35), Math.min(D, 2.2) * 0.9, ik), D * 1.72 + horseK * 1.35, rk);
+    const D = this.camSet.dist, want = cs.aim ? lerp(1.75, 3.1, rk) : lerp(lerp(Math.min(3.2, D - (inside ? 0.2 : 0) + this.paceK * 0.35), Math.min(D, 2.2) * 0.9, ik), D * 1.72 + horseK * 1.35, rk);
     const pitch = cs.pitch, roof = inside ? this.w.terrain.height(inside.x, inside.z) + (openRoof(inside) ? inside.h - 0.2 : ceiling(inside)) - 0.3 : 1e9;
     this.sideK += ((cs.aim ? 0.55 : lerp(lerp(0.52, 0.45, ik), 0.55, rk)) - this.sideK) * (this.first ? 1 : damp(7, dt)); const side = this.sideK, step = calm || rk > 0.5 ? 0 : this.player.phase * Math.PI * 2, bob = calm ? 0 : rk > 0.5 ? (g.horse().type ? Math.sin(g.gaitPhase * Math.PI * 2) * 0.022 * clamp(sp / 8, 0, 1) : 0) : -Math.cos(step * 2) * 0.012 * clamp(sp / 3, 0, 1.4), py = Math.min(roof, y + lerp(1.62, 2.3, rk) + bob);
     const cy = Math.cos(cs.yaw), sy = Math.sin(cs.yaw), cp = Math.cos(pitch), spc = Math.sin(pitch);

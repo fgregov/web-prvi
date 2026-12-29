@@ -2,7 +2,7 @@ import type { Roads } from './roads';
 import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../core/math';
 import { hash2, noise2 } from '../core/rng';
-import { FIELDS } from '../world/layout';
+import { BUILDINGS, doorYaw, FIELDS } from '../world/layout';
 import { regionMix } from '../world/outlands';
 import type { PlantKind, World } from '../world/World';
 
@@ -87,6 +87,14 @@ class Lattice {
   dispose() { this.mesh.geometry.dispose(); this.mesh.dispose(); }
 }
 export interface GrassLevel { /** Radius and spacing of modelled blades. */ blades: number; bladeStep: number; /** Radius and spacing of the tufts beyond them. */ tufts: number; step: number; flowers: boolean }
+/** Walls by cells of 16 m: half sizes along the axes and the side the door is on. */
+const WALLS = new Map<number, [x: number, z: number, hx: number, hz: number, fx: number, fz: number][]>(), cellOf = (x: number, z: number) => Math.floor(x / 16) * 4096 + Math.floor(z / 16);
+for (const b of BUILDINGS) { const y = doorYaw[b.door], fx = Math.round(Math.sin(y)), fz = Math.round(Math.cos(y)), hx = (fx ? b.d : b.w) / 2 + 0.14, hz = (fx ? b.w : b.d) / 2 + 0.14; for (let i = Math.floor((b.x - hx - 1) / 16); i <= Math.floor((b.x + hx + 1) / 16); i++) for (let j = Math.floor((b.z - hz - 1) / 16); j <= Math.floor((b.z + hz + 1) / 16); j++) { const k = i * 4096 + j; let l = WALLS.get(k); if (!l) WALLS.set(k, (l = [])); l.push([b.x, b.z, hx, hz, fx, fz]); } }
+/** 1 at the foot of a side or back wall, where nobody treads and the roof drips, fading to 0 within a metre. */
+export function wallFoot(x: number, z: number): number {
+  const l = WALLS.get(cellOf(x, z)); if (!l) return 0; let m = 0;
+  for (const [bx, bz, hx, hz, fx, fz] of l) { const dx = x - bx, dz = z - bz; if (dx * fx + dz * fz > (fx ? hx : hz)) continue; const qx = Math.abs(dx) - hx, qz = Math.abs(dz) - hz, d = Math.max(qx, qz); if (d > 0 && d < 0.95) m = Math.max(m, 1 - smooth(0.25, 0.95, d)); } return m;
+}
 /** Everything that covers the ground around the player: blades, four kinds of tuft, wild flowers and small stones. */
 export class Meadow {
   readonly group = new THREE.Group(); readonly press = new Press(); private l: Lattice[] = []; private b = new Float32Array(6);
@@ -96,7 +104,7 @@ export class Meadow {
   /** Fills a spot for a tuft; `kind` shifts where it likes to grow. */
   private grass = (kind: number, size: number, thin = 1) => (ix: number, iz: number, st: number, s: Spot): boolean => {
     const x = (s.x = (ix + hash2(ix, iz, 1 + kind * 10)) * st), z = (s.z = (iz + hash2(ix, iz, 2 + kind * 10)) * st);
-    const c = noise2(x / 5.2, z / 5.2, 31 + kind) * 0.55 + noise2(x / 17, z / 17, 33) * 0.6, r = hash2(ix, iz, 5 + kind * 10); if (c * 1.5 < 0.24 + r * 0.42 || !this.open(x, z)) return false; const g = shareAt(this.w, x, z)[0], p = this.w.poiAt(x, z, -10), want = (g * 1.15 + 0.1) * smooth(0.2, 0.62, c + g * 0.18) * (p ? 0.4 : 1) * thin; if (r > want) return false;
+    const c = noise2(x / 5.2, z / 5.2, 31 + kind) * 0.55 + noise2(x / 17, z / 17, 33) * 0.6, r = hash2(ix, iz, 5 + kind * 10), foot = wallFoot(x, z); if (foot ? this.w.col.floorAt(x, z) !== undefined : c * 1.5 < 0.24 + r * 0.42 || !this.open(x, z)) return false; const g = shareAt(this.w, x, z)[0], p = this.w.poiAt(x, z, -10), want = Math.max((g * 1.15 + 0.1) * smooth(0.2, 0.62, c + g * 0.18) * (p ? 0.4 : 1) * thin, foot * smooth(0.25, 0.6, c + 0.12) * 0.8); if (r > want) return false;
     const b = biomeAt(this.w, x, z, this.b), arid = b[1]! * 0.6 + b[4]!, k = hash2(ix, iz, 3 + kind * 10), wet = b[3]!, height = (0.62 + k * 0.62) * (0.72 + c * 0.55) * (1 + wet * 0.35 - arid * 0.25 - b[2]! * 0.12) * (p ? 0.7 : 1) * size;
     s.w = 0.78 + hash2(ix, iz, 7 + kind * 10) * 0.55 + (kind === 1 ? 0.25 : 0); s.h = height; s.rot = hash2(ix, iz, 4 + kind * 10) * 6.28;
     const n = noise2(x / 9, z / 9, 41); tone(b, clamp(1.05 + n * 1.15 + (hash2(ix, iz, 6) - 0.5) * 0.7 + arid * 0.35, 0.8, 2.9), s.tint); tone(b, clamp(2.5 + n * 0.8 + k * 0.9 + arid * 0.4 - wet * 0.6, 2, 4), s.tip); return true;

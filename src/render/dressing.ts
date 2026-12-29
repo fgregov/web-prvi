@@ -1,6 +1,6 @@
 import { hash2 } from '../core/rng';
 import type { Building } from '../world/layout';
-import type { Geo } from './geo';
+import { MAT, type Geo } from './geo';
 import { scan, type Put } from './scans';
 
 /** Wood of painted white originals after sixty years in this county. */
@@ -26,6 +26,19 @@ function group(kind: Building['kind'], r: number, k: (n: number) => number): Ite
 export function dressing(g: Geo, b: Building) {
   const k = (n: number) => hash2(Math.round(b.x * 3), Math.round(b.z * 3), 200 + n), hw = b.w / 2, clear = (b.doorW ?? 1.2) / 2 + 1; if (hw - clear < 1.5) return;
   for (const s of [-1, 1]) { if (k(s + 5) > 0.72) continue; const x = s * (clear + 0.6 + k(s + 9) * Math.max(0, hw - clear - 2.1)); for (const [id, dx, dz, y, o] of group(b.kind, k(s + 13), (n) => k(n + s * 7))) scan(g, id, x + s * dx, 0.1 + y, b.d / 2 + 0.52 + dz, o); }
+}
+/** What stands beside the front, round the corner of the porch and out of the way: grain, hay, a wheel waiting for the smith, wood to split. */
+export function yard(g: Geo, b: Building) {
+  const k = (n: number) => hash2(Math.round(b.x * 3), Math.round(b.z * 3), 260 + n), hw = b.w / 2, hd = b.d / 2, farm = b.kind === 'stable' || b.kind === 'shed' || b.kind === 'smithy', shop = ['store', 'warehouse', 'depot', 'bakery', 'inn', 'hotel', 'tavern', 'salon'].includes(b.kind);
+  const wheel = (x: number, z: number, r: number, s: number) => { g.use(MAT.plank); const n = 14, lean = 0.24; const at = (a: number, q: number): [number, number, number] => { const h = r + Math.cos(a) * q; return [x + s * (0.06 + (2 * r - h) * lean), h, z + Math.sin(a) * q]; }; for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * 6.2832; g.box(...at(a, r * 0.94), 0.055, 0.085, (6.2832 / n) * r * 0.98, 0x7a6248, { rx: a, rz: s * lean }); if (i % 2) g.box(...at(a, r * 0.5), 0.035, r * 0.86, 0.04, 0x84694c, { rx: a, rz: s * lean }); } g.box(...at(0, 0), 0.16, 0.17, 0.17, 0x5a4634, { rz: s * lean }); g.use(MAT.iron); for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * 6.2832; g.box(...at(a, r), 0.06, 0.012, (6.2832 / n) * r * 1.04, 0x4c423a, { rx: a, rz: s * lean }); } };
+  const sack = (x: number, y: number, z: number, ry: number, c: number, up: boolean) => { g.use(MAT.cloth); if (up) g.loft(x, y, z, [[0, 0.19, 0.16], [0.05, 0.23, 0.19], [0.3, 0.225, 0.185], [0.46, 0.18, 0.14], [0.54, 0.06, 0.05], [0.6, 0.1, 0.08], [0.63, 0.09, 0.06]], c, { ry }, 12); else g.loft(x, y, z, [[0, 0.28, 0.18], [0.05, 0.34, 0.23], [0.13, 0.35, 0.24], [0.2, 0.3, 0.2], [0.235, 0.19, 0.11]], c, { ry }, 12); };
+  const straw = (x: number, z: number, n: number, r: number) => { g.use(MAT.straw); for (let i = 0; i < n; i++) { const a = k(20 + i) * 6.28, q = Math.sqrt(k(50 + i)) * r; g.box(x + Math.sin(a) * q, 0.012 + (i % 3) * 0.006, z + Math.cos(a) * q, 0.2 + k(80 + i) * 0.22, 0.008, 0.035, 0xb39a5e, { ry: k(110 + i) * 6.28 }); } };
+  for (const s of [-1, 1]) {
+    const r = k(s + 1); if (r > (farm || shop ? 0.85 : 0.55)) continue; const x = s * (hw + 0.6), z = hd - 0.7 - k(s + 4) * Math.min(2, b.d * 0.2), q = k(s + 7);
+    if (farm) { if (q < 0.5) { g.use(MAT.straw).bx(x, 0, z, 0.52, 0.42, 0.92, 0xa88f56, { ry: 0.08 }).bx(x + s * 0.04, 0.42, z - 0.05, 0.5, 0.4, 0.88, 0xb09760, { ry: -0.12 }); for (const e of [-0.24, 0.24]) g.box(x, 0.21, z + e, 0.535, 0.43, 0.014, 0x6a5834, { ry: 0.08 }); straw(x + s * 0.2, z + 0.2, 26, 1); } else { wheel(s * (hw + 0.17), z, 0.55, s); scan(g, 'wooden_bucket_01', x, 0, z + 0.95, { h: 0.46, ry: q * 6 }); straw(x, z + 0.5, 14, 0.9); } }
+    else if (shop) { if (q < 0.45) { sack(x, 0, z, 0.2, 0xb8a47c, true); sack(x + s * 0.05, 0, z - 0.5, 1.2, 0xc0ac84, true); sack(x + s * 0.42, 0, z - 0.2, 1.5, 0xae9a72, false); sack(x + s * 0.4, 0.2, z - 0.22, 1.2, 0xbca880, false); } else if (q < 0.75) { crates(g, x + s * 0.05, 0, z - 0.2, 0.7, 0.9, 0.9, Math.round(q * 90), 0.06); scan(g, 'wine_barrel_01', x, 0, z + 0.72, { h: 0.86, ry: 1.3 }); } else { for (const [dx, dz, y] of [[0, 0, 0], [0.04, -0.72, 0], [0.02, -0.36, 0.84]] as const) scan(g, 'wine_barrel_01', x + s * dx, y, z + dz, { h: 0.84, ry: dz * 9 }); } }
+    else if (q < 0.4) { wheel(s * (hw + 0.17), z, 0.5, s); } else if (q < 0.75) { g.use(MAT.bark).cyl(x + s * 0.1, 0.2, z, 0.2, 0.23, 0.4, 0x7a6248, {}, 12).use(MAT.plank); for (let i = 0; i < 6; i++) g.box(x + (k(130 + i) - 0.5) * 1, 0.05, z + 0.5 + k(140 + i) * 0.8, 0.09, 0.09, 0.4, 0x9a7c56, { ry: k(150 + i) * 6 }); scan(g, 'wooden_axe_02', x + s * 0.1, 0.38, z, { rx: -0.35, ry: 1.2 }); } else scan(g, 'wooden_bucket_02', x, 0, z, { ry: 1 });
+  }
 }
 /** A stack of shipping crates filling a block of the given size. */
 export function crates(g: Geo, x: number, y: number, z: number, w: number, h: number, d: number, seed: number, ry = 0): boolean {

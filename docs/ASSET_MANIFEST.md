@@ -1,4 +1,4 @@
-# Asset manifest, version 1.5
+# Asset manifest, version 1.6
 
 Everything the game shows or plays is in the project and in the packages. Nothing is fetched from another server at any time.
 
@@ -8,23 +8,52 @@ Everything the game shows or plays is in the project and in the packages. Nothin
 |---|---|---|---|
 | `public/voice`: 5085 spoken lines in 72 packs, and `visemes.bin` with the lip shapes for each | 51.0 MB | Kokoro-82M v1.0, run offline (`tools/voice`). Lip shapes measured from the recordings by `tools/voice/visemes.py` | Model: Apache License 2.0. The voices are synthetic blends made for this game. No actor or other real person was recorded, imitated or cloned for it |
 | `public/music`: six piano pieces with their note lists | 5.9 MB | Composed and played by `tools/music/compose.py` | Project. No existing tune, score or recording was used |
-| `public/people`: eight bodies, eleven heads, six hats, hands, hair, with pictures of colour, relief and roughness (`cast.bin`, `body*`, `head*`, `hair*`, `relief*`, `hats`) | 21 MB with the horse | Pictures drawn with Higgsfield image models after the supplied cast sheets, turned into 3D scans with Trellis 2 on Higgsfield, then fitted to a clean face mesh, given UVs, bones, expressions and two levels of detail by `tools/scans` | Generated for this project from the owner's references. Face, eye, tooth and hand topology and part of the skin: MakeHuman assets, CC0 1.0 |
+| `public/people`: eight bodies, eighteen heads, six hats, hands, hair, with pictures of colour, relief and roughness (`cast.bin`, `body*`, `head*`, `hair*`, `relief*`, `hats`) | 32 MB with the horse | Pictures drawn with Higgsfield image models after the supplied cast sheets, turned into 3D scans with Trellis 2 on Higgsfield, then fitted to a clean face mesh, given UVs, bones, expressions and two levels of detail by `tools/scans` | Generated for this project from the owner's references. Face, eye, tooth and hand topology and part of the skin: MakeHuman assets, CC0 1.0 |
 | `public/people/horse.*`: horse, saddle, bridle | in the line above | As above (`tools/scans/beast.py`, `beast2.py`) | As above |
 | `public/people/animals.webp`: cattle and small animals | 0.5 MB | `tools/animals.py` from the supplied sheets 14 and 15 | Supplied by the project owner |
 | `public/tex/s00–s23.webp`, `n00–n23.webp`: twenty-four tiling surfaces of 1024 px with normals and height | 11 MB | `tools/surfaces.py` from Poly Haven photographs; a few layers from `tools/materials.py` | Poly Haven: CC0 1.0. Others: project |
 | `public/flora`: sixteen pictures of boughs, leaves, grass and flowers, with normals | 3.3 MB | `tools/flora` renders them from scanned Poly Haven plants | CC0 1.0 |
 | `public/props`: forty-two scanned objects, one mesh file and a colour and a relief picture per material | 8.4 MB | `tools/props.py` from Poly Haven models, reduced and repacked | CC0 1.0 |
-| `desktop/icon.*`, `desktop/sidebar.bmp` | 0.8 MB | `tools/icon/icon.py`; the setup picture is a screenshot of the game | Project |
+| `desktop/icon.*`, `desktop/sidebar.bmp` | 0.8 MB | drawn as vectors (`brand/icon.svg`); the setup picture is the opening portrait listed below | Project |
 | Buildings, trunks, other furniture, terrain, weapons, signs, map | none | Built in code at start-up (`src/render`) | Project |
 | Footsteps, hooves, tools, weather, animals, card and glass sounds | none | Synthesised with Web Audio (`src/app/Audio.ts`) | Project |
+| `public/art`: logo, eight loading and title pictures, paper, opening film | 4.9 MB | Pictures and film made with Higgsfield (list below), then graded and cropped; the logo is drawn from the Old Standard letters with wear added by script | Generated for this project |
+| `brand`: logo in seven versions and the icon | not in the game | SVG and PNG of the same drawing | Project |
 | Text, names, story | in the script | Written for this project | Project |
-| Zilla Slab, Alegreya Sans | in `dist/assets` | `@fontsource` packages | SIL Open Font License 1.1 |
+| Old Standard TT, Alegreya Sans | in `dist/assets` | `@fontsource` packages | SIL Open Font License 1.1 |
 | Three.js 0.188 | in the script | npm | MIT |
 | Electron 45.8.2 with Chromium (Windows version only) | 330 MB installed | npm | MIT, BSD and others; full texts in `LICENSE.electron.txt` and `LICENSES.chromium.html` beside the program |
 
 License texts ship in `public/licence.txt`. Each recorded line with speaker, text, length and file is listed in [voice-manifest.json](voice-manifest.json).
 
 No art, map, font, icon, sound, music, voice or layout from a commercial game was used, and no character reproduces a real person.
+
+## Made with Higgsfield for 1.6
+
+Pictures and film appear only in the opening, the menus, on loading screens and in the installer, never inside the game world. The heads are 3D scans whose shape and skin are used on moving models. No name or likeness of a real person was asked for.
+
+| Used for | Kind | Job |
+|---|---|---|
+| Loading: town | picture | `4b747f67-e9d1-44b6-88e7-7947e27010c6` |
+| Loading: mountains | picture | `55fa634f-933d-4a11-8082-42df4a650590` |
+| Loading: ranch | picture | `24dd9374-9a2f-4601-9301-f5233f789275` |
+| Loading: canyon | picture | `2bab501b-4930-4c60-9bd5-53a2fddf7b01` |
+| Loading: railway | picture | `c75fef63-d3c1-43c4-b9db-60f341445960` |
+| Loading: river | picture | `2c8baba4-cd4d-4b1d-99fd-ab9eea6b9efb` |
+| Loading: saloon | picture | `e64c4a15-0fff-4cf3-bbae-d354838371c3` |
+| Title and installer | picture | `a2820d39-18b5-46a8-b2ed-fb48ecec9ba8` |
+| First frame of the opening film | picture | `abc421c7-d291-4a9f-b5a7-9ac4fc0014a2` |
+| Opening film | video | `78019bef-766b-41ab-80e1-12f27dd12c21` |
+| Paper of loading pictures and cards | picture | `0cae16b1-4857-425c-b993-44c0b8fe3746` |
+| Miriam Bell | portrait, 3D head | `796e912f-06ea-485b-a2b9-154477eb26b3`, `840b5de8-8a01-4d56-8744-2734182a6bf3` |
+| Nora Flint | portrait, 3D head | `de29bffc-5115-41fa-9598-73734a3d1a01`, `2ee05db1-44c8-425a-b053-d7ca9dbd28d9` |
+| Amos Freeman | portrait, 3D head | `d2c1c85f-1c95-4002-82c4-c6ef0f9db59e`, `21e4cf3f-29be-49f8-b775-3c37bbb94d2b` |
+| Silas Vane | portrait, 3D head | `ac785948-9264-4262-94f4-ad12ae0d4dfa`, `c4d48999-4390-4b89-aaeb-bcbb81a42800` |
+| Dr. Thomas Vale | portrait, 3D head | `9fb13295-11b4-439c-98f8-077d7a7b96be`, `de1a4e4a-7b2b-4778-9b7c-fdd1818f4b62` |
+| Clara Moss | portrait, 3D head | `188400cd-8057-40c6-bf38-14f37bca07c3`, `d0bd256d-5393-455b-917c-e3987e6528a9` |
+| Abel Rusk | portrait, 3D head | `98223592-0604-4609-b0ba-7efcaf79d0d3`, `1dbf549b-e1c9-4305-bf69-3661050d04c6` |
+
+The people and the horse of 1.5 came from the same service; they are in the table above.
 
 ## The four pictures supplied for 1.5
 

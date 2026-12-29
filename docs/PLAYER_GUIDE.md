@@ -1,5 +1,9 @@
 # Player guide
 
+**What is on the screen.** Top left the minimap, with the hour below it. Top right your money and, with a weapon in hand, the rounds loaded and in reserve. The goal appears for a while after it changes. Everything can be made smaller, fainter or turned off under Settings, Interface.
+
+**The opening.** Any key skips it. Settings, Interface can turn it off.
+
 **Your horse.** Press H to call. You whistle, the horse answers from where it stands and comes if it can reach you. If it is too far, hurt or blocked, the game tells you why. Stand beside it and press F to mount; slow down and press F again to dismount. If one side is blocked, you get down on the other. Hold Shift to gallop; watch the horse's stamina at the bottom right.
 
 **The map.** Press M or click the minimap. Drag to move, scroll or pinch to zoom. Select a symbol to see what a place offers and when it is open, then choose Set Waypoint. Zoom in to read street names. Clicking open ground sets a waypoint there, or at the nearest spot you can reach. Clear Waypoint removes it. Fast Travel lists the places you have already visited.
@@ -16,7 +20,7 @@
 
 **In the saloon.** The piano plays when somebody sits at it, mostly from the afternoon into the night. Order at the bar, sit down with E and watch the card tables. People come and go with the hours; the evening is the busiest time. The guests drink from real glasses, and the barkeeper pours what you order.
 
-**Picture.** Settings has four quality levels, Low to Ultra, and three camera distances, Close, Standard and Far. Ultra is meant for strong graphics cards. If the picture is not smooth, go down one level.
+**Picture.** Settings, Graphics has five quality levels, Low to Cinematic, the lines the picture is rendered at, the field of view (50 to 65 degrees) and the distance of the camera (2.2 to 3.2 m). Ultra and Cinematic are meant for strong graphics cards. If the picture is not smooth, go down one level or render fewer lines.
 
 **Work.** Follow the gold diamond for the main story and blue ones for side jobs. Every town has a notice board; the one in Last Ember has bounties and the mail route. You can put a side job down in the journal and take it again later. Farms have crates to haul to Miller's store.
 

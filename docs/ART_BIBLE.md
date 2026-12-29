@@ -2,6 +2,10 @@
 
 Written for 1.4. For 1.5 the direction, palette and engine limits are in [GRAPHICS_v1.5.md](GRAPHICS_v1.5.md); where the two differ, that file is right. The table of quality levels below is up to date.
 
+## The Last Frontier (1.6)
+
+The interface has one set of colours: Obsidian `#101010`, Charcoal `#191817`, Weathered Brown `#493A2D`, Dark Leather `#624833`, Antique Gold `#B99A62`, Faded Gold `#D1B581`, Vintage Ivory `#E9DFC8`, Parchment `#D8C6A4`, Muted Crimson `#84352D`, Dust Grey `#918A7C`. Titles are set in Old Standard, running text in Alegreya Sans. Lines are thin and worn; nothing glows, there are no glass panels and no bright buttons. Roads take their colours from Dry Earth, Dust, Damp Soil, Mud and Dead Grass, never from one flat brown. Sources of the logo and icon are in `brand/`.
+
 ## Direction
 
 A dry American frontier around 1895. Hand-built, weathered, sun-bleached. Colours are earth, dust, faded paint and dark timber; strong hues are kept for small things such as a door, a scarf or a lamp. Light is warm and low at the ends of the day, plain and hard at noon, and at night comes from lamps with a visible source. The picture keeps its contrast without crushed blacks, and shade stays readable.

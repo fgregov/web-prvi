@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.6.0: The Last Frontier
+
+A new name and a new face for the same game. *Dust & Oath: Ravenwash County* is now **The Last Frontier**. Missions, dialogue, places, coordinates, controls, prices and the save schema (4) are unchanged; saves from 1.0 to 1.5 load, and an installed 1.5 is updated in place. [docs/QA_v1.6.md](docs/QA_v1.6.md) holds the tests, measurements and limits.
+
+### Changed: name and look
+- The new name on the window, menus, loading pictures, credits, installer, shortcuts and program (`TheLastFrontier.exe`), with a drawn logo in seven versions (`brand/`) and a new icon.
+- One set of colours and letters for the whole interface: charcoal, dark leather, old gold and ivory, with Old Standard for titles.
+- Inner names on which saves and settings depend stay as they were. [docs/MIGRATION.md](docs/MIGRATION.md) lists them.
+
+### Added: opening, menu and loading
+- An opening in three steps: wind and birds on black, a short film, the title with the year 1895. Any key skips it, and Settings can turn it off.
+- A main menu in front of seven places of the real game world that change on their own: street, rider, saloon, mountains, ranch, station and campfire.
+- Loading pictures with a thin gold line that shows the work actually done. The game begins when the ground, houses and people nearby are ready.
+
+### Changed: in play
+- Round minimap at the top left that turns with the view, with the clock below it. Money at the top right, ammunition below it. The middle of the picture stays free.
+- The goal shows for a while after it changes and then steps back; it can stay in view all the time.
+- Settings in five pages: Graphics, Interface, Sound, Dialogue and Controls. New: size and opacity of the interface, size and turning of the minimap, clock, money, ammunition, goal, field of view (50 to 65 degrees), camera distance in metres (2.2 to 3.2) and lines the picture is rendered at.
+- The camera keeps within 3.2 m of the shoulder.
+
+### Added: people
+- Seven scanned heads for named people: Miriam Bell, Sheriff Nora Flint, Amos Freeman, Silas Vane, Dr. Vale, Clara Moss and Abel Rusk. Eighteen heads in all. Elias's face belongs to him alone; nobody borrows it any more.
+- Dust of the road on boots, hems and shoulders. A leather bandolier with cartridges. Collars that close around the neck.
+
+### Changed: roads and ground
+- Roads were built anew. They no longer look like two rails: the width varies, wheel tracks wander, cross and fade, grass comes in from the edges and stands between the tracks, and gravel and dust lie where they would.
+- Six kinds of road by use, from the wide avenue to country roads, trails and footpaths.
+- Wet weather darkens the ground, fills ruts and hollows and shows hoofprints in the mud.
+
+### Added: streets
+- Hanging signs for each trade that swing in the wind. Porch boards of different width, length, colour and height at the edge.
+- Beside the houses: sacks, crates, barrels, hay bales, cart wheels, chopping blocks and buckets by the trade of the house. Grass and weeds at the foot of walls.
+- Covered wagons and tents made anew. Street lamps with a glass and an iron cage. Flames, smoke and sparks of fires.
+
+### Fixed
+- Hands of some people in the distance were tied to the wrong bones after the people were packed again. Found by a test while working on 1.6; it never reached a release.
+- The glass of a street lamp showed the blue of the sky by day.
+- A pipe hung in the air beside rain barrels.
+
 ## 1.5.0: Graphics overhaul
 
 Pictures only. Missions, dialogue, places, coordinates, controls, prices and the save schema (4) are unchanged; saves from 1.0 to 1.4 load. The game still runs on three.js over WebGL 2. [docs/GRAPHICS_v1.5.md](docs/GRAPHICS_v1.5.md) says what looked dated and why, what this engine can and cannot do, and what a change of engine would cost.

@@ -1,6 +1,10 @@
 # Save migration
 
-Saves are converted step by step: schema 1 (version 1.0) → 2 (1.1) → 3 (1.2) → 4 (1.3 and 1.4).
+Saves are converted step by step: schema 1 (version 1.0) → 2 (1.1) → 3 (1.2) → 4 (1.3 to 1.6).
+
+# From Dust & Oath 1.5 to The Last Frontier 1.6
+
+The save schema is still 4: a save from 1.3, 1.4 or 1.5 loads without any change. The new name is only on what a player sees. These inner names stay as they were, because changing them would lose saves or settings: the folder `%APPDATA%\Dust and Oath`, the file names of the saves, the address `dustoath://game` of the Windows version, the browser's storage key for settings and the registry keys of the installer. New settings (field of view, minimap, clock, subtitles in the new style, size of the interface and others) start at their defaults, and an old camera choice of Close, Standard or Far becomes a distance in metres.
 
 # Schema 3 (1.2) to schema 4 (1.3)
 
