@@ -1,4 +1,4 @@
-# Asset manifest, version 1.4
+# Asset manifest, version 1.5
 
 Everything the game shows or plays is in the project and in the packages. Nothing is fetched from another server at any time.
 
@@ -8,10 +8,14 @@ Everything the game shows or plays is in the project and in the packages. Nothin
 |---|---|---|---|
 | `public/voice`: 5085 spoken lines in 72 packs, and `visemes.bin` with the lip shapes for each | 51.0 MB | Kokoro-82M v1.0, run offline (`tools/voice`). Lip shapes measured from the recordings by `tools/voice/visemes.py` | Model: Apache License 2.0. The voices are synthetic blends made for this game. No actor or other real person was recorded, imitated or cloned for it |
 | `public/music`: six piano pieces with their note lists | 5.9 MB | Composed and played by `tools/music/compose.py` | Project. No existing tune, score or recording was used |
-| `public/people`: five body models, twelve heads, hands, their textures, horse and cattle coats | 1.1 MB | `tools/people.py`, `tools/animals.py` from the supplied sheets 01–05, 14, 15 | Supplied by the project owner with the 1.3 request as authorised original material |
-| `public/tex/surfaces.webp`, `relief.webp`: twenty tiling surfaces of 1024 px with height and roughness | 5.2 MB | `tools/materials.py` from the supplied references 16–20 and generated patterns | As above; generated layers: project |
+| `public/people`: eight bodies, eleven heads, six hats, hands, hair, with pictures of colour, relief and roughness (`cast.bin`, `body*`, `head*`, `hair*`, `relief*`, `hats`) | 21 MB with the horse | Pictures drawn with Higgsfield image models after the supplied cast sheets, turned into 3D scans with Trellis 2 on Higgsfield, then fitted to a clean face mesh, given UVs, bones, expressions and two levels of detail by `tools/scans` | Generated for this project from the owner's references. Face, eye, tooth and hand topology and part of the skin: MakeHuman assets, CC0 1.0 |
+| `public/people/horse.*`: horse, saddle, bridle | in the line above | As above (`tools/scans/beast.py`, `beast2.py`) | As above |
+| `public/people/animals.webp`: cattle and small animals | 0.5 MB | `tools/animals.py` from the supplied sheets 14 and 15 | Supplied by the project owner |
+| `public/tex/s00–s23.webp`, `n00–n23.webp`: twenty-four tiling surfaces of 1024 px with normals and height | 11 MB | `tools/surfaces.py` from Poly Haven photographs; a few layers from `tools/materials.py` | Poly Haven: CC0 1.0. Others: project |
+| `public/flora`: sixteen pictures of boughs, leaves, grass and flowers, with normals | 3.3 MB | `tools/flora` renders them from scanned Poly Haven plants | CC0 1.0 |
+| `public/props`: forty-two scanned objects, one mesh file and a colour and a relief picture per material | 8.4 MB | `tools/props.py` from Poly Haven models, reduced and repacked | CC0 1.0 |
 | `desktop/icon.*`, `desktop/sidebar.bmp` | 0.8 MB | `tools/icon/icon.py`; the setup picture is a screenshot of the game | Project |
-| Buildings, furniture, plants, terrain, weapons, signs, map | none | Built in code at start-up (`src/render`) | Project |
+| Buildings, trunks, other furniture, terrain, weapons, signs, map | none | Built in code at start-up (`src/render`) | Project |
 | Footsteps, hooves, tools, weather, animals, card and glass sounds | none | Synthesised with Web Audio (`src/app/Audio.ts`) | Project |
 | Text, names, story | in the script | Written for this project | Project |
 | Zilla Slab, Alegreya Sans | in `dist/assets` | `@fontsource` packages | SIL Open Font License 1.1 |
@@ -22,9 +26,13 @@ License texts ship in `public/licence.txt`. Each recorded line with speaker, tex
 
 No art, map, font, icon, sound, music, voice or layout from a commercial game was used, and no character reproduces a real person.
 
+## The four pictures supplied for 1.5
+
+Two sheets of towns and rooms and two of the cast. They are references: mood, wear, density of things, faces and clothes were taken from them, and the picture generator saw them as references. None of them is shown in the game.
+
 ## The twenty supplied pictures
 
-The original files are not in the repository (61 MB). The first sixteen characters of their SHA-256 identify them. A picture is never shown in place of a model: people and animals are rigged 3D meshes that move, and environments are built geometry.
+The original files are not in the repository (61 MB). The first sixteen characters of their SHA-256 identify them. Since 1.5 the people and the horse no longer use them; surfaces 16–20 were replaced by photographs. A picture is never shown in place of a model: people and animals are rigged 3D meshes that move, and environments are built geometry.
 
 | File | Size | SHA-256 | Used for |
 |---|---|---|---|

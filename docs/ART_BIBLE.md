@@ -1,4 +1,6 @@
-# Art direction and reference matrix, version 1.4
+# Art direction and reference matrix
+
+Written for 1.4. For 1.5 the direction, palette and engine limits are in [GRAPHICS_v1.5.md](GRAPHICS_v1.5.md); where the two differ, that file is right. The table of quality levels below is up to date.
 
 ## Direction
 
@@ -44,17 +46,25 @@ Every building keeps its place, size, door and collision. Its front is made of p
 
 ## Quality levels
 
-| | Low | Medium | High | Ultra |
-|---|---|---|---|---|
-| Detailed country and houses up to | 280 m | 420 m | 640 m | 900 m |
-| Horizon | 1300 m | 2100 m | 3000 m | 3800 m |
-| Painted grass up to | 22 m | 46 m | 76 m | 112 m |
-| Modelled blades up to | none | 8 m | 14 m | 21 m |
-| Trees: full model / picture of a tree from | 36 / 120 m | 75 / 210 m | 115 / 320 m | 180 / 480 m |
-| Trim of houses up to | 64 m | 105 m | 150 m | 220 m |
-| People and horses with fingers and faces up to | 7 m | 20 m | 30 m | 48 m |
-| Surface tiles | 256 px | 512 px | 1024 px | 1024 px |
-| Relief of surfaces | no | yes | yes | yes |
-| Shadow map | none | 1024 | 2048 | 4096 |
+| | Low | Medium | High | Ultra | Cinematic |
+|---|---|---|---|---|---|
+| Detailed country and houses up to | 280 m | 420 m | 640 m | 900 m | 1100 m |
+| Horizon | 1300 m | 2100 m | 3000 m | 3800 m | 4400 m |
+| Painted grass up to | 22 m | 46 m | 76 m | 112 m | 112 m |
+| Modelled blades up to | none | 8 m | 14 m | 21 m | 21 m |
+| Trees: full model / picture of a tree from | 36 / 120 m | 75 / 210 m | 115 / 320 m | 180 / 480 m | 240 / 620 m |
+| Trim of houses up to | 64 m | 105 m | 150 m | 220 m | 300 m |
+| People and horses with fingers and faces up to | 7 m | 20 m | 30 m | 48 m | 70 m |
+| Surface tiles | 256 px | 512 px | 1024 px | 1024 px | 1024 px |
+| Pictures of skin and cloth | 512 px | 1024 px | 1024 px | 2048 px | 2048 px |
+| Relief, reflected sky | no | yes | yes | yes | yes |
+| Shadow maps | none | 2 of 1024 | 3 of 2048 | 3 of 4096 | 3 of 4096, softer |
+| Occlusion / bounced light | no / no | simple / no | yes / yes | fine / yes | fine / yes |
+| Shafts of light, steps | none | none | 12 | 22 | 40 |
+| Reflections in the picture, steps | none | none | 14 | 26 | 40 |
+| Water | plain | refraction | and mirror, 160 m | and mirror, 260 m | and mirror, 260 m |
+| Clouds: picture, steps | 384, 18 | 768, 28 | 1024, 40 | 1536, 60 | 2048, 84 |
+| Edges | FXAA | temporal | temporal | temporal | temporal |
+| Depth of field / motion blur | no / no | no / no | yes / no | yes / no | yes / yes |
 
 Riding fast moves the building of new country further ahead. The numbers are in `QUALITY` in `src/render/WorldView.ts`.

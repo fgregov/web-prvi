@@ -2,17 +2,17 @@
 
 An original single-player open-world western that runs in the browser and as a Windows program. Elias Reed, a former courier, looks for his missing sister and finds a company that holds people in invented debt. The plot, places and characters are fictional. All text is in English.
 
-Version 1.4, "Human Realism & World Immersion". It is an upgrade in place of 1.0 (*Prah i prisega: Dolina vranaca*), 1.1, 1.2 and 1.3: the same campaign, the same places and the same saves, now with faces that speak, people with characters of their own, new movement for people and horses, a new country of grass and trees, and rebuilt houses inside and out.
+Version 1.5, the graphics overhaul. It is an upgrade in place of 1.0 (*Prah i prisega: Dolina vranaca*) to 1.4: the same campaign, the same places and the same saves, now with people and horses made from 3D scans, photographed surfaces and plants, a physical sky with volumetric clouds, and a picture chain with high dynamic range, bounced light and reflections.
 
-![The Hollow Bell saloon on an evening](docs/screenshots/v14-saloon.webp)
+![The main street of Last Ember](docs/screenshots/v15-street.webp)
 
-![A street of Last Ember in the morning](docs/screenshots/v14-street.webp)
+![The Hollow Bell saloon in the evening](docs/screenshots/v15-saloon.webp)
 
-![The pine forest in the north](docs/screenshots/v14-forest.webp)
+![Elias Reed](docs/screenshots/v15-hero.webp)
 
-![Looking up in the saloon: open sky in 1.2, a ceiling in 1.3](docs/screenshots/compare-saloon-up.webp)
+![The same places in 1.4 and 1.5](docs/screenshots/v15-compare.webp)
 
-*Left 1.2, right 1.3, same place and hour. More in [docs/screenshots](docs/screenshots).*
+*Left 1.4, right 1.5, same place, hour and quality level. More in [docs/screenshots](docs/screenshots).*
 
 ## Run it
 
@@ -81,12 +81,13 @@ The result is the static folder `dist/`. There is no server part, account or key
 
 - A browser with WebGL 2 is required. Only Chromium was checked automatically; Firefox and Safari were not.
 - Frame rate was not measured on a real graphics card. Use Low quality on slower computers.
-- The Windows files were built on Linux and are not signed. They have not been run on a real Windows computer: see [docs/QA_v1.4.md](docs/QA_v1.4.md).
+- The Windows files were built on Linux and are not signed. They have not been run on a real Windows computer: see [docs/QA_v1.5.md](docs/QA_v1.5.md).
 - The voices are synthetic. A speech recogniser understood most of a sample; no person has judged them by ear.
-- The look has moved towards realism but is not photographic, and simpler than the reference pictures. [docs/ART_BIBLE.md](docs/ART_BIBLE.md) compares them one by one.
+- The look is much closer to the reference pictures than 1.4, but it is not photographic and not the level of a large studio. [docs/GRAPHICS_v1.5.md](docs/GRAPHICS_v1.5.md) lists what this engine cannot do.
+- High, Ultra and Cinematic need a separate graphics card with plenty of memory; the numbers are in [docs/QA_v1.5.md](docs/QA_v1.5.md).
 - The pianist's hands follow the notes only approximately.
 - There are no children in the game world, by choice: weapons and pursuits can happen in any street.
 - Trains do not run; the railway and the depot are scenery and a coach stop.
 - Not included: gamepad support, PWA installation, a caravan escort job.
 
-More: [CHANGELOG.md](CHANGELOG.md) · [docs/QA_v1.4.md](docs/QA_v1.4.md) ([1.3](docs/QA_v1.3.md), [1.2](docs/QA_v1.2.md), [1.1](docs/QA.md)) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) · [docs/ART_BIBLE.md](docs/ART_BIBLE.md) · [docs/ASSET_MANIFEST.md](docs/ASSET_MANIFEST.md)
+More: [CHANGELOG.md](CHANGELOG.md) · [docs/QA_v1.5.md](docs/QA_v1.5.md) ([1.4](docs/QA_v1.4.md), [1.3](docs/QA_v1.3.md), [1.2](docs/QA_v1.2.md), [1.1](docs/QA.md)) · [docs/WINDOWS.md](docs/WINDOWS.md) · [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) · [docs/GRAPHICS_v1.5.md](docs/GRAPHICS_v1.5.md) · [docs/ART_BIBLE.md](docs/ART_BIBLE.md) · [docs/ASSET_MANIFEST.md](docs/ASSET_MANIFEST.md)

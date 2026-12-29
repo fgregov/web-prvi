@@ -217,3 +217,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 Licensed under the Apache License, Version 2.0. You may obtain a copy of the License at
 http://www.apache.org/licenses/LICENSE-2.0
 Model by hexgrad. The voices in this game are synthetic; no person was recorded for them.
+
+=== Poly Haven: photographed surfaces, plants and objects (reduced and repacked) ===
+https://polyhaven.com
+CC0 1.0 Universal, public domain dedication: https://creativecommons.org/publicdomain/zero/1.0/
+
+=== MakeHuman: topology of faces, eyes, teeth and hands, part of the skin ===
+http://www.makehumancommunity.org
+Released under CC0 1.0 Universal by Data Collection AB, Joel Palmius and Jonas Hauquier.
+CC0 1.0 Universal, public domain dedication: https://creativecommons.org/publicdomain/zero/1.0/

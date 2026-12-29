@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.5.0: Graphics overhaul
+
+Pictures only. Missions, dialogue, places, coordinates, controls, prices and the save schema (4) are unchanged; saves from 1.0 to 1.4 load. The game still runs on three.js over WebGL 2. [docs/GRAPHICS_v1.5.md](docs/GRAPHICS_v1.5.md) says what looked dated and why, what this engine can and cannot do, and what a change of engine would cost.
+
+### Added: people and horses
+- Eleven heads and eight clothed bodies from 3D scans instead of modelled ellipses, with photographed skin, stubble, wrinkles and cloth. Eyes with a wet cornea, lashes, teeth and a tongue. Hair in strands. Light passes through ears and nostrils.
+- Hands with five jointed fingers. Skirts, coat tails and hair follow the movement.
+- The same lip shapes, blinks and moods as in 1.4, moved to the new faces.
+- A scanned horse with saddle and bridle on the gaits of 1.4, in several coats, with mane, tail and ears that move.
+
+### Added: light and air
+- The picture is worked out in 16-bit colour. The eye adapts to dark rooms and bright streets, and highlights roll off instead of clipping.
+- A physical sky with drifting volumetric clouds that shade the land, a moon with phases, stars, haze and ranges of mountains on the horizon.
+- Up to three nested shadow maps, so shadows are sharp at one's feet and still there 200 m away.
+- Occlusion in corners, one bounce of light between surfaces, shafts of light and dust in the air, halos of lamps.
+- Reflections of the scene on water, puddles, glass and polished wood. Water with refraction, foam and depth colour.
+- Temporal smoothing of edges, with FXAA and MSAA as alternatives. Depth of field in conversations. Motion blur, off except on Cinematic.
+- Daylight comes in through the windows of the room one stands in.
+
+### Added: world
+- Twenty-four surfaces of 1024 px, most of them photographed, with measured relief.
+- Roads with wheel ruts, hoofprints, gravel at the edges and puddles that stay after rain.
+- Boughs, leaves, grass, shrubs and flowers photographed from scanned plants; trunks grown limb by limb.
+- Forty-two scanned objects: tables, chairs, barrels, crates, clocks, frames, lanterns, tools, baskets. Goods for the trade stand in front of the shops.
+- The Hollow Bell saloon has a second floor with a gallery, painted signs, columns inside, a bull's head, a tall clock, a cash register, casks and a stove.
+
+### Added: settings
+- A fifth level, Cinematic.
+- Advanced graphics: textures, shadows, vegetation, draw distance, reflections, volumetrics, characters, occlusion, water, anti-aliasing, render scale, motion blur and depth of field can each be set apart from the level.
+
+### Changed
+- The camera stands closer behind the shoulder, outside and inside.
+- Lamps are the light of a room in the evening; nights and rooms have more contrast.
+- The game needs 98 MB instead of 62 MB, and more graphics memory than 1.4 on every level. Numbers are in [docs/QA_v1.5.md](docs/QA_v1.5.md).
+
+### Fixed
+- The hands of people in the distance were tied to the wrong bones. Found while testing 1.5; it never reached a release.
+
 ## 1.4.0: Human Realism & World Immersion
 
 An upgrade in place. Coordinates, collision, missions, IDs, controls and the save schema (4) are unchanged; saves from 1.0 to 1.3 load.
