@@ -41,7 +41,9 @@ S+=uSunC*ph*T;
 for(int i=0;i<6;i++){if(uL[i].w<=0.)continue;vec3 q=uEyeP-uL[i].xyz;float b=dot(q,d),s=1./sqrt(max(dot(q,q)-b*b,.012)),I=s*(atan((min(L,60.)+b)*s)-atan(b*s));S+=uLC[i]*I*uL[i].w*.0795775;}
 o=vec4(S,1.);}`;
 /** Joins the shafts, then blends the frame with those before it: every frame is taken a fraction of a pixel aside. */
-const TAA = `uniform sampler2D uC,uD,uOld,uShaft,uZ;uniform vec2 uSize,uTan,uNF;uniform mat4 uInvV,uOldVP;uniform vec4 uBody;uniform vec3 uMove;uniform float uK,uHasS;
+/** How many moving people, horses and carts the smoothing in time follows. */
+export const OTHERS = 14;
+const TAA = `uniform sampler2D uC,uD,uOld,uShaft,uZ;uniform vec2 uSize,uTan,uNF;uniform mat4 uInvV,uOldVP;uniform vec4 uBody,uOthers[OTHERS];uniform vec3 uMove,uTheir[OTHERS];uniform sampler2D uOldZ;uniform float uK,uHasS;
 vec3 toY(vec3 c){c=c/(1.+max(c.r,max(c.g,c.b)));return vec3(dot(c,vec3(.25,.5,.25)),dot(c,vec3(.5,0.,-.5)),dot(c,vec3(-.25,.5,-.25)));}vec3 fromY(vec3 y){vec3 c=vec3(y.x+y.y-y.z,y.x+y.z,y.x-y.y-y.z);return max(c,0.)/max(1.-max(c.r,max(c.g,c.b)),1e-3);}
 float lz(float z){return z>=1.?1e5:uNF.x*uNF.y/(uNF.y-z*(uNF.y-uNF.x));}
 vec3 cub(vec2 uv){vec2 p=uv*uSize,c=floor(p-.5)+.5,f=p-c,w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w=w1+w2,t0=(c-1.)/uSize,t3=(c+2.)/uSize,t=(c+w2/w)/uSize;vec4 r=vec4(texture(uOld,vec2(t.x,t0.y)).rgb,1.)*w.x*w0.y+vec4(texture(uOld,vec2(t0.x,t.y)).rgb,1.)*w0.x*w.y+vec4(texture(uOld,t).rgb,1.)*w.x*w.y+vec4(texture(uOld,vec2(t3.x,t.y)).rgb,1.)*w3.x*w.y+vec4(texture(uOld,vec2(t.x,t3.y)).rgb,1.)*w.x*w3.y;return max(r.rgb/r.a,0.);}
@@ -51,9 +53,9 @@ if(uHasS>.5){float z0=lz(texelFetch(uD,p,0).r),w=0.;vec2 hs=uSize*.5,q=vUv*hs-.5
 o=vec4(raw,1.);return;
 #else
 vec3 m1=vec3(0.),m2=vec3(0.),cur=toY(raw);float dz=2.;ivec2 dp=p;for(int x=-1;x<2;x++)for(int y=-1;y<2;y++){ivec2 q=clamp(p+ivec2(x,y),ivec2(0),mx);vec3 c=x==0&&y==0?cur:toY(texelFetch(uC,q,0).rgb+sh);m1+=c;m2+=c*c;float z=texelFetch(uD,q,0).r;if(z<dz){dz=z;dp=q;}}
-m1/=9.;vec3 sg=sqrt(max(m2/9.-m1*m1,0.));float z=lz(dz);vec2 uv=(vec2(dp)+.5)/uSize;vec3 w=(uInvV*vec4((uv*2.-1.)*uTan*z,-z,1.)).xyz;vec3 q=w-uBody.xyz;if(length(q.xz)<uBody.w&&q.y>.06&&q.y<3.)w-=uMove;
+m1/=9.;vec3 sg=sqrt(max(m2/9.-m1*m1,0.));float z=lz(dz);vec2 uv=(vec2(dp)+.5)/uSize;vec3 w=(uInvV*vec4((uv*2.-1.)*uTan*z,-z,1.)).xyz;vec3 q=w-uBody.xyz;if(length(q.xz)<uBody.w&&q.y>.06&&q.y<3.)w-=uMove;else if(z<70.)for(int i=0;i<OTHERS;i++){if(uOthers[i].w<=0.)break;q=w-uOthers[i].xyz;if(q.y>.06&&q.y<3.&&dot(q.xz,q.xz)<uOthers[i].w){w-=uTheir[i];break;}}
 vec4 c=uOldVP*vec4(w,1.);vec2 ou=vUv+(c.xy/c.w*.5+.5-uv);if(uK>=1.||c.w<=0.||any(lessThan(ou,vec2(0.)))||any(greaterThan(ou,vec2(1.)))){o=vec4(raw,1.);return;}
-vec3 h=toY(cub(ou)),e=sg*1.25+.002,r=h-m1,a=abs(r/e);float mm=max(a.x,max(a.y,a.z));if(mm>1.)h=m1+r/mm;float mv=length((ou-vUv)*uSize),k=mix(uK,.2,clamp(mv*.03,0.,1.));o=vec4(fromY(mix(h,cur,k)),1.);if(any(isnan(o)))o=vec4(raw,1.);
+vec3 h=toY(cub(ou)),e=sg*1.25+.002,r=h-m1,a=abs(r/e);float mm=max(a.x,max(a.y,a.z));if(mm>1.)h=m1+r/mm;float mv=length((ou-vUv)*uSize),k=mix(uK,.2,clamp(mv*.03,0.,1.));if(z<400.){vec2 hp=1.6/uSize;float nd=min(abs(texture(uOldZ,ou).r-c.w),min(min(abs(texture(uOldZ,ou+hp).r-c.w),abs(texture(uOldZ,ou-hp).r-c.w)),min(abs(texture(uOldZ,ou+hp*vec2(1.,-1.)).r-c.w),abs(texture(uOldZ,ou+hp*vec2(-1.,1.)).r-c.w))));k=max(k,.45*smoothstep(.03,.09,nd/c.w));}o=vec4(fromY(mix(h,cur,k)),1.);if(any(isnan(o)))o=vec4(raw,1.);
 #endif
 }`;
 const BDOWN = `uniform sampler2D uC;uniform vec2 uPx;uniform float uFirst;vec3 g(vec2 q){vec3 c=min(texture(uC,vUv+q*uPx).rgb,vec3(400.));return uFirst>.5?c/(1.+max(c.r,max(c.g,c.b))*.04):c;}void main(){vec3 a=g(vec2(-1,-1))+g(vec2(1,-1))+g(vec2(-1,1))+g(vec2(1,1)),b=g(vec2(-2,-2))+g(vec2(2,-2))+g(vec2(-2,2))+g(vec2(2,2)),c=g(vec2(0,-2))+g(vec2(0,2))+g(vec2(-2,0))+g(vec2(2,0));o=vec4(a*.125+b*.03125+c*.0625+g(vec2(0))*.125,1.);}`;
@@ -87,7 +89,7 @@ export class Post {
   private hdr!: THREE.WebGLRenderTarget; private hist: THREE.WebGLRenderTarget[] = []; private half: THREE.WebGLRenderTarget[] = []; private raw: THREE.WebGLRenderTarget | undefined; private gi: THREE.WebGLRenderTarget[] = []; private shaft: THREE.WebGLRenderTarget | undefined; private mips: THREE.WebGLRenderTarget[] = []; private ups: THREE.WebGLRenderTarget[] = []; private focus: THREE.WebGLRenderTarget | undefined;
   private expo = [target(1, 1), target(1, 1)]; private p = new Map<string, Pass>(); private look!: Look; private w = 0; private h = 0; private i = 0; private n = 0; private cut = true; private snap = true; private lastT = 0;
   private readonly c = { uC: u<THREE.Texture | null>(null), uD: u<THREE.Texture | null>(null), uZ: u<THREE.Texture | null>(null), uOldZ: u<THREE.Texture | null>(null), uOld: u<THREE.Texture | null>(null), uRaw: u<THREE.Texture | null>(null), uShaft: u<THREE.Texture | null>(null), uB: u<THREE.Texture | null>(null), uE: u<THREE.Texture | null>(null),
-    uTan: u(new THREE.Vector2()), uSize: u(new THREE.Vector2()), uNF: u(new THREE.Vector2(0.12, 5200)), uInvV: u(new THREE.Matrix4()), uOldVP: u(new THREE.Matrix4()), uOk: u(0), uF: screen.uFrame, uBody: u(new THREE.Vector4(0, 0, 0, 0)), uMove: u(new THREE.Vector3()), uK: u(0.1), uHasS: u(0), uPx: u(new THREE.Vector2()), uFirst: u(0), uR: u(0.6), uDt: u(0), uBias: u(1), uSnap: u(1), uBloom: u(0.045), uSharp: u(0.3), uGrain: u(0.012), uMblur: u(0.5), uFoc: u(3), uMax: u(7) };
+    uTan: u(new THREE.Vector2()), uSize: u(new THREE.Vector2()), uNF: u(new THREE.Vector2(0.12, 5200)), uInvV: u(new THREE.Matrix4()), uOldVP: u(new THREE.Matrix4()), uOk: u(0), uF: screen.uFrame, uBody: u(new THREE.Vector4(0, 0, 0, 0)), uMove: u(new THREE.Vector3()), uOthers: u(Array.from({ length: OTHERS }, () => new THREE.Vector4())), uTheir: u(Array.from({ length: OTHERS }, () => new THREE.Vector3())), uK: u(0.1), uHasS: u(0), uPx: u(new THREE.Vector2()), uFirst: u(0), uR: u(0.6), uDt: u(0), uBias: u(1), uSnap: u(1), uBloom: u(0.045), uSharp: u(0.3), uGrain: u(0.012), uMblur: u(0.5), uFoc: u(3), uMax: u(7) };
   /** Air for the shafts: density outdoors and indoors, river mist and its height. */
   readonly s = { uS0: u<THREE.Texture | null>(null), uS1: u<THREE.Texture | null>(null), uM0: u(new THREE.Matrix4()), uM1: u(new THREE.Matrix4()), uEyeP: u(new THREE.Vector3()), uSunD: u(new THREE.Vector3()), uSunC: u(new THREE.Color()), uRoom: light.uRoom, uRoomY: light.uRoomY, uL: u(Array.from({ length: 6 }, () => new THREE.Vector4())), uLC: u(Array.from({ length: 6 }, () => new THREE.Color())), uDens: u(0.002), uIn: u(0.01), uMist: u(0), uMistY: u(-2), uHas: u(0) };
   private readonly clean = new THREE.Matrix4(); private readonly vp = new THREE.Matrix4(); private readonly oldVP = new THREE.Matrix4(); private readonly oldGi = new THREE.Matrix4();
@@ -128,7 +130,7 @@ export class Post {
       c.uRaw.value = this.raw.texture; c.uOld.value = this.gi[this.i ^ 1]!.texture; c.uOldVP.value.copy(this.oldVP); this.pass('git', GIT).run(r, this.gi[this.i]!); screen.uGi.value = this.gi[this.i]!.texture; screen.uGiOn.value = 1;
     }
     c.uHasS.value = this.shaft ? 1 : 0; if (this.shaft) { this.pass('shaft', SHAFT, { NS: L.shafts }).run(r, this.shaft); c.uShaft.value = this.shaft.texture; }
-    const T = L.aa === 'taa', h = this.hist[T ? this.i : 0]!; c.uSize.value.set(this.w, this.h); c.uC.value = this.hdr.texture; c.uOld.value = T ? this.hist[this.i ^ 1]!.texture : null; c.uOldVP.value.copy(this.oldVP); c.uK.value = this.cut ? 1 : 0.085; this.pass('taa', TAA, T ? { TEMPORAL: 1 } : {}).run(r, h);
+    const T = L.aa === 'taa', h = this.hist[T ? this.i : 0]!; c.uSize.value.set(this.w, this.h); c.uC.value = this.hdr.texture; c.uOld.value = T ? this.hist[this.i ^ 1]!.texture : null; c.uOldVP.value.copy(this.oldVP); c.uK.value = this.cut ? 1 : 0.085; this.pass('taa', TAA, T ? { TEMPORAL: 1, OTHERS } : { OTHERS }).run(r, h);
     let pic: THREE.WebGLRenderTarget = h; if (this.focus && opt.focus > 0) { c.uC.value = h.texture; c.uFoc.value = opt.focus; c.uMax.value = this.h / 110; this.pass('dof', DOF).run(r, this.focus); pic = this.focus; }
     let src = pic; this.mips.forEach((m, k) => { c.uC.value = src.texture; c.uPx.value.set(1 / src.width, 1 / src.height); c.uFirst.value = k ? 0 : 1; this.pass('bd', BDOWN).run(r, m); src = m; });
     const e = this.expo[this.i]!; c.uC.value = src.texture; c.uOld.value = this.expo[this.i ^ 1]!.texture; c.uDt.value = dt; c.uBias.value = opt.bias; c.uSnap.value = this.snap ? 1 : 0; this.pass('ex', EXPO).run(r, e);
@@ -138,6 +140,8 @@ export class Post {
     this.oldVP.copy(this.vp); this.i ^= 1; this.cut = false; this.snap = false;
   }
   /** Where the player is and how far they came since the frame before, so that they stay sharp while the world runs past. */
+  /** Whoever else moves: `r2` is the square of the radius. Nearest first. */
+  others(l: { x: number; y: number; z: number; r2: number; mx: number; my: number; mz: number }[]) { for (let i = 0; i < OTHERS; i++) { const o = l[i], a = this.c.uOthers.value[i]!; if (!o) { a.w = 0; break; } a.set(o.x, o.y, o.z, o.r2); this.c.uTheir.value[i]!.set(o.mx, o.my, o.mz); } }
   body(x: number, y: number, z: number, rad: number, mv: THREE.Vector3) { this.c.uBody.value.set(x, y, z, rad); this.c.uMove.value.copy(mv); }
 }
 /** Chunks for the lit materials: occlusion and bounce from the frame before, reflections of what is on the screen, haze from the sky table, shade of the clouds. */

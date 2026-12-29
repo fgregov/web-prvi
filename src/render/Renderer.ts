@@ -28,7 +28,7 @@ import { loadAnimals } from './animals';
 
 const ZERO = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 export interface CamState { yaw: number; pitch: number; aim: boolean; shake: number }
-type View = { h?: Human; q?: Quad; r?: THREE.Group; cart?: ReturnType<typeof makeCart>; phase: number; stride: number; root: THREE.Object3D; x: number; z: number; yaw: number; seat: boolean; act: string; spot?: Spot | undefined; tuck: number };
+type View = { was?: THREE.Vector3; h?: Human; q?: Quad; r?: THREE.Group; cart?: ReturnType<typeof makeCart>; phase: number; stride: number; root: THREE.Object3D; x: number; z: number; yaw: number; seat: boolean; act: string; spot?: Spot | undefined; tuck: number };
 const view = (root: THREE.Object3D, o: Partial<View> = {}): View => ({ root, phase: Math.random(), stride: 0, x: 1e9, z: 0, yaw: 0, seat: false, act: '', tuck: 0, ...o });
 export type Surface = 'dirt' | 'grass' | 'dust' | 'stone' | 'wood' | 'water';
 export interface StepEvent { kind: 'foot' | 'hoof'; surf: Surface; x: number; z: number; own: boolean; power: number; gait?: Gait }
@@ -390,6 +390,11 @@ export class SceneRenderer {
     this.fx.update(playing ? dt : 0, this.cam.position, s.world.weather === 'rain' && !inside && !this.reduceFx, py);
     this.sky.position.copy(this.cam.position);
     const eye = this.cam.position, cut = eye.distanceTo(this.lastE) > 1.2 + dt * 45; this.lastE.copy(eye); if (cut) this.post.reset(); const b = this.player.root.position, m = this.horse?.root.visible && s.player.mounted ? 1.7 : 0.62; this.mv.copy(b).sub(this.lastB); if (this.mv.length() > 3) this.mv.set(0, 0, 0); this.lastB.copy(b); this.post.body(b.x, b.y, b.z, m, this.mv);
+    if (this.q.look.aa === 'taa') {
+      const mv: { x: number; y: number; z: number; r2: number; mx: number; my: number; mz: number; d: number }[] = [];
+      for (const v of this.views.values()) { const p = v.root.position, w = v.was; if (w && v.root.visible) { const mx = p.x - w.x, my = p.y - w.y, mz = p.z - w.z, l = mx * mx + mz * mz, d = p.distanceToSquared(eye); if (l > 1e-6 && l < 2 && d < 4900) mv.push({ x: p.x, y: p.y, z: p.z, r2: v.h ? 0.36 : 2.6, mx, my, mz, d }); } (v.was ??= new THREE.Vector3()).copy(p); }
+      this.post.others(mv.sort((a, c) => a.d - c.d));
+    }
     this.post.begin(this.cam); this.post.scene(this.scene, this.after, this.cam); this.post.finish(this.cam, dt, { grain: this.reduceFx ? 0 : 0.012, blur: this.q.look.blur && !this.reducedMotion ? 0.45 : 0, focus: this.q.look.dof ? this.focusOn(dt) : 0, bias: lerp(lerp(1, 0.86, this.roomK), 0.5, this.night * (1 - this.roomK)) });
   }
 
