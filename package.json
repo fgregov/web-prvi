@@ -3,7 +3,7 @@
   "version": "1.5.0",
   "private": true,
   "type": "module",
-  "description": "Dust & Oath: Ravenwash County - an original single-player open-world western for the browser",
+  "description": "The Last Frontier - an original single-player open-world western",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@fontsource/alegreya-sans": "^6.0.0",
-    "@fontsource/zilla-slab": "^6.0.0",
+    "@fontsource/old-standard-tt": "^6.0.1",
     "three": "^0.188.0"
   },
   "devDependencies": {

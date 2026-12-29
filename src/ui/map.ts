@@ -38,7 +38,7 @@ export function drawMarkers(c: CanvasRenderingContext2D, g: Sim, o: MapOpts): Hi
   // Labels never cover one another: the first to claim a spot keeps it
   const taken: [number, number, number, number][] = [];
   const label = (t: string, X: number, Y: number, px: number, serif: boolean, dim = false) => {
-    c.font = `${dim ? 'italic 600' : '700'} ${px}px ${serif ? '"Zilla Slab", serif' : '"Alegreya Sans", sans-serif'}`;
+    c.font = `${dim ? 'italic 600' : '700'} ${px}px ${serif ? '"Old Standard TT", serif' : '"Alegreya Sans", sans-serif'}`;
     const w = c.measureText(t).width / 2 + 3, b: [number, number, number, number] = [X - w, Y - px / 2, X + w, Y + px / 2];
     if (taken.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) return;
     taken.push(b); c.lineWidth = serif ? 5 : 4; c.strokeStyle = 'rgba(244,232,201,.9)'; c.strokeText(t, X, Y); c.fillStyle = dim ? '#5d4a35' : INK; c.fillText(t, X, Y);
@@ -51,7 +51,7 @@ export function drawMarkers(c: CanvasRenderingContext2D, g: Sim, o: MapOpts): Hi
   }
   // Street names once a town fills the view, written along the street itself
   if (!mini && o.filters.names && o.ppm > 1.5) {
-    c.font = '600 12px "Zilla Slab", serif';
+    c.font = '600 12px "Old Standard TT", serif';
     for (const s of STREETS) {
       let b = 0, len = 0; for (let i = 0; i < s.pts.length - 1; i++) { const l = Math.hypot(s.pts[i + 1]![0] - s.pts[i]![0], s.pts[i + 1]![1] - s.pts[i]![1]); if (l > len) { len = l; b = i; } }
       const [ax, az] = s.pts[b]!, [bx, bz] = s.pts[b + 1]!, w = c.measureText(s.name).width; if (w > len * o.ppm - 14) continue;
@@ -62,7 +62,7 @@ export function drawMarkers(c: CanvasRenderingContext2D, g: Sim, o: MapOpts): Hi
     }
   }
   // Settlements first, so that their names win over shop names
-  if (!mini && o.filters.names && o.ppm < 0.24) for (const [t, x, z] of LANDS) { const [X, Y] = at(x, z); if (off(X, Y)) continue; c.save(); c.font = `600 ${o.ppm < 0.13 ? 13 : 21}px "Zilla Slab", serif`; c.fillStyle = 'rgba(74,50,32,.5)'; if ('letterSpacing' in c) c.letterSpacing = o.ppm < 0.13 ? '2px' : '4px'; c.fillText(t.toUpperCase(), X, Y); c.restore(); }
+  if (!mini && o.filters.names && o.ppm < 0.24) for (const [t, x, z] of LANDS) { const [X, Y] = at(x, z); if (off(X, Y)) continue; c.save(); c.font = `600 ${o.ppm < 0.13 ? 13 : 21}px "Old Standard TT", serif`; c.fillStyle = 'rgba(74,50,32,.5)'; if ('letterSpacing' in c) c.letterSpacing = o.ppm < 0.13 ? '2px' : '4px'; c.fillText(t.toUpperCase(), X, Y); c.restore(); }
   if (!mini && o.filters.names) for (const p of BY_SIZE) {
     const [X, Y] = at(p.x, p.z); if (off(X, Y)) continue; const known = g.s.player.discoveredPoIs.includes(p.id), wild = p.kind === 'wild';
     if (wild) { c.save(); c.translate(X, Y); c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.moveTo(-8, 6); c.lineTo(-2, -5); c.lineTo(2, 1); c.lineTo(5, -3); c.lineTo(10, 6); c.stroke(); c.restore(); hits.push({ id: 'poi_' + p.id, x: p.safe[0], z: p.safe[1], X, Y, r: 14, kind: 'poi', label: p.name }); }
@@ -107,7 +107,7 @@ export function drawMarkers(c: CanvasRenderingContext2D, g: Sim, o: MapOpts): Hi
 export function drawFrame(c: CanvasRenderingContext2D, W: number, H: number, s: { metres: number; px: number }) {
   c.save(); c.translate(W - 40, 46); c.lineJoin = 'round'; c.fillStyle = 'rgba(244,232,201,.92)'; c.beginPath(); c.arc(0, 0, 28, 0, 7); c.fill(); c.strokeStyle = INK; c.lineWidth = 1.5; c.stroke();
   for (let i = 0; i < 4; i++) { c.fillStyle = i ? INK : '#a3402f'; c.beginPath(); c.moveTo(0, -17); c.lineTo(4, 0); c.lineTo(-4, 0); c.closePath(); c.fill(); c.rotate(Math.PI / 2); }
-  c.font = '700 11px "Zilla Slab", serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = INK; for (const [t, x, y] of [['N', 0, -22], ['E', 22, 0], ['S', 0, 22], ['W', -22, 0]] as const) c.fillText(t, x, y); c.restore();
+  c.font = '700 11px "Old Standard TT", serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = INK; for (const [t, x, y] of [['N', 0, -22], ['E', 22, 0], ['S', 0, 22], ['W', -22, 0]] as const) c.fillText(t, x, y); c.restore();
   const x = W - s.px - 18, y = H - 20; c.fillStyle = 'rgba(244,232,201,.9)'; c.fillRect(x - 10, y - 22, s.px + 20, 34); c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y - 4); c.lineTo(x, y + 3); c.lineTo(x + s.px, y + 3); c.lineTo(x + s.px, y - 4); c.stroke();
   c.fillStyle = INK; c.font = '700 13px "Alegreya Sans", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillText(s.metres >= 1000 ? s.metres / 1000 + ' km' : s.metres + ' m', x + s.px / 2, y - 7);
 }

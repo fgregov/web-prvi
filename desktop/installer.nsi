@@ -1,4 +1,4 @@
-; Dust & Oath installer. scripts/desktop.mjs passes VERSION, SOURCE, OUTPUT, SIZE_KB, FILES (the generated list of files) and DESKTOP.
+; The Last Frontier installer. scripts/desktop.mjs passes VERSION, SOURCE, OUTPUT, SIZE_KB, FILES (the generated list of files) and DESKTOP.
 ; Installs for the current user only: no administrator rights, no services, nothing that starts with Windows.
 Unicode true
 SetCompressor /SOLID lzma
@@ -10,26 +10,28 @@ ManifestDPIAware true
 !include WinVer.nsh
 !include "${FILES}"
 
-!define APP "Dust and Oath"
-!define SHOWN "Dust && Oath"
-!define EXE "DustAndOath.exe"
+!define APP "The Last Frontier"
+!define EXE "TheLastFrontier.exe"
+; Up to 1.5 the game was called Dust & Oath. Registry keys and the folder of the saves keep that name, so that an old installation is updated in place and nothing is lost.
+!define OLDEXE "DustAndOath.exe"
+!define OLDLINK "Dust & Oath.lnk"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\DustAndOath"
 !define DATA "$APPDATA\Dust and Oath"
-Name "Dust & Oath" "${SHOWN}"
+Name "${APP}"
 OutFile "${OUTPUT}"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\${APP}"
 InstallDirRegKey HKCU "Software\DustAndOath" "InstallDir"
 ShowInstDetails nevershow
 ShowUnInstDetails nevershow
-BrandingText "Dust && Oath ${VERSION}"
+BrandingText "The Last Frontier ${VERSION}"
 VIProductVersion "${VERSION}.0"
-VIAddVersionKey "ProductName" "Dust & Oath"
-VIAddVersionKey "FileDescription" "Dust & Oath Setup"
+VIAddVersionKey "ProductName" "The Last Frontier"
+VIAddVersionKey "FileDescription" "The Last Frontier Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "CompanyName" "Dust & Oath"
-VIAddVersionKey "LegalCopyright" "Dust & Oath, an original game"
+VIAddVersionKey "CompanyName" "The Last Frontier"
+VIAddVersionKey "LegalCopyright" "The Last Frontier, an original game"
 
 !define MUI_ICON "${DESKTOP}/icon.ico"
 !define MUI_UNICON "${DESKTOP}/icon.ico"
@@ -44,7 +46,7 @@ VIAddVersionKey "LegalCopyright" "Dust & Oath, an original game"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
-!define MUI_FINISHPAGE_RUN_TEXT "Start Dust && Oath"
+!define MUI_FINISHPAGE_RUN_TEXT "Start The Last Frontier"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_COMPONENTS
@@ -53,12 +55,15 @@ VIAddVersionKey "LegalCopyright" "Dust & Oath, an original game"
 
 !macro waitClosed un
 Function ${un}waitClosed
+  StrCpy $1 "${EXE}"
+  IfFileExists "$INSTDIR\$1" again 0
+  StrCpy $1 "${OLDEXE}"
   again:
-    IfFileExists "$INSTDIR\${EXE}" 0 done
+    IfFileExists "$INSTDIR\$1" 0 done
     ClearErrors
-    FileOpen $0 "$INSTDIR\${EXE}" a
+    FileOpen $0 "$INSTDIR\$1" a
     IfErrors 0 free
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Dust & Oath is still running, or this folder cannot be written to.$\r$\n$\r$\nClose the game and try again." /SD IDCANCEL IDRETRY again
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "The Last Frontier is still running, or this folder cannot be written to.$\r$\n$\r$\nClose the game and try again." /SD IDCANCEL IDRETRY again
     SetErrorLevel 2
     Abort
   free:
@@ -71,12 +76,12 @@ FunctionEnd
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_OK|MB_ICONSTOP "Dust & Oath needs a 64-bit version of Windows." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "The Last Frontier needs a 64-bit version of Windows." /SD IDOK
     SetErrorLevel 3
     Abort
   ${EndIf}
   ${IfNot} ${AtLeastWin10}
-    MessageBox MB_OK|MB_ICONSTOP "Dust & Oath needs Windows 10 or newer." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "The Last Frontier needs Windows 10 or newer." /SD IDOK
     SetErrorLevel 3
     Abort
   ${EndIf}
@@ -86,6 +91,7 @@ FunctionEnd
 Function checkFolder
   ${If} ${FileExists} "$INSTDIR\*.*"
   ${AndIfNot} ${FileExists} "$INSTDIR\${EXE}"
+  ${AndIfNot} ${FileExists} "$INSTDIR\${OLDEXE}"
     FindFirst $0 $1 "$INSTDIR\*.*"
     loop:
       StrCmp $1 "" empty
@@ -104,7 +110,7 @@ Function checkFolder
   ${EndIf}
 FunctionEnd
 
-Section "Dust & Oath (required)" SecGame
+Section "The Last Frontier (required)" SecGame
   SectionIn RO
   Call waitClosed
   ClearErrors
@@ -115,24 +121,32 @@ Section "Dust & Oath (required)" SecGame
     SetErrorLevel 2
     Abort
   SetOutPath "$INSTDIR"
-  WriteUninstaller "$INSTDIR\Uninstall Dust and Oath.exe"
+  ; What the version under the old name left behind; a desktop shortcut is replaced by a new one
+  Delete "$INSTDIR\${OLDEXE}"
+  Delete "$INSTDIR\Uninstall Dust and Oath.exe"
+  Delete "$SMPROGRAMS\${OLDLINK}"
+  ${If} ${FileExists} "$DESKTOP\${OLDLINK}"
+    Delete "$DESKTOP\${OLDLINK}"
+    CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\${EXE}"
+  ${EndIf}
+  WriteUninstaller "$INSTDIR\Uninstall The Last Frontier.exe"
   WriteRegStr HKCU "Software\DustAndOath" "InstallDir" "$INSTDIR"
-  WriteRegStr HKCU "${KEY}" "DisplayName" "Dust & Oath"
+  WriteRegStr HKCU "${KEY}" "DisplayName" "The Last Frontier"
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\${EXE}"
-  WriteRegStr HKCU "${KEY}" "Publisher" "Dust & Oath"
+  WriteRegStr HKCU "${KEY}" "Publisher" "The Last Frontier"
   WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall Dust and Oath.exe"'
-  WriteRegStr HKCU "${KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall Dust and Oath.exe" /S'
+  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall The Last Frontier.exe"'
+  WriteRegStr HKCU "${KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall The Last Frontier.exe" /S'
   WriteRegDWORD HKCU "${KEY}" "EstimatedSize" ${SIZE_KB}
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
 SectionEnd
 Section "Start Menu shortcut" SecMenu
-  CreateShortcut "$SMPROGRAMS\Dust & Oath.lnk" "$INSTDIR\${EXE}"
+  CreateShortcut "$SMPROGRAMS\The Last Frontier.lnk" "$INSTDIR\${EXE}"
 SectionEnd
 Section /o "Desktop shortcut" SecDesk
-  CreateShortcut "$DESKTOP\Dust & Oath.lnk" "$INSTDIR\${EXE}"
+  CreateShortcut "$DESKTOP\The Last Frontier.lnk" "$INSTDIR\${EXE}"
 SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecGame} "The complete game with all voices, music and pictures."
@@ -143,15 +157,15 @@ SectionEnd
 Function un.onInit
   SetShellVarContext current
 FunctionEnd
-Section "un.Dust & Oath" UnGame
+Section "un.The Last Frontier" UnGame
   SectionIn RO
   Call un.waitClosed
   ; Only what the setup put there is removed
   !insertmacro removeFiles
-  Delete "$INSTDIR\Uninstall Dust and Oath.exe"
+  Delete "$INSTDIR\Uninstall The Last Frontier.exe"
   RMDir "$INSTDIR"
-  Delete "$SMPROGRAMS\Dust & Oath.lnk"
-  Delete "$DESKTOP\Dust & Oath.lnk"
+  Delete "$SMPROGRAMS\The Last Frontier.lnk"
+  Delete "$DESKTOP\The Last Frontier.lnk"
   DeleteRegKey HKCU "${KEY}"
   DeleteRegKey HKCU "Software\DustAndOath"
 SectionEnd

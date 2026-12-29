@@ -1,12 +1,13 @@
 import type { App } from '../app/App';
-import { ACTIONS, LEVELS, TUNES, defaultKeys, keyName, plainGraphics, rebind, type Action, type Level, type Tune } from '../app/Settings';
+import { ACTIONS, LEVELS, LINES, TUNES, defaultKeys, keyName, plainGraphics, rebind, type Action, type Level, type Tune } from '../app/Settings';
 import { AMMO, EVIDENCE, HORSES, ITEMS, SHOPS, WEAPONS, type ItemCat } from '../content/items';
 import { NPC } from '../content/npcs';
 import { QUESTS, STORY_ORDER } from '../content/quests';
 import { ENDINGS } from '../content/endings';
 import { EXPANSION_ENDINGS } from '../content/expansionEndings';
 import { QUEST_ITEMS } from '../content/dialogues';
-import type { EndingId, ExpansionEndingId } from '../state';
+import { APP_VERSION, type EndingId, type ExpansionEndingId } from '../state';
+import { art } from './Loading';
 import type { Tx } from '../systems/EconomySystem';
 import { SLOTS, parseSave, serialize, type SaveSummary, type SlotId } from '../systems/SaveSystem';
 import { clear, h, icon, kbd } from './dom';
@@ -76,29 +77,43 @@ export class Screens {
   }
 
   /* ── Glavni izbornik ── */
+  /** A list of words instead of boxes. The one in focus is gilded; the pointer moves the focus, so mouse and keys never point at two things. */
+  private words(cls: string, label: string, list: ([string, () => void, boolean?] | false | undefined)[]): HTMLElement {
+    const nav = h('nav', { class: 'words ' + cls, 'aria-label': label }); let at = 0;
+    for (const w of list) if (w) nav.append(h('button', { disabled: !!w[2], click: w[1], on: { pointerenter: (e) => (e.currentTarget as HTMLElement).focus({ preventScroll: true }), focus: () => { const n = performance.now(); if (n - at > 40) this.app.audio.play('hover'); at = n; } } }, h('span', {}, w[0])));
+    return nav;
+  }
   menu(hasSave: boolean): HTMLElement {
-    const a = this.app;
-    return h('main', { class: 'menu' },
-      h('div', { class: 'title' }, h('p', { class: 'over' }, 'Ravenwash County'), h('h1', {}, 'Dust & Oath'), h('p', {}, 'Your sister is missing. The debt she was tracing belongs to half the valley.')),
-      h('nav', { 'aria-label': 'Main menu' },
-        hasSave && h('button', { class: 'pri', click: () => void a.continueGame() }, 'Continue'),
-        h('button', { class: hasSave ? '' : 'pri', click: () => (hasSave ? this.confirm('New Game', 'A new game will overwrite the autosave. Manual slots stay untouched.', 'Start Over', () => a.newGame()) : a.newGame()) }, 'New Game'),
-        h('button', { click: () => void this.saves('load') }, 'Load Game'), h('button', { click: () => this.settings() }, 'Settings'), h('button', { click: () => this.controls() }, 'Controls'), desktop() && h('button', { click: () => void desktop()!.quit() }, 'Quit to Windows')),
-      h('p', { class: 'notice' }, 'This story deals with forced labor, exploitation and violence, without graphic scenes. The plot, places and characters are fictional.'));
+    const a = this.app, d = desktop();
+    return h('main', { class: 'menu' }, h('h1', { class: 'logo' }, h('img', { src: art('logo.webp'), alt: 'The Last Frontier', draggable: 'false' })),
+      this.words('', 'Main menu', [
+        hasSave && ['Continue', () => void a.continueGame()],
+        ['New Game', () => (hasSave ? this.confirm('New Game', 'A new game will overwrite the autosave. Manual slots stay untouched.', 'Start Over', () => a.newGame()) : a.newGame())],
+        ['Load Game', () => void this.saves('load')], ['Settings', () => this.settings()], ['Credits', () => this.credits()], d && ['Exit Game', () => void d.quit()]]),
+      h('p', { class: 'ver' }, 'v' + APP_VERSION.replace(/\.0$/, '')));
   }
   intro(done: () => void) {
-    const el = this.open('intro', 'Debt', [h('p', { class: 'lead' }, '"In this valley a debt can outlive a life. Some folks seem to inherit it like a name."'), h('p', {}, 'You are Elias Reed, a former courier. Your sister Eleanor was looking into the books of the Gray Lantern Company, and then her letters stopped. The last message came in an empty seed envelope:'), h('blockquote', {}, "\"If I don't make it to the bell, find Miriam. The ledger doesn't lie. People do.\"")], { cls: 'paper small', closable: true, onClose: done, foot: [h('button', { class: 'pri', autofocus: true, click: () => this.close('intro') }, 'Set Out for Last Ember')] }).el;
+    const el = this.open('intro', 'Debt', [h('p', { class: 'lead' }, '"In this valley a debt can outlive a life. Some folks seem to inherit it like a name."'), h('p', {}, 'You are Elias Reed, a former courier. Your sister Eleanor was looking into the books of the Gray Lantern Company, and then her letters stopped. The last message came in an empty seed envelope:'), h('blockquote', {}, "\"If I don't make it to the bell, find Miriam. The ledger doesn't lie. People do.\""), h('p', { class: 'dim' }, 'This story deals with forced labor, exploitation and violence, without graphic scenes. The plot, places and characters are fictional.')], { cls: 'paper small', closable: true, onClose: done, foot: [h('button', { class: 'pri', autofocus: true, click: () => this.close('intro') }, 'Set Out for Last Ember')] }).el;
     el.querySelector<HTMLElement>('footer button')?.focus();
   }
   pause() {
-    const a = this.app, why = a.saveBlock(), g = a.sim!;
-    this.open('pause', 'Paused', [h('div', { class: 'stackb' },
-      h('button', { class: 'pri', autofocus: true, click: () => this.close('pause') }, 'Resume'),
-      h('button', { disabled: !!why, click: () => void this.saves('save') }, 'Save Game'), why && h('p', { class: 'why' }, why),
-      h('button', { click: () => void this.saves('load') }, 'Load Game'), h('button', { click: () => this.settings() }, 'Settings'), h('button', { click: () => this.controls() }, 'Controls'),
-      h('button', { click: () => { a.toggleTutorial(); this.pause(); } }, a.settings.tutorial ? 'Turn Off Tutorial' : 'Restart Tutorial'),
-      h('button', { disabled: g.inCombat(), click: () => { g.unstuck(); this.close('pause'); g.toast('You were returned to the nearest road.', 'info'); } }, "I'm Stuck: Return Me to the Road"),
-      h('button', { click: () => (a.unsaved() && why ? this.confirm('Main Menu', "You can't save right now. Progress since your last save will be lost.", 'Leave Without Saving', () => void a.toMenu(false)) : a.unsaved() ? this.confirm('Main Menu', 'The game will be saved automatically before you leave.', 'Save and Leave', () => void a.toMenu(true)) : void a.toMenu(false)) }, 'Main Menu'))], { cls: 'small' });
+    const a = this.app, why = a.saveBlock(), d = desktop(), close = () => this.close('pause');
+    // Leaving always says what happens to the progress since the last save
+    const leave = (title: string, go: (save: boolean) => void) => (a.unsaved() && why ? this.confirm(title, "You can't save right now. Progress since your last save will be lost.", 'Leave Without Saving', () => go(false)) : a.unsaved() ? this.confirm(title, 'The game will be saved automatically before you leave.', 'Save and Leave', () => go(true)) : go(false));
+    this.open('pause', 'Paused', [this.words('', 'Paused', [
+      ['Resume', close], ['Map', () => { close(); this.map(); }], ['Save Game', () => void this.saves('save'), !!why], ['Load Game', () => void this.saves('load')], ['Settings', () => this.settings()],
+      ['Return to Main Menu', () => leave('Return to Main Menu', (s) => void a.toMenu(s))], d && ['Exit Game', () => leave('Exit Game', (s) => void (s ? a.saveTo('auto') : Promise.resolve()).then(() => d.quit()))]]), !!why && h('p', { class: 'why' }, why)], { cls: 'bare' });
+  }
+  /** Who and what the game is made of. The full licence texts are in licence.txt next to the game. */
+  credits() {
+    const part = (t: string, ...l: string[]) => h('section', {}, h('h2', {}, t), ...l.map((x) => h('p', {}, x)));
+    this.open('credits', 'Credits', [h('div', { class: 'credits' }, h('img', { src: art('logo.webp'), alt: '', draggable: 'false' }), h('p', { class: 'dim' }, `Version ${APP_VERSION}`),
+      part('Game', 'Story, design, code, sound effects and world were made for this game. All people and places in it are invented.'),
+      part('Pictures', 'Loading pictures, the opening film and the portraits behind the faces and clothes were produced with Higgsfield and prepared for the game by hand and by script.'),
+      part('Engine', 'three.js, used under the MIT License.'),
+      part('Surfaces, plants and objects', 'Poly Haven, released under CC0.'), part('Topology of faces and hands', 'MakeHuman, released under CC0.'), part('Voices', 'Recorded with Kokoro-82M, Apache License 2.0.'),
+      part('Type', 'Old Standard TT and Alegreya Sans, SIL Open Font License 1.1.'),
+      part('A note on the story', 'This story deals with forced labor, exploitation and violence, without graphic scenes. The plot, places and characters are fictional.'))], { cls: 'small', foot: [h('button', { click: () => window.open(new URL('licence.txt', document.baseURI).href, '_blank', 'noopener') }, 'Licences')] });
   }
 
   /* ── Spremanja ── */
@@ -128,7 +143,7 @@ export class Screens {
     const s = await this.app.saves.load(id).catch(() => undefined); if (!s) return;
     const text = JSON.stringify(s), ta = h('textarea', { rows: '7', readonly: true, 'aria-label': 'Saved game as text', value: text }), msg = h('p', { class: 'okmsg', role: 'status' });
     const copy = () => { ta.select(); const ok = () => (msg.textContent = 'Copied.'); try { void navigator.clipboard.writeText(text).then(ok, () => { document.execCommand('copy'); ok(); }); } catch { document.execCommand('copy'); ok(); } };
-    const dl = () => { try { const u = URL.createObjectURL(new Blob([text], { type: 'application/json' })), l = h('a', { href: u, download: `dust-and-oath-${id}.json` }); document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); msg.textContent = 'The download has started. If no file appears, copy the text.'; } catch { msg.textContent = "Download isn't available. Copy the text."; } };
+    const dl = () => { try { const u = URL.createObjectURL(new Blob([text], { type: 'application/json' })), l = h('a', { href: u, download: `the-last-frontier-${id}.json` }); document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); msg.textContent = 'The download has started. If no file appears, copy the text.'; } catch { msg.textContent = "Download isn't available. Copy the text."; } };
     this.open('export', 'Export Save', [h('p', {}, 'Download the file, or copy the text and keep it wherever you like.'), ta, msg], { foot: [h('button', { class: 'pri', click: dl }, 'Download File'), h('button', { click: copy }, 'Copy Text')] });
   }
   private importSave() {
@@ -145,37 +160,54 @@ export class Screens {
 
   /* ── Postavke i kontrole ── */
   settings() {
-    const a = this.app, s = a.settings, ch = () => a.applySettings();
-    const range = (l: string, k: 'master' | 'effects' | 'horse' | 'ambient' | 'dialogue' | 'ambientVoice' | 'music' | 'shake' | 'sens', lo: number, hi: number) => { const out = h('output', {}, Math.round(s[k] * 100) + ' %'); return h('label', { class: 'field' }, l, h('input', { type: 'range', min: lo, max: hi, step: 0.05, value: s[k], on: { input: (e) => { s[k] = Number((e.target as HTMLInputElement).value); out.textContent = Math.round(s[k] * 100) + ' %'; ch(); } } }), out); };
-    const chk = (l: string, k: 'mute' | 'invertY' | 'aimToggle' | 'pointerLock' | 'captions' | 'reduceFx' | 'reducedMotion' | 'barks' | 'subtitles' | 'subBack' | 'autoAdvance', sub = '') => h('label', { class: 'field chk' }, h('input', { type: 'checkbox', checked: s[k], on: { change: (e) => { s[k] = (e.target as HTMLInputElement).checked; ch(); } } }), h('span', {}, l, sub && h('small', {}, sub)));
+    const a = this.app, s = a.settings, d = desktop(), g = s.graphics, ch = () => a.applySettings();
+    type Num = 'master' | 'effects' | 'horse' | 'ambient' | 'dialogue' | 'ambientVoice' | 'music' | 'shake' | 'sens' | 'camDist' | 'fov' | 'hudScale' | 'hudOpacity' | 'miniSize';
+    const pct = (v: number) => Math.round(v * 100) + ' %', range = (l: string, k: Num, lo: number, hi: number, step = 0.05, say: (v: number) => string = pct) => { const out = h('output', {}, say(s[k])); return h('label', { class: 'field' }, l, h('input', { type: 'range', min: lo, max: hi, step, value: s[k], on: { input: (e) => { s[k] = Number((e.target as HTMLInputElement).value); out.textContent = say(s[k]); ch(); } } }), out); };
+    const chk = (l: string, k: 'mute' | 'invertY' | 'aimToggle' | 'pointerLock' | 'captions' | 'reduceFx' | 'reducedMotion' | 'barks' | 'subtitles' | 'subBack' | 'autoAdvance' | 'miniRotate' | 'showClock' | 'showMoney' | 'ammoDynamic' | 'intro', sub = '') => h('label', { class: 'field chk' }, h('input', { type: 'checkbox', checked: s[k], on: { change: (e) => { s[k] = (e.target as HTMLInputElement).checked; ch(); } } }), h('span', {}, l, sub && h('small', {}, sub)));
     const sel = <T extends string>(l: string, v: T, os: [T, string][], set: (v: T) => void) => h('label', { class: 'field' }, l, h('select', { on: { change: (e) => { set((e.target as HTMLSelectElement).value as T); ch(); } } }, os.map(([k, n]) => h('option', { value: k, selected: k === v }, n))));
-    this.open('settings', 'Settings', [h('div', { class: 'cols' },
-      h('div', {}, h('h2', {}, 'Graphics'), sel('Quality', s.quality, [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['cinematic', 'Cinematic']], (v) => { s.quality = v; }), h('p', { class: 'dim' }, 'Sets everything below at once. Cinematic is meant for pictures and very strong graphics cards.'), this.graphics(sel, ch), sel('Camera distance', s.camera, [['close', 'Close'], ['standard', 'Standard'], ['far', 'Far']], (v) => (s.camera = v)), sel('Text size', s.textSize, [['m', 'Normal'], ['l', 'Large'], ['xl', 'Extra large']], (v) => (s.textSize = v)), chk('Sound captions', 'captions', 'Describes important sounds in text.'), chk('Passing remarks', 'barks', 'Short captions when townsfolk speak to you or each other.'), chk('Reduced motion', 'reducedMotion', 'Steadier camera, no gallop sway or widening view.'), chk('Reduced flashing', 'reduceFx'), range('Camera shake', 'shake', 0, 1),
-        desktop() && this.windowMode(),
-        h('h2', {}, 'Sound'), range('Master', 'master', 0, 1), range('Sound Effects', 'effects', 0, 1), range('Horse', 'horse', 0, 1), range('Ambient', 'ambient', 0, 1), range('Voices', 'dialogue', 0, 1), range('Voices of passers-by', 'ambientVoice', 0, 1), range('Music in the saloons', 'music', 0, 1), chk('Mute everything', 'mute'),
-        h('h2', {}, 'Conversations'), chk('Dialogue subtitles', 'subtitles', 'Lines without a recording are always shown.'), sel('Subtitle size', s.subSize, [['m', 'Normal'], ['l', 'Large'], ['xl', 'Extra large']], (v) => (s.subSize = v)), chk('Subtitle background', 'subBack'), chk('Continue automatically', 'autoAdvance', 'Goes on by itself when there is only one answer. You can always skip a voice with the interaction key.')),
-      h('div', {}, h('h2', {}, 'Input'), range('Mouse sensitivity', 'sens', 0.2, 3), chk('Invert vertical axis', 'invertY'), chk('Toggle aim', 'aimToggle', 'Off: hold the right button or the key.'), chk('Lock the pointer while playing', 'pointerLock', 'Off: drag with the mouse to turn the camera.'), h('button', { click: () => this.controls() }, 'Change Keys')))], { cls: 'wide' });
+    const two = (...c: (Node | false | undefined)[][]) => h('div', { class: 'cols' }, c.map((x) => h('div', {}, x.filter(Boolean) as Node[]))), sizes = [['m', 'Normal'], ['l', 'Large'], ['xl', 'Extra large']] as ['m' | 'l' | 'xl', string][];
+    const list: [string, string][] = [['graphics', 'Graphics'], ['interface', 'Interface'], ['sound', 'Sound'], ['talk', 'Dialogue'], ['input', 'Controls']]; if (a.sim) list.push(['help', 'Help']);
+    this.open('settings', 'Settings', [this.tabs('settings', list, (t) => {
+      if (t === 'interface') return [two([range('HUD scale', 'hudScale', 0.75, 1.4), range('HUD opacity', 'hudOpacity', 0.3, 1), range('Mini map size', 'miniSize', 0.8, 1.25), chk('Mini map rotation', 'miniRotate', 'Turns with the camera. Off: north stays at the top.')], [chk('Show clock', 'showClock'), chk('Show money', 'showMoney'), chk('Dynamic ammunition display', 'ammoDynamic', 'Shown while a weapon is in hand or has just been used.'), sel('Objective', s.objective, [['auto', 'When it changes'], ['always', 'Always']], (v) => (s.objective = v)), sel('Text size', s.textSize, sizes, (v) => (s.textSize = v)), chk('Opening film', 'intro', 'The film and the title when the game starts. Any key skips it.')])];
+      if (t === 'sound') return [two([range('Master', 'master', 0, 1), range('Sound Effects', 'effects', 0, 1), range('Horse', 'horse', 0, 1), range('Ambient', 'ambient', 0, 1)], [range('Voices', 'dialogue', 0, 1), range('Voices of passers-by', 'ambientVoice', 0, 1), range('Music in the saloons', 'music', 0, 1), chk('Mute everything', 'mute')])];
+      if (t === 'talk') return [two([chk('Dialogue subtitles', 'subtitles', 'Lines without a recording are always shown.'), sel('Subtitle size', s.subSize, sizes, (v) => (s.subSize = v)), chk('Subtitle background', 'subBack')], [chk('Continue automatically', 'autoAdvance', 'Goes on by itself when there is only one answer. You can always skip a voice with the interaction key.'), chk('Sound captions', 'captions', 'Describes important sounds in text.'), chk('Passing remarks', 'barks', 'Short captions when townsfolk speak to you or each other.')])];
+      if (t === 'input') return [two([range('Mouse sensitivity', 'sens', 0.2, 3), chk('Invert vertical axis', 'invertY')], [chk('Toggle aim', 'aimToggle', 'Off: hold the right button or the key.'), chk('Lock the pointer while playing', 'pointerLock', 'Off: drag with the mouse to turn the camera.')]), ...this.keyList()];
+      if (t === 'help') return this.help();
+      return [two([sel('Quality', s.quality, [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['cinematic', 'Cinematic']], (v) => { s.quality = v; }), h('p', { class: 'dim' }, 'Sets every part of the picture at once. Cinematic is meant for pictures and very strong graphics cards.'),
+        sel('Resolution', String(s.lines), LINES.map((n): [string, string] => [String(n), n ? `${n} lines` : 'Same as the screen']), (v) => (s.lines = Number(v))), sel('Motion blur', g.motionBlur, [['preset', 'By quality'], ['on', 'On'], ['off', 'Off']], (v) => (g.motionBlur = v)), this.windowMode(), d?.prefs && this.vsync(), this.graphics(sel, ch)],
+      [range('Camera distance', 'camDist', 2.2, 3.2, 0.1, (v) => v.toFixed(1) + ' m'), range('Field of view', 'fov', 50, 65, 1, (v) => Math.round(v) + '°'), range('Camera shake', 'shake', 0, 1), chk('Reduced motion', 'reducedMotion', 'Steadier camera, no gallop sway or widening view.'), chk('Reduced flashing', 'reduceFx')])];
+    })], { cls: 'wide' });
+  }
+  /** Ways out of trouble while a game is running. */
+  private help(): Node[] {
+    const a = this.app, g = a.sim!, t = h('button', { click: () => { a.toggleTutorial(); say(); } }), say = () => { t.textContent = a.settings.tutorial ? 'Turn Off Tutorial' : 'Restart Tutorial'; }; say();
+    return [h('p', {}, 'The tutorial explains moving, riding, the map and the journal step by step at the top of the screen.'), h('div', { class: 'row' }, t), h('p', {}, 'If Elias cannot get out of somewhere, he can be put back on the nearest road. Nothing else changes.'), h('div', { class: 'row' }, h('button', { disabled: g.inCombat(), click: () => { g.unstuck(); this.closeAll(); g.toast('You were returned to the nearest road.', 'info'); } }, "I'm Stuck: Return Me to the Road"))];
   }
   /** Single parts of the picture, each free to differ from the preset. */
   private graphics(sel: <T extends string>(l: string, v: T, os: [T, string][], set: (v: T) => void) => HTMLElement, ch: () => void): HTMLElement {
     const g = this.app.settings.graphics, pre = ['preset', 'As the preset'] as const, names: Record<Level, string> = { low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', cinematic: 'Cinematic' }, out = h('output', {}, Math.round(g.scale * 100) + ' %'), three = [[...pre], ['on', 'On'], ['off', 'Off']] as ['preset' | 'on' | 'off', string][];
     return h('details', { class: 'more' }, h('summary', {}, 'Advanced graphics'),
       ...(Object.keys(TUNES) as Tune[]).map((k) => sel<Level | 'preset'>(TUNES[k], g.parts[k] ?? 'preset', [[...pre], ...LEVELS.map((l): [Level, string] => [l, names[l]])], (v) => { if (v === 'preset') delete g.parts[k]; else g.parts[k] = v; })),
-      sel('Anti-aliasing', g.aa, [[...pre], ['off', 'Off'], ['fxaa', 'FXAA, fast'], ['msaa', 'MSAA 4x'], ['taa', 'Temporal']], (v) => (g.aa = v)), sel('Motion blur', g.motionBlur, three, (v) => (g.motionBlur = v)), sel('Depth of field', g.depthOfField, three, (v) => (g.depthOfField = v)),
+      sel('Anti-aliasing', g.aa, [[...pre], ['off', 'Off'], ['fxaa', 'FXAA, fast'], ['msaa', 'MSAA 4x'], ['taa', 'Temporal']], (v) => (g.aa = v)), sel('Depth of field', g.depthOfField, three, (v) => (g.depthOfField = v)),
       h('label', { class: 'field' }, 'Render resolution', h('input', { type: 'range', min: 0.5, max: 1.5, step: 0.05, value: g.scale, on: { change: (e) => { g.scale = Number((e.target as HTMLInputElement).value); out.textContent = Math.round(g.scale * 100) + ' %'; ch(); } } }), out),
       h('button', { click: () => { Object.assign(g, plainGraphics()); ch(); this.settings(); } }, 'Everything as the preset'));
   }
-  /** Windows version only: full screen or a window; F11 and Alt+Enter do the same at any time. */
-  private windowMode(): HTMLElement {
-    const d = desktop()!, box = h('input', { type: 'checkbox', on: { change: () => { void d.fullscreen(box.checked).then((on) => { box.checked = on; }); } } }) as HTMLInputElement;
-    void d.fullscreen().then((on) => { box.checked = on; }); d.onFullscreen((on) => { box.checked = on; });
-    return h('label', { class: 'field chk' }, box, h('span', {}, 'Full screen', h('small', { class: 'dim' }, 'F11 or Alt+Enter switches at any time.')));
+  /** Full screen or a window. In the Windows version F11 and Alt+Enter do the same at any time; a browser may not allow it at all, and then there is nothing to switch. */
+  private windowMode(): HTMLElement | undefined {
+    const d = desktop(); if (!d && !document.fullscreenEnabled) return undefined;
+    const box = h('input', { type: 'checkbox', checked: !!document.fullscreenElement, on: { change: () => { const on = box.checked; if (d) void d.fullscreen(on).then((v) => { box.checked = v; }); else void (on ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => undefined).then(() => { box.checked = !!document.fullscreenElement; }); } } }) as HTMLInputElement;
+    if (d) { void d.fullscreen().then((on) => { box.checked = on; }); d.onFullscreen((on) => { box.checked = on; }); }
+    return h('label', { class: 'field chk' }, box, h('span', {}, 'Full screen', d && h('small', {}, 'Off: a window. F11 or Alt+Enter switches at any time.')));
   }
-  controls() {
+  private vsync(): HTMLElement {
+    const d = desktop()!, box = h('input', { type: 'checkbox', checked: true, on: { change: () => { void d.prefs({ vsync: box.checked }).then((p) => { box.checked = p.vsync; }); } } }) as HTMLInputElement; void d.prefs().then((p) => { box.checked = p.vsync; });
+    return h('label', { class: 'field chk' }, box, h('span', {}, 'V-Sync', h('small', {}, 'Keeps pictures whole while they change. Takes effect the next time the game starts.')));
+  }
+  private keyList(): Node[] {
     const a = this.app, box = h('div', { class: 'keys' });
     const draw = () => { clear(box); for (const x of ACTIONS) { const b: HTMLButtonElement = h('button', { 'aria-label': `${x.label}: ${keyName(a.settings.keys[x.id])}. Change.`, click: () => { b.textContent = 'Press a key…'; this.capture = (code) => { this.capture = null; if (code !== 'Escape') { rebind(a.settings, x.id as Action, code); a.applySettings(); } draw(); (box.querySelector<HTMLElement>(`[data-a="${x.id}"]`))?.focus(); }; }, data: { a: x.id } }, keyName(a.settings.keys[x.id])); box.append(h('div', { class: 'krow' }, h('span', {}, x.label), b)); } };
     draw();
-    this.open('controls', 'Controls', [h('p', {}, 'The mouse turns the camera. Clicking the scene locks the pointer; without the lock, drag to turn. The right button aims and the left fires. The arrow keys work like the movement keys. Esc opens the pause menu.'), box], { cls: 'wide', foot: [h('button', { click: () => { a.settings.keys = defaultKeys(); a.applySettings(); draw(); } }, 'Restore Default Keys')] });
+    return [h('h2', {}, 'Keys'), h('p', { class: 'dim' }, 'The mouse turns the camera. Clicking the scene locks the pointer; without the lock, drag to turn. The right button aims and the left fires. The arrow keys work like the movement keys. Esc opens the pause menu.'), box, h('div', { class: 'row' }, h('button', { click: () => { a.settings.keys = defaultKeys(); a.applySettings(); draw(); } }, 'Restore Default Keys'))];
   }
 
   /* ── Inventar ── */

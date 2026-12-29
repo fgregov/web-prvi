@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Dust & Oath for Windows. The same web build runs in an Electron window: this file only opens the window,
+ * The Last Frontier for Windows. The same web build runs in an Electron window: this file only opens the window,
  * serves the bundled files and keeps the saves. It never opens a network connection.
  */
 const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, screen, session, shell } = require('electron');
@@ -9,12 +9,18 @@ const path = require('node:path');
 const files = require('./files.cjs');
 
 const SCHEME = 'dustoath', ORIGIN = `${SCHEME}://game`, HOME = `${ORIGIN}/index.html`, WEB = path.join(__dirname, 'web');
-// A fixed folder name: an update or a new installation finds the same saves and settings
+// The folder of the first versions, from before the game got its new name: an update or a new installation finds the same saves and settings
 if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'Dust and Oath'));
 const DATA = app.getPath('userData'), SAVES = path.join(DATA, 'saves'), LOG = path.join(DATA, 'logs', 'game.log'), STATE = path.join(DATA, 'window.json');
 const log = (kind, text) => files.appendLog(LOG, `${new Date().toISOString()} ${kind}: ${text}`);
 
 app.commandLine.appendSwitch('force_high_performance_gpu');
+// The opening film is accompanied by wind before the first key is pressed
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+/** V-Sync belongs to the graphics process and can only be chosen before it starts. */
+const PREFS = path.join(DATA, 'display.json');
+function prefs(change) { let p = { vsync: true }; try { p = { vsync: JSON.parse(fs.readFileSync(PREFS, 'utf8')).vsync !== false }; } catch { /* first start */ } if (change) { p = { vsync: change.vsync !== false }; try { files.writeAtomic(PREFS, JSON.stringify(p)); } catch (e) { log('prefs', String(e)); } } return p; }
+if (!prefs().vsync) for (const k of ['disable-gpu-vsync', 'disable-frame-rate-limit']) app.commandLine.appendSwitch(k);
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 let win = null, closing = false;
@@ -38,7 +44,7 @@ const keepState = () => { if (!win || win.isDestroyed()) return; try { files.wri
 
 function failure(title, text) {
   log('failure', title + ': ' + text);
-  const k = dialog.showMessageBoxSync({ type: 'error', title: 'Dust & Oath', message: title, detail: `${text}\n\nYour saved games were not changed. A log was written to:\n${LOG}`, buttons: ['Try Again', 'Show Log', 'Quit'], defaultId: 0, cancelId: 2, noLink: true });
+  const k = dialog.showMessageBoxSync({ type: 'error', title: 'The Last Frontier', message: title, detail: `${text}\n\nYour saved games were not changed. A log was written to:\n${LOG}`, buttons: ['Try Again', 'Show Log', 'Quit'], defaultId: 0, cancelId: 2, noLink: true });
   if (k === 1) shell.showItemInFolder(LOG); if (k === 0 && win && !win.isDestroyed()) { void win.loadURL(HOME); return; } closing = true; app.quit();
 }
 
@@ -52,7 +58,7 @@ function leave() {
 function open() {
   const s = readState();
   win = new BrowserWindow({
-    ...s, minWidth: 960, minHeight: 600, show: false, backgroundColor: '#251f1a', title: 'Dust & Oath', autoHideMenuBar: true,
+    ...s, minWidth: 960, minHeight: 600, show: false, backgroundColor: '#101010', title: 'The Last Frontier', autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, nodeIntegrationInWorker: false, nodeIntegrationInSubFrames: false, sandbox: true, webSecurity: true, webviewTag: false, spellcheck: false, navigateOnDragDrop: false, devTools: !app.isPackaged, additionalArguments: [`--dust-version=${app.getVersion()}`] },
   });
   // Shown with its first picture; if that takes long, the window opens anyway instead of leaving the player with nothing
@@ -83,6 +89,7 @@ handle('save:get', (k) => files.readSave(SAVES, k));
 handle('save:put', (k, text) => files.writeSave(SAVES, k, text));
 handle('save:del', (k) => files.deleteSave(SAVES, k));
 handle('window:fullscreen', (on) => { if (typeof on === 'boolean') win.setFullScreen(on); return win.isFullScreen(); });
+handle('app:prefs', (v) => prefs(v && typeof v === 'object' ? { vsync: v.vsync } : undefined));
 handle('app:folder', () => { fs.mkdirSync(SAVES, { recursive: true }); void shell.openPath(SAVES); });
 handle('app:quit', () => { win.close(); });
 handle('app:closed', () => { closing = true; leave(); });
@@ -102,7 +109,7 @@ else {
     ses.setPermissionRequestHandler((_w, p, cb) => cb(allowed.has(p))); ses.setPermissionCheckHandler((_w, p) => allowed.has(p));
     // Nothing the game does needs the network, so nothing gets it
     ses.webRequest.onBeforeRequest((d, cb) => { const ok = /^(dustoath:\/\/game\/|blob:|data:|devtools:)/.test(d.url); if (!ok) log('blocked', d.url.slice(0, 200)); cb({ cancel: !ok }); });
-    ses.on('will-download', (ev, item) => { if (!item.getURL().startsWith('blob:' + ORIGIN) || !/^dust-and-oath-[a-z0-9-]+\.json$/.test(item.getFilename())) { ev.preventDefault(); return; } item.setSaveDialogOptions({ title: 'Export Save', defaultPath: path.join(app.getPath('documents'), item.getFilename()), filters: [{ name: 'Dust & Oath save', extensions: ['json'] }] }); });
+    ses.on('will-download', (ev, item) => { if (!item.getURL().startsWith('blob:' + ORIGIN) || !/^(the-last-frontier|dust-and-oath)-[a-z0-9-]+\.json$/.test(item.getFilename())) { ev.preventDefault(); return; } item.setSaveDialogOptions({ title: 'Export Save', defaultPath: path.join(app.getPath('documents'), item.getFilename()), filters: [{ name: 'The Last Frontier save', extensions: ['json'] }] }); });
     log('start', `${app.getVersion()} on ${process.platform} ${process.getSystemVersion()} ${process.arch}, Electron ${process.versions.electron}`);
     void app.getGPUInfo('basic').then((g) => log('graphics', JSON.stringify((g.gpuDevice ?? []).map((d) => ({ vendor: d.vendorId, device: d.deviceId, active: d.active }))))).catch(() => undefined);
     open();

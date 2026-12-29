@@ -36,4 +36,10 @@ export function icon(id: string, cls = 'ico'): SVGSVGElement {
   const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', cls); s.setAttribute('aria-hidden', 'true');
   const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', P[id] ?? P['book']!); s.append(p); return s;
 }
+/** Pictures cut from solid colour, in the manner of a printer's block. */
+const CUTS: Record<string, [number, number, string]> = {
+  round: [10, 26, 'M5 0C3.200 2 2.200 4.600 2.200 7.600H7.800C7.800 4.600 6.800 2 5 0zM1.900 8.600H8.100V22H1.900zM1 23H9V26H1z'],
+  shell: [12, 26, 'M1.800 1.200C3.400 .2 8.600 .2 10.200 1.200V17H1.800zM1.400 18H10.600V23H1.400zM.6 23.800H11.400V26H.6z'],
+};
+export function cut(id: string, cls = 'cut'): SVGSVGElement { const [w, y, d] = CUTS[id]!, s = document.createElementNS(SVG, 'svg'), p = document.createElementNS(SVG, 'path'); s.setAttribute('viewBox', `0 0 ${w} ${y}`); s.setAttribute('class', cls); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); s.append(p); return s; }
 export const kbd = (k: string) => h('kbd', {}, k);

@@ -5,6 +5,7 @@ import type { App } from './App';
 
 /** Development only. F3 shows live numbers about movement, people, sound and drawing. */
 export function debugView(app: App, ui: HTMLElement) {
+  Object.assign(globalThis, { game: app });
   const el = h('pre', { hidden: true, style: 'position:absolute;left:50%;top:8px;margin:0;padding:8px 12px;background:#000b;color:#dfe;font:12px/1.35 monospace;pointer-events:none;z-index:5' }); ui.append(el);
   // F4: streets, the road graph, place limits and people around the player, drawn over the view
   const c = h('canvas', { width: 520, height: 520, hidden: true, style: 'position:absolute;right:8px;top:8px;background:#000c;pointer-events:none;z-index:5' }) as HTMLCanvasElement; ui.append(c);

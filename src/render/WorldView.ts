@@ -350,7 +350,7 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
     const key = two.map((s) => s[0]).join('|'); let mat = this.signTex.get(key);
     if (!mat) {
       const c = document.createElement('canvas'); c.width = 512; c.height = 192; const x = c.getContext('2d')!;
-      two.forEach(([name], i) => { x.fillStyle = i ? '#2f4a45' : '#3a2a1e'; x.fillRect(0, i * 96, 512, 96); x.strokeStyle = '#e6d6b2'; x.lineWidth = 5; x.strokeRect(7, i * 96 + 7, 498, 82); x.fillStyle = '#f4e8c9'; x.textAlign = 'center'; x.textBaseline = 'middle'; let q = 58; do { x.font = `700 ${q}px "Zilla Slab", Georgia, serif`; q -= 3; } while (x.measureText(name).width > 460 && q > 20); x.fillText(name, 256, i * 96 + 51); });
+      two.forEach(([name], i) => { x.fillStyle = i ? '#2f4a45' : '#3a2a1e'; x.fillRect(0, i * 96, 512, 96); x.strokeStyle = '#e6d6b2'; x.lineWidth = 5; x.strokeRect(7, i * 96 + 7, 498, 82); x.fillStyle = '#f4e8c9'; x.textAlign = 'center'; x.textBaseline = 'middle'; let q = 58; do { x.font = `700 ${q}px "Old Standard TT", Georgia, serif`; q -= 3; } while (x.measureText(name).width > 460 && q > 20); x.fillText(name, 256, i * 96 + 51); });
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; mat = litMaterial({ map: t, roughness: 0.8 }, 'map'); this.signTex.set(key, mat);
     }
     const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [], y = this.y(p.x, p.z);
@@ -716,7 +716,7 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
   /** Counts for the developer view and the performance notes. */
   stats() { return { cells: this.cells.filter((c) => c.level).length, detailed: this.cells.filter((c) => c.level === 2).length, tiles: this.tiles.filter((t) => t.g).length, ground: this.lazy.filter((l) => l.o).length, interiors: this.interiors.size, grass: this.meadow.count, building: !!this.job }; }
   /** True when everything near enough to be missed is standing. */
-  settled = false; /** True when nothing at all is left to build. */ complete = false;
+  settled = false; /** True when nothing at all is left to build. */ complete = false; /** Pieces still to be built, and what kind comes next: behind a loading picture. */ left = 0; doing = ''; hurry = false;
   /**
    * Builds the country ahead. The centre of interest runs in front of the player by as much as they cover in two and a half seconds, so at a gallop
    * the look-ahead grows by itself. Work is done nearest first in small steps inside a time budget; only what would leave a hole at one's feet is finished at once.
@@ -725,7 +725,7 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
     const Q = this.q, view = Q.view, t0 = performance.now(), ax = px + this.vel.x * 2.5, az = pz + this.vel.z * 2.5, fast = Math.hypot(this.vel.x, this.vel.z), dist = (x: number, z: number) => Math.min(dist2(x, z, px, pz), dist2(x, z, ax, az));
     let best = 1e9, whole = view, pick: (() => { of: object; run: Generator<undefined, unknown>; done: (v: unknown) => void }) | undefined, must = false, rush = false; const now = this.job?.of;
     // `now` is under construction: it is neither missing nor to be started a second time
-    const want = (of: object, w: number, m: boolean, p: NonNullable<typeof pick>) => { if (of === now) rush = m; else if (w < best) { best = w; must = m; pick = p; } };
+    let left = 0; const want = (of: object, w: number, m: boolean, p: NonNullable<typeof pick>) => { left++; if (of === now) rush = m; else if (w < best) { best = w; must = m; pick = p; } };
     for (const c of this.lazy) {
       const d = dist2(c.x, c.z, px, pz), R = c.far ? Q.horizon + 900 : c.tree ? (c.near ? veg.uLow.value : Q.tree[1] + 30) : view * (c.near ? 0.6 : 1), vis = d < R + c.r;
       if (!c.o) { if (c.r === 145) whole = Math.min(whole, d - 142); const e = dist(c.x, c.z); if (e < R + c.r + 20) { want(c, c.far ? 260 + e * 0.35 : Math.max(0, e - c.r), !c.far && d < c.r + (c.tree ? 10 : 45), () => ({ of: c, run: c.make(), done: (v) => { c.o = v as Made; for (const o of c.o) this.group.add(o); } })); } continue; }
@@ -743,9 +743,10 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
     for (const o of this.woods.group.children) { const b = (o as THREE.Mesh).geometry.boundingSphere!; o.visible = dist2(b.center.x, b.center.z, px, pz) < Q.horizon * 1.02 + b.radius; }
     for (const t of this.tiles) { const d = dist2(t.x, t.z, px, pz); if (t.g) t.g.visible = d < Q.horizon && d + 136 > S - 12; if (t.stale && d < Q.horizon) want(t, 190 + dist(t.x, t.z) * 0.3, false, () => ({ of: t, run: this.buildTile(t), done: () => undefined })); }
     for (const b of this.w.near(px, pz)) if (b.enter && !this.interiors.has(b.id)) { const d = dist2(b.x, b.z, px, pz), e = dist(b.x, b.z), w = 8 + Math.max(0, e - 20); if (Math.min(d, e) < 42 - fast * 1.6) want(b, w, d < 15, () => ({ of: b, run: this.interior(b), done: () => undefined })); }
+    this.left = left; { const o = this.job?.of; if (o) this.doing = 'make' in o ? ((o as { tree?: boolean }).tree ? 'Planting trees and brush' : 'Shaping the ground') : 'level' in o ? 'Raising streets and buildings' : 'stale' in o ? 'Laying out the distance' : 'Furnishing the rooms'; }
     this.settled = !this.job && best > 420; this.complete = !this.job && best > 9e8;
     // A hole at one's feet is closed at once; everything else waits for its share of the frame
-    const spare = this.boost > 0 ? 45 : Math.max(Q.budget, Math.min(30, this.frame * 220)); if (this.boost > 0) this.boost--;
+    const spare = this.hurry ? 60 : this.boost > 0 ? 45 : Math.max(Q.budget, Math.min(30, this.frame * 220)); if (this.boost > 0) this.boost--;
     const work = (all: boolean) => { const j = this.job!; for (;;) { const r = j.run.next(); if (r.done) { this.job = undefined; j.done(r.value); return; } if (!all && performance.now() - t0 > spare) return; } };
     if (this.job) work(rush); if (!this.job && pick && (must || performance.now() - t0 < spare)) { this.job = pick(); work(must); }
     if (changed) this.relist();

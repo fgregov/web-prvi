@@ -11,6 +11,9 @@ import { Nav } from '../world/nav';
 import { POIS } from '../world/worldDefinition';
 import { SceneRenderer, type CamState } from '../render/Renderer';
 import { paintMap } from '../render/WorldView';
+import { LoadScreen, turn } from '../ui/Loading';
+import { opening } from '../ui/Opening';
+import { SCENES, type Scene } from './scenes';
 import { Hud } from '../ui/Hud';
 import { Screens } from '../ui/Screens';
 import { defaultFilters } from '../ui/map';
@@ -38,7 +41,10 @@ export class App {
   mapFilters = defaultFilters(); mapLegend = true;
   onResizeMap: (() => void) | undefined; refreshSaves: (() => Promise<void>) | undefined;
   private world!: World; private nav!: Nav; r!: SceneRenderer;
-  private mode: 'loading' | 'menu' | 'playing' = 'loading';
+  private mode: 'loading' | 'menu' | 'playing' = 'loading'; load!: LoadScreen;
+  /** The country around the player is being built behind a picture; the clock of the game stands still until it is there. */
+  private prep: { x: number; z: number; max: number; t: number; near: number; drawn: number; done: () => void } | null = null;
+  private scene: Scene = SCENES[0]!; /** Which scene of the main menu comes next. */ sceneI = turn();
   private backdrop: Sim | null = null; private menuEl: HTMLElement | null = null;
   private acc = 0; private lastT = 0; private menuT = 0; private savedAt = 0; private autoT = 0; private shake = 0; private fps = 60; private slowT = 0; private slowTold = false; private lost = false; private busy = false;
   private tutI = 0; private tutBase = { yaw: 0, x: 0, z: 0, map: false, journal: false };
@@ -54,7 +60,7 @@ export class App {
     desktop()?.onClosing(async () => { this.audio.suspend(true); if (this.sim && !this.saveBlock()) await this.saveTo('auto'); });
     this.touch = new Touch(ui, this.input, (a) => this.action(a), () => this.fire(), () => this.escape());
     for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => this.audio.unlock(), { passive: true });
-    addEventListener('resize', () => { this.r?.resize(); this.onResizeMap?.(); });
+    addEventListener('resize', () => { this.r?.resize(); this.hud?.apply(); this.onResizeMap?.(); });
     addEventListener('keydown', (e) => { if (this.speech.current && !this.screens.top && !e.repeat && (e.code === this.settings.keys.interact || e.code === 'Space' && !(e.target instanceof HTMLButtonElement))) { if (this.sim?.dialogue) { e.preventDefault(); this.speech.skip(); return; } }
       if (this.sim?.dialogue && !this.screens.top && /^(Digit|Numpad)[1-9]$/.test(e.code)) { e.preventDefault(); this.screens.pick(Number(e.code.slice(-1)) - 1); } });
     document.addEventListener('visibilitychange', () => { this.audio.suspend(document.hidden); if (document.hidden) { this.input.reset(); if (this.gameplay()) this.screens.pause(); } });
@@ -65,7 +71,8 @@ export class App {
   }
 
   /** Stvarne faze pripreme; preglednik između njih iscrta stanje. */
-  async boot(phase: (t: string, k: number) => Promise<void>) {
+  async boot(phase: (t: string, k: number) => Promise<void>, load?: LoadScreen) {
+    this.load = load ?? new LoadScreen(this.ui.appendChild(h('div', { id: 'load', hidden: true })));
     await phase('Shaping the terrain and the river', 0.1); this.world = new World();
     await phase('Laying out roads and trails', 0.35); this.nav = new Nav(this.world);
     await phase('Building towns and wilderness', 0.5); this.r = new SceneRenderer(this.canvas, this.world);
@@ -73,24 +80,46 @@ export class App {
     this.r.mouth = (id) => this.speech.mouth(id); this.speech.onChange = () => this.screens.dialogue(); this.speech.onAuto = () => { const g = this.sim, c = g?.dialogue ? g.choices() : []; if (c.length === 1 && !c[0]!.why) this.screens.pick(0); };
     this.r.onStep = (e) => { if (this.sim) this.audio.step(e); };
     await phase('Drawing the map', 0.78); this.mapImage = paintMap(this.world);
-    this.hud = new Hud(this.mapImage, () => this.settings, () => this.toggleTutorial(), () => this.action('map')); this.ui.prepend(this.hud.root);
+    this.hud = new Hud(this.world, () => this.settings, () => this.toggleTutorial(), () => this.action('map')); this.ui.prepend(this.hud.root);
     await phase('Opening saved games', 0.88); this.saves = new SaveManager(await openRepository());
     await phase("Planning the townsfolk's routes", 0.94); for (const id of ['last_ember', 'tanner', 'sweetwater']) { this.nav.prebuild(id); await new Promise((r) => setTimeout(r)); }
     this.applySettings();
     void this.speech.load(); // the list of recordings only, so that the very first line of a new game is already heard
-    await this.showMenu();
+    const film = !!load && this.settings.intro; await this.showMenu(!film);
     requestAnimationFrame((t) => { this.lastT = t; this.loop(t); });
+    if (film) { this.audio.unlock(); await new Promise<void>((r) => { this.begun = r; }); await opening(this.ui, { film: !this.settings.reducedMotion, key: () => { this.audio.unlock(); this.audio.play('hover'); } }); this.dark = false; this.menuFront(); }
   }
+  /** Resolves when the scene behind the menu stands; until then the picture stays up. */
+  private begun: (() => void) | undefined; /** The opening covers the menu: nothing has to be drawn, but the wind is already heard. */ private dark = false;
 
   /* ── Sesije ── */
-  private async showMenu() {
+  private async showMenu(front = true) {
     this.speech.reset(); this.music.reset(); this.r.music = undefined;
     this.sim = null; this.mode = 'menu'; this.screens.closeAll(); this.screens.dialogue(); this.hud.root.hidden = true; this.touch.show(false);
-    const st = newGameState(7); st.world.timeMinutes = 1078; Object.assign(st.player.position, { x: -12, z: 41 });
-    this.r.reset(); this.backdrop = new Sim(this.world, this.nav, st);
+    const sc = (this.scene = SCENES[this.sceneI++ % SCENES.length]!), st = newGameState(7), hs = st.horses.owned[0]!; st.world.timeMinutes = sc.time; st.world.weather = sc.weather; if (sc.day) st.world.dayIndex = sc.day; const y = this.world.ground(sc.at[0], sc.at[1]); Object.assign(st.player.position, { x: sc.at[0], y, z: sc.at[1] }); st.player.yaw = sc.at[2]; st.player.mounted = !!sc.mounted;
+    const [hx, hz, hy] = sc.horse ?? sc.at; Object.assign(hs, { x: hx, z: hz, yaw: hy }); this.menuT = 0; this.acc = 0;
+    this.r.reset(); const g = (this.backdrop = new Sim(this.world, this.nav, st)); g.life.density = this.settings.quality; if (sc.seat) g.seat = { x: sc.at[0], z: sc.at[1], yaw: sc.at[2] };
+    this.dark = !front; this.prepare(sc.cam(0, this.world)[0], 'none', () => { this.begun?.(); this.begun = undefined; });
     const sums = await this.saves.summaries().catch(() => []);
-    this.menuEl?.remove(); this.menuEl = this.screens.menu(sums.some((s) => s?.ok)); this.ui.append(this.menuEl);
-    this.menuEl.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    this.menuEl?.remove(); this.menuEl = this.screens.menu(sums.some((s) => s?.ok)); if (front) this.menuFront();
+  }
+  private menuFront() { const m = this.menuEl; if (!m || this.mode !== 'menu') return; this.ui.append(m); m.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); }
+  /** Puts a picture up while everything within sight of a place is built, then a few frames are drawn behind it so that no shader is left to compile. */
+  private prepare(at: readonly [number, number, number], kind: string, done: () => void) {
+    const old = this.prep?.done; this.prep = { x: at[0], z: at[2], max: 0, t: performance.now(), near: 0, drawn: 0, done: () => { old?.(); done(); } }; if (!this.load.on) this.load.show(kind);
+  }
+  private preparing(dt: number) {
+    const P = this.prep!, g = this.sim ?? this.backdrop, now = performance.now(); if (!g) { this.prep = null; return; }
+    const W = this.r.prepare(P.x, P.z), left = W.left; P.max = Math.max(P.max, left); if (W.settled && !P.near) P.near = now;
+    // Everything near stands: what is still missing on the horizon gets a few more seconds at most
+    if (!(W.complete || (P.near && now - P.near > 5000) || now - P.t > 90000)) { this.load.set(W.doing || 'Shaping the ground', (1 - left / P.max) * 0.94); return; }
+    this.load.set('Preparing light and people', 0.94 + 0.02 * P.drawn); this.show(g, 0, Math.min(dt, 0.02)); if (++P.drawn < 3) return;
+    this.prep = null; this.lastT = performance.now(); this.load.hide(); P.done(); this.modalChanged();
+  }
+  /** One picture of the main menu or of the paused game. */
+  private show(g: Sim, dt: number, step: number) {
+    if (this.mode === 'menu') { const [a, b] = this.scene.cam(this.menuT, this.world); this.menuT += dt; this.r.look(a, b, this.scene.fov); this.r.render(g, 1, step, { yaw: 0, pitch: 0, aim: false, shake: 0 }, true, this.scene.shown, false); }
+    else this.r.render(g, 1, step, { yaw: this.input.yaw, pitch: this.input.pitch, aim: false, shake: 0 }, false);
   }
   private start(state: GameState) {
     this.speech.reset(); this.music.reset(); void this.speech.load(); void this.music.load();
@@ -113,8 +142,10 @@ export class App {
     g.bus.on('ending', (e) => setTimeout(() => { if (this.sim !== g) return; if (e.id.startsWith('x_')) this.screens.frontierEnding(e.id.slice(2) as ExpansionEndingId); else this.screens.ending(e.id as EndingId); }, 350));
     g.bus.on('fade', (e) => this.screens.fade(e.text));
     g.bus.on('safe', (e) => this.autosave(e.reason));
-    this.mode = 'playing'; this.hud.root.hidden = false; this.modalChanged(); this.canvas.focus({ preventScroll: true });
+    this.mode = 'playing'; this.hud.root.hidden = false; const q = state.player.position; this.prepare([q.x, q.y, q.z], this.nav.poiFor(q.x, q.z)?.kind ?? 'wild', () => { this.hud.remind(); this.canvas.focus({ preventScroll: true }); this.ready?.(); this.ready = undefined; }); this.modalChanged();
   }
+  /** Runs once the player can see the world of a new session. */
+  private ready: (() => void) | undefined;
   /** Who speaks the current node. Descriptions of objects have no speaker. */
   private talker(g: Sim): Talker | null {
     const d = g.dialogue; if (!d?.actor) return null; const w = d.node.who, a = g.actors.find((q) => q.id === (NPC[w] ? w : d.actor)) ?? g.actors.find((q) => q.id === d.actor); if (NPC[w] === undefined && stranger(w)) return { id: w, at: () => a };
@@ -124,7 +155,7 @@ export class App {
     this.start(newGameState((Date.now() ^ (Math.random() * 2 ** 31)) >>> 0));
     this.tutI = 0; this.settings.tutorial = true; this.applySettings(); this.tutStart();
     this.sim!.requestCheckpoint('start');
-    this.screens.intro(() => undefined);
+    this.ready = () => this.screens.intro(() => undefined);
   }
   async continueGame() {
     const sums = await this.saves.summaries(), best = sums.filter((s) => s?.ok).sort((a, b) => b!.updatedAt.localeCompare(a!.updatedAt))[0];
@@ -157,15 +188,16 @@ export class App {
 
   applySettings() {
     const s = this.settings; saveSettings(s); this.audio.apply();
-    document.documentElement.dataset['text'] = s.textSize;
-    if (this.r) { this.r.reduceFx = s.reduceFx; this.r.reducedMotion = s.reducedMotion; this.r.viewScale = { close: 0.74, standard: 1, far: 1.55 }[s.camera]; this.r.shakeScale = s.reducedMotion ? 0 : s.shake; if (this.sim && this.sim.life.density !== s.quality) { this.sim.life.density = s.quality; this.sim.life.resettle(); } { const k = s.quality + JSON.stringify(s.graphics); if (this.qKey !== k) { this.qKey = k; this.r.setQuality(s.quality, s.graphics); } } }
+    document.documentElement.dataset['text'] = s.textSize; this.hud?.apply();
+    if (this.r) { this.r.reduceFx = s.reduceFx; this.r.reducedMotion = s.reducedMotion; this.r.camSet = { dist: s.camDist, fov: s.fov }; if (this.r.lines !== s.lines) { this.r.lines = s.lines; this.r.resize(); } this.r.shakeScale = s.reducedMotion ? 0 : s.shake; if (this.sim && this.sim.life.density !== s.quality) { this.sim.life.density = s.quality; this.sim.life.resettle(); } { const k = s.quality + JSON.stringify(s.graphics); if (this.qKey !== k) { this.qKey = k; this.r.setQuality(s.quality, s.graphics); } } }
   }
   private qKey = '';
 
   /* ── Unos ── */
-  gameplay() { return this.mode === 'playing' && !!this.sim && !this.screens.top && !this.sim.dialogue && !this.sim.downed; }
+  gameplay() { return this.mode === 'playing' && !!this.sim && !this.prep && !this.screens.top && !this.sim.dialogue && !this.sim.downed; }
   modalChanged() { const p = this.gameplay(); if (!p) { this.input.reset(); this.input.releaseLock(); } this.touch.show(p); this.ui.classList.toggle('modal', !!this.screens.top); this.ui.classList.toggle('talking', !!this.sim?.dialogue); if (p) this.canvas.focus({ preventScroll: true }); }
   private escape() {
+    if (this.prep) return;
     if (this.screens.escape()) return;
     if (this.mode !== 'playing') return;
     if (this.sim?.dialogue) { const c = this.sim.choices(); if (c.length > 1 || !c.length) this.sim.closeDialogue(); return; }
@@ -224,10 +256,11 @@ export class App {
     requestAnimationFrame(this.loop);
     const raw = Math.max(0, (t - this.lastT) / 1000), dt = Math.min(0.1, raw); this.lastT = t;
     if (this.lost || document.hidden) return;
+    if (this.prep) { this.preparing(dt); return; }
     if (this.mode === 'menu' && this.backdrop) {
-      this.menuT += dt; this.acc += dt; let n = 0; while (this.acc >= STEP && n++ < 6) { this.backdrop.update(STEP, NO_INTENT); this.acc -= STEP; }
-      this.backdrop.s.world.timeMinutes = 1078; this.backdrop.s.world.weather = 'clear';
-      this.r.menuCamera(this.menuT); this.r.render(this.backdrop, 1, dt, { yaw: 0, pitch: 0, aim: false, shake: 0 }, true, false); return;
+      this.audio.ambience(dt, { wind: this.dark ? 1.5 : 0.9, river: 0, fire: this.scene.id === 'campfire' && !this.dark ? 0.8 : 0, rain: 0, night: this.scene.time > 1230 && !this.dark ? 1 : 0, wild: this.dark ? 0.8 : 0.6, crowd: 0, saloon: 0, farm: 0, forest: 0, ride: 0, town: '', near: 0 }); if (this.dark) return;
+       this.acc += dt; let n = 0; while (this.acc >= STEP && n++ < 6) { this.backdrop.update(STEP, NO_INTENT); this.acc -= STEP; }
+      this.backdrop.s.world.timeMinutes = this.scene.time; this.backdrop.s.world.weather = this.scene.weather; this.show(this.backdrop, dt, dt); return;
     }
     const g = this.sim; if (!g) return;
     const paused = !!this.screens.top || g.downed;

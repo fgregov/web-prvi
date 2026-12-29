@@ -68,7 +68,8 @@ export class SceneRenderer {
   reduceFx = false; reducedMotion = false; shakeScale = 1; onStep: ((e: StepEvent) => void) | undefined;
   private blobs: THREE.InstancedMesh; private nb = 0; private bm = new THREE.Matrix4(); private bq = new THREE.Quaternion(); private frame = 0;
   private eye = new THREE.Vector3(1e9, 0, 0); private rideK = 0; private footY = 1e9; private turn = 0; private lastYaw = 0;
-  viewScale = 1;
+  /** Chosen by the player: metres behind the shoulder, and the vertical angle of view on foot. */
+  camSet = { dist: 2.7, fov: 55 }; /** Lines to render at, 0 for those of the screen. */ lines = 0; private sharpness = 1;
 
   constructor(canvas: HTMLCanvasElement, private w: World) {
     this.three = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -97,7 +98,7 @@ export class SceneRenderer {
   restore(): Promise<void> { forget(); this.air.restore(); this.post.reset(true); this.envKey = ''; this.pmrem = undefined; for (const l of this.suns) l.shadow.needsUpdate = true; return Promise.all([loadSurfaces(this.q.tex), loadFlora((this.q.tex * 4) as 1024 | 2048 | 4096), loadScans(this.scanned), loadPeople(this.q.people), loadAnimals(this.q.people)]).then(() => this.world.woods.bake(this.three)); }
   setQuality(k: QualityName, g: Graphics = plainGraphics()) {
     this.q = tuned(k, g); this.world.setQuality(this.q);
-    this.three.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[k].ratio) * g.scale);
+    this.maxRatio = QUALITY[k].ratio; this.sharpness = g.scale;
     const on = this.q.shadows > 0, n = this.suns.filter((l) => l.castShadow).length;
     this.suns.forEach((l, i) => {
       const w = this.q.csm[i], c = l.shadow.camera; l.castShadow = on && w !== undefined; l.visible = i === 0 || l.castShadow; l.shadow.autoUpdate = false; if (w === undefined) return;
@@ -113,8 +114,8 @@ export class SceneRenderer {
     this.fx.scale = this.q.particles;
     this.resize();
   }
-  private readonly db = new THREE.Vector2();
-  resize() { const c = this.three.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight; this.three.setSize(w, h, false); this.three.getDrawingBufferSize(this.db); this.post.setup(this.q.look, this.db.x, this.db.y); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+  private readonly db = new THREE.Vector2(); private maxRatio = 1;
+  resize() { const c = this.three.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight; this.three.setPixelRatio((this.lines ? this.lines / Math.max(1, h) : Math.min(window.devicePixelRatio || 1, this.maxRatio)) * this.sharpness); this.three.setSize(w, h, false); this.three.getDrawingBufferSize(this.db); this.post.setup(this.q.look, this.db.x, this.db.y); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
 
   /** Nova sesija: ukloni sve entitete stare sesije i oslobodi njihovu geometriju. */
   reset() {
@@ -205,7 +206,7 @@ export class SceneRenderer {
     // Without a map of reflections the sky's light comes from two colours; with it, only a breath of light from the ground is left
     const env = this.q.env; this.hemi.color.copy(c.up); this.hemi.groundColor.copy(K.color).multiplyScalar(Math.max(0, sun.y) * 0.3).add(c.up).multiply(this.earth).multiplyScalar(env ? 0.25 : 1); if (env) this.hemi.color.multiplyScalar(0.0); this.hemi.intensity = 1;
     this.fog.color.copy(c.rim); const vis = { clear: 1, dusty: 0.42, overcast: 0.8, rain: 0.5 }[wt], far = this.q.horizon * vis; this.fog.near = far * 0.05; this.fog.far = far; haze.uHaze.value.set(1.75 / far, wt === 'clear' ? 1.7 : 1.35, 0.006, py);
-    const P = this.post.s, dawn = smooth(4.6, 6.2, h) * (1 - smooth(7.4, 9.4, h)); P.uSunD.value.copy(sun); P.uSunC.value.copy(K.color).multiplyScalar(up ? 1 : 0.7); P.uDens.value = { clear: 0.0016, dusty: 0.011, overcast: 0.002, rain: 0.003 }[wt]; P.uIn.value = 0.0045; P.uMist.value = dawn * 9 + (wt === 'rain' ? 3 : 0); P.uMistY.value = WORLD.waterY;
+    const P = this.post.s, dawn = smooth(4.6, 6.2, h) * (1 - smooth(7.4, 9.4, h)); P.uSunD.value.copy(sun); P.uSunC.value.copy(K.color).multiplyScalar(up ? 1 : 0.7); P.uDens.value = { clear: 0.0016, dusty: 0.011, overcast: 0.002, rain: 0.003 }[wt]; P.uIn.value = 0.0045; P.uMist.value = dawn * 5 + (wt === 'rain' ? 3 : 0); P.uMistY.value = WORLD.waterY;
     light.uDay.value.copy(c.rim).multiplyScalar(1.5).add(new THREE.Color(K.color.r, K.color.g * 0.86, K.color.b * 0.7).multiplyScalar(0.05 * Math.max(0, sun.y)));
     this.shadows(px, pz, py, sun, jump);
     // A small fixed set of local lights serves the nearest fires, street lamps and, first of all, the lamps of the room the player is in
@@ -287,7 +288,7 @@ export class SceneRenderer {
   /** Brightness at which a mark on the ground reads the same by day and by night. */
   private glare() { return 0.12 + 0.24 * air.uAmb.value.g + 0.12 * air.uSunG.value.g * (1 - this.roomK); }
   private readonly mv = new THREE.Vector3(); private readonly lastB = new THREE.Vector3(); private readonly lastE = new THREE.Vector3(1e9, 0, 0);
-  render(g: Sim, alpha: number, dt: number, cs: CamState, playing: boolean, showPlayer = true) {
+  render(g: Sim, alpha: number, dt: number, cs: CamState, playing: boolean, showPlayer = true, follow = showPlayer) {
     this.t += dt;
     const s = g.s, p = s.player, ip = g.interp(playing ? alpha : 1), py = this.w.ground(ip.x, ip.z);
     // Player and horse
@@ -388,7 +389,7 @@ export class SceneRenderer {
     if (this.smokeT <= 0) { this.smokeT = 0.16; for (const f0 of this.world.fires) if (dist2(f0.x, f0.z, ip.x, ip.z) < 80) { for (let i = 0; i < 2; i++) this.fx.emit(f0.x + (Math.random() - 0.5) * 0.3, f0.y, f0.z + (Math.random() - 0.5) * 0.3, 0, 1.3 + Math.random(), 0, 0.45, 0.5, -0.5, 1, 0.42 + Math.random() * 0.2, 0.1, 0.8); if (Math.random() < 0.5) this.fx.emit(f0.x, f0.y + 0.8, f0.z, 0.25, 1.1, 0.1, 2.6, 0.4, 0.55, 0.42, 0.4, 0.38, 0.17); } if (Math.random() < 0.6) for (const c of this.world.chimneys) if (dist2(c.x, c.z, ip.x, ip.z) < 110 && Math.random() < 0.5) this.fx.emit(c.x, c.y, c.z, 0.45, 0.9, 0.1, 4, 0.55, 0.6, 0.55, 0.52, 0.5, 0.2); }
     if (s.world.weather === 'dusty' && Math.random() < dt * 14) { const an = Math.random() * 6.28, r = 6 + Math.random() * 22; this.fx.emit(ip.x + Math.sin(an) * r, py + 0.5 + Math.random() * 2, ip.z + Math.cos(an) * r, 5, 0.2, 1.2, 1.8, 1.6, 1, 0.66, 0.48, 0.29, 0.13); }
     const inside = this.w.buildingAt(ip.x, ip.z);
-    if (showPlayer) this.camera(g, rx, py, rz, dt, cs, inside);
+    if (follow) this.camera(g, rx, py, rz, dt, cs, inside);
     this.daylight(g, ip.x, ip.z, py, dt, inside?.id);
     this.world.setChanges(s); this.blow(dt, s.world.weather); this.tread(dt, g, ip.x, ip.z); this.world.update(ip.x, ip.z, this.q.view, this.night, inside?.id, this.t, g.hour());
     this.fx.update(playing ? dt : 0, this.cam.position, s.world.weather === 'rain' && !inside && !this.reduceFx, py);
@@ -412,13 +413,13 @@ export class SceneRenderer {
     this.roomK += ((inside && !openRoof(inside) ? 1 : 0) - this.roomK) * (this.first ? 1 : damp(calm ? 40 : 6, dt)); const ik = this.roomK * (1 - rk);
     // Close enough to read the back of his coat; it falls back a little when he runs and more when the horse does
     const pace = calm ? 0 : clamp((sp - 2.5) / 3, 0, 1); this.paceK += (pace - this.paceK) * damp(2.2, dt); const horseK = calm ? 0 : clamp((sp - 6) / 7, 0, 1.1);
-    const want = cs.aim ? lerp(1.75, 3.1, rk) : lerp(lerp((inside ? 2.3 : 2.5) + this.paceK * 0.5, 1.9, ik), 4.7 + horseK * 1.35, rk);
+    const D = this.camSet.dist, want = cs.aim ? lerp(1.75, 3.1, rk) : lerp(lerp(Math.min(3.3, D - (inside ? 0.2 : 0) + this.paceK * 0.35), Math.min(D, 2.2) * 0.9, ik), D * 1.72 + horseK * 1.35, rk);
     const pitch = cs.pitch, roof = inside ? this.w.terrain.height(inside.x, inside.z) + (openRoof(inside) ? inside.h - 0.2 : ceiling(inside)) - 0.3 : 1e9;
-    this.sideK += ((cs.aim ? 0.6 : lerp(lerp(0.6, 0.52, ik), 0.62, rk)) - this.sideK) * (this.first ? 1 : damp(7, dt)); const side = this.sideK, step = calm || rk > 0.5 ? 0 : this.player.phase * Math.PI * 2, bob = calm ? 0 : rk > 0.5 ? (g.horse().type ? Math.sin(g.gaitPhase * Math.PI * 2) * 0.022 * clamp(sp / 8, 0, 1) : 0) : -Math.cos(step * 2) * 0.012 * clamp(sp / 3, 0, 1.4), py = Math.min(roof, y + lerp(1.62, 2.3, rk) + bob);
+    this.sideK += ((cs.aim ? 0.55 : lerp(lerp(0.52, 0.45, ik), 0.55, rk)) - this.sideK) * (this.first ? 1 : damp(7, dt)); const side = this.sideK, step = calm || rk > 0.5 ? 0 : this.player.phase * Math.PI * 2, bob = calm ? 0 : rk > 0.5 ? (g.horse().type ? Math.sin(g.gaitPhase * Math.PI * 2) * 0.022 * clamp(sp / 8, 0, 1) : 0) : -Math.cos(step * 2) * 0.012 * clamp(sp / 3, 0, 1.4), py = Math.min(roof, y + lerp(1.62, 2.3, rk) + bob);
     const cy = Math.cos(cs.yaw), sy = Math.sin(cs.yaw), cp = Math.cos(pitch), spc = Math.sin(pitch);
     // desno od smjera pogleda (sy,cy) je (-cy, sy)
     const sw = calm || rk > 0.5 ? 0 : Math.sin(step) * 0.014 * clamp(sp / 3, 0, 1.2), tx = x - cy * (side + sw), tz = z + sy * (side + sw), dx = -sy * cp, dy = spc, dz = -cy * cp;
-    let d = want * this.viewScale;
+    let d = want;
     const free = Math.max(0, this.w.col.ray(x, py, z, tx, py, tz) - 0.1), px = x + (tx - x) * free, pz = z + (tz - z) * free;
     // Sweep a small bundle of rays so the lens keeps its distance from wall edges
     let t = 1; for (const [ox, oy] of [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.2]] as const) t = Math.min(t, this.w.ray(px - cy * ox, py + oy, pz + sy * ox, px + dx * (d + 0.35) - cy * ox, py + dy * (d + 0.35) + oy, pz + dz * (d + 0.35) + sy * ox));
@@ -441,7 +442,7 @@ export class SceneRenderer {
       if (rev) this.cam.lookAt(x, y + 1.36, z); else { const f = this.views.get(dlg.id)?.h, hd = f?.near1 ? f.bones[B.head]!.getWorldPosition(this.tv).y - (this.cam.aspect > 1.25 ? 0.02 : 0.2) : this.w.ground(dlg.x, dlg.z) + 1.36; this.talkY += (hd - this.talkY) * (Math.abs(hd - this.talkY) > 0.6 ? 1 : damp(6, dt)); this.cam.lookAt(dlg.x, this.talkY, dlg.z); }
       if (this.cam.aspect > 1.25) { this.cam.updateMatrixWorld(); this.cam.rotateY(-0.13); this.cam.rotateX(0.02); }
     } else this.cam.lookAt(this.cam.position.x - dx * 10, this.cam.position.y - dy * 10, this.cam.position.z - dz * 10);
-    const f = dlg ? 36 : cs.aim ? 44 : lerp(52 + this.paceK * 3, 57 + horseK * 8, rk) + ik * 6;
+    const f = dlg ? 36 : cs.aim ? 44 : Math.min(68, lerp(this.camSet.fov + this.paceK * 2.5, this.camSet.fov + 2 + horseK * 8, rk) + ik * 4);
     this.fov = lerp(this.fov, f, damp(7, dt));
     if (Math.abs(this.fov - this.cam.fov) > 0.02) { this.cam.fov = this.fov; this.cam.updateProjectionMatrix(); }
     this.player.root.visible = this.camDist > 0.9 || !!dlg;
@@ -472,8 +473,9 @@ export class SceneRenderer {
     }
     return [ax + (bx - ax) * t, ay + (by - ay) * t, az + (bz - az) * t];
   }
-  menuCamera(t: number) {
-    const a = t * 0.018 - 0.5; this.cam.position.set(-6 + Math.sin(a) * 16 - 46, 6.8, 40.5 + Math.sin(t * 0.03) * 2.2);
-    this.cam.lookAt(24, 2.6, 38); if (this.cam.fov !== 48) { this.cam.fov = 48; this.cam.updateProjectionMatrix(); } this.fov = 48;
-  }
+  /** Points the lens for a scene of the main menu. */
+  look(from: readonly [number, number, number], at: readonly [number, number, number], fov: number) { this.cam.position.set(...from); this.cam.lookAt(...at); if (this.cam.fov !== fov) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); } this.fov = fov; }
+  /** Builds the country around a place without drawing it, as fast as it goes. */
+  prepare(x: number, z: number) { this.t += 0.016; this.world.hurry = true; this.world.update(x, z, this.q.view, this.night, undefined, this.t); this.world.hurry = false; return this.world; }
+
 }

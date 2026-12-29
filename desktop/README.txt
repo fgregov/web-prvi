@@ -1,8 +1,8 @@
-DUST & OATH: RAVENWASH COUNTY
-Version 1.4 for Windows 10 and 11, 64-bit
+THE LAST FRONTIER
+Version 1.6 for Windows 10 and 11, 64-bit
 
 START
-  Run DustAndOath.exe. The game needs no internet connection, no account and no other program.
+  Run TheLastFrontier.exe. The game needs no internet connection, no account and no other program.
 
 CONTROLS
   WASD or arrow keys to walk, Shift to run, mouse to look, E to talk or use, H to whistle for the horse,
@@ -10,6 +10,8 @@ CONTROLS
   All keys can be changed under Controls.
 
 SAVES
+  Up to version 1.5 the game was called Dust & Oath. Saves and settings from it are used as they are,
+  which is why their folder still carries the old name.
   Your saved games are files in   %APPDATA%\Dust and Oath\saves
   They stay there when you update or uninstall the game. Both the installed and the portable version use them.
   To bring a save over from the browser version: Load Game > Export there, Load Game > Import Save here.

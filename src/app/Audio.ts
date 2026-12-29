@@ -97,6 +97,7 @@ export const SOUNDS: Record<string, Def> = {
   heal: { make: chord('sine', [440, 554], 0.3, 0.08, 0.1) },
   alarm: { far: 90, make: (v) => { for (let i = 0; i < 3; i++) v.tone('triangle', 740, 730, 0.5, 0.14, i * 0.4); } },
   alert: { far: 30, make: (v) => v.tone('square', 520, 760, 0.12, 0.05) },
+  hover: { gap: 0.05, make: (v) => { v.tone('triangle', 310, 250, 0.035, 0.022); v.tone('sine', 1250, 900, 0.012, 0.006); } },
   ui: { gap: 0.03, make: (v) => v.tone('triangle', 520, 470, 0.05, 0.045) },
   card: { make: (v) => v.puff('highpass', 1800, 3000, 0.09, 0.14) },
   metal: { make: (v) => { v.puff('bandpass', 2600, 1700, 0.07, 0.2, 0, 5); v.tone('triangle', 980, 940, 0.28, 0.06); v.tone('triangle', 1530, 1490, 0.18, 0.03, 0.01); } },
