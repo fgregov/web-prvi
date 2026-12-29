@@ -26,7 +26,7 @@ Run at most two browser parts at once on four cores, and nothing heavy beside th
 | Desktop shell checks (Linux) | 20 of 20 | @@DESK@@ |
 | Whole game | 98 MB | @@SIZE@@ |
 
-Three browser checks were changed, because they read the new display too early: the ammunition before the first number was written, and the money while it still counts to its new sum. What they demand is the same.
+Four browser checks were changed. Three read the new display too early: the ammunition before the first number was written, and the money while it still counts to its new sum. One looked for a slider named "Dialogue", which is called "Voices" on its page. What they demand is the same.
 
 ## Screen sizes looked at
 
