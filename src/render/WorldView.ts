@@ -16,16 +16,19 @@ import { fit } from './furniture';
 import { barrel, crystal, labelMat } from './props';
 import { ceiling, holes, openRoof, room, roomBox, styleOf, wallSide } from './interior';
 import { decor } from './decor';
+import { air, DOMEUV } from './air';
+import { lookAt, screen, SCREEN, type Look } from './post';
 import { DITHER, NOISE, allMaterials, light, litMaterial, setRoom, surfaceMaterial, veg, wind, type Shader } from './material';
 
 const col = (h: number) => new THREE.Color(h);
-export type QualityName = 'low' | 'medium' | 'high' | 'ultra';
-export interface Quality { shadows: number; ratio: number; /** Range of the finely modelled ground. */ view: number; /** Where haze takes everything: plain hills, distant woods and roofs are drawn up to here. */ horizon: number; grass: GrassLevel; particles: number; /** Distance of the detailed character models. */ detail: number; /** Range in which streets are built with every detail; beyond it buildings are simple shapes. */ street: number; /** Trees: full model, then simple model, then picture. */ tree: [number, number]; crop: number; /** Milliseconds per frame that may go into building what lies ahead. */ budget: number; /** Local lights, relief, reflected sky and texture size. */ lights: number; bump: number; env: boolean; tex: 256 | 512 | 1024; /** Pictures of skin and cloth. */ people: 512 | 1024 | 2048 }
+export type QualityName = 'low' | 'medium' | 'high' | 'ultra' | 'cinematic';
+export interface Quality { shadows: number; ratio: number; /** Range of the finely modelled ground. */ view: number; /** Where haze takes everything: plain hills, distant woods and roofs are drawn up to here. */ horizon: number; grass: GrassLevel; particles: number; /** Distance of the detailed character models. */ detail: number; /** Range in which streets are built with every detail; beyond it buildings are simple shapes. */ street: number; /** Trees: full model, then simple model, then picture. */ tree: [number, number]; crop: number; /** Milliseconds per frame that may go into building what lies ahead. */ budget: number; /** Local lights, relief, reflected sky and texture size. */ lights: number; bump: number; env: boolean; tex: 256 | 512 | 1024; /** Pictures of skin and cloth. */ people: 512 | 1024 | 2048; /** Half the width of each nested shadow map in metres, finest first. */ csm: number[]; /** Samples of a shadow edge. */ taps: number; /** Picture of the clouds, steps through them and towards the sun. */ sky: [number, number, number]; look: Look }
 export const QUALITY: Record<QualityName, Quality> = {
-  low: { shadows: 0, ratio: 0.85, view: 280, horizon: 1300, grass: { blades: 0, bladeStep: 1, tufts: 22, step: 1.5, flowers: false }, particles: 0.4, detail: 7, street: 64, tree: [36, 120], crop: 13, budget: 3, lights: 3, bump: 0, env: false, tex: 256, people: 512 },
-  medium: { shadows: 1024, ratio: 1.25, view: 420, horizon: 2100, grass: { blades: 8, bladeStep: 0.52, tufts: 46, step: 1.05, flowers: true }, particles: 0.8, detail: 20, street: 105, tree: [75, 210], crop: 20, budget: 4, lights: 5, bump: 0.8, env: true, tex: 512, people: 1024 },
-  high: { shadows: 2048, ratio: 2, view: 640, horizon: 3000, grass: { blades: 14, bladeStep: 0.4, tufts: 76, step: 0.95, flowers: true }, particles: 1, detail: 30, street: 150, tree: [115, 320], crop: 30, budget: 5, lights: 6, bump: 1, env: true, tex: 1024, people: 1024 },
-  ultra: { shadows: 4096, ratio: 2, view: 900, horizon: 3800, grass: { blades: 21, bladeStep: 0.36, tufts: 112, step: 0.9, flowers: true }, particles: 1, detail: 48, street: 220, tree: [180, 480], crop: 42, budget: 6, lights: 6, bump: 1, env: true, tex: 1024, people: 2048 },
+  low: { shadows: 0, ratio: 0.85, view: 280, horizon: 1300, grass: { blades: 0, bladeStep: 1, tufts: 22, step: 1.5, flowers: false }, particles: 0.4, detail: 7, street: 64, tree: [36, 120], crop: 13, budget: 3, lights: 3, bump: 0, env: false, tex: 256, people: 512, csm: [], taps: 1, sky: [384, 18, 2], look: { aa: 'fxaa', ao: 0, bounce: false, shafts: 0, ssr: 0, bloom: false, blur: false, dof: false, sharp: 0.15 } },
+  medium: { shadows: 1024, ratio: 1.25, view: 420, horizon: 2100, grass: { blades: 8, bladeStep: 0.52, tufts: 46, step: 1.05, flowers: true }, particles: 0.8, detail: 20, street: 105, tree: [75, 210], crop: 20, budget: 4, lights: 5, bump: 0.8, env: true, tex: 512, people: 1024, csm: [16, 90], taps: 5, sky: [768, 28, 4], look: { aa: 'taa', ao: 1, bounce: false, shafts: 0, ssr: 0, bloom: true, blur: false, dof: false, sharp: 0.35 } },
+  high: { shadows: 2048, ratio: 2, view: 640, horizon: 3000, grass: { blades: 14, bladeStep: 0.4, tufts: 76, step: 0.95, flowers: true }, particles: 1, detail: 30, street: 150, tree: [115, 320], crop: 30, budget: 5, lights: 6, bump: 1, env: true, tex: 1024, people: 1024, csm: [13, 52, 210], taps: 9, sky: [1024, 40, 5], look: { aa: 'taa', ao: 2, bounce: true, shafts: 12, ssr: 14, bloom: true, blur: false, dof: false, sharp: 0.4 } },
+  ultra: { shadows: 4096, ratio: 2, view: 900, horizon: 3800, grass: { blades: 21, bladeStep: 0.36, tufts: 112, step: 0.9, flowers: true }, particles: 1, detail: 48, street: 220, tree: [180, 480], crop: 42, budget: 6, lights: 6, bump: 1, env: true, tex: 1024, people: 2048, csm: [12, 46, 260], taps: 14, sky: [1536, 60, 6], look: { aa: 'taa', ao: 3, bounce: true, shafts: 22, ssr: 26, bloom: true, blur: false, dof: false, sharp: 0.4 } },
+  cinematic: { shadows: 4096, ratio: 2, view: 1100, horizon: 4400, grass: { blades: 21, bladeStep: 0.36, tufts: 112, step: 0.9, flowers: true }, particles: 1, detail: 70, street: 300, tree: [240, 620], crop: 42, budget: 6, lights: 6, bump: 1, env: true, tex: 1024, people: 2048, csm: [12, 46, 260], taps: 24, sky: [2048, 84, 6], look: { aa: 'taa', ao: 3, bounce: true, shafts: 40, ssr: 40, bloom: true, blur: true, dof: true, sharp: 0.4 } },
 };
 
 const win2 = (g: Geo, gl: Geo, x: number, wy: number, z: number, trim: number) => { const o = Math.sign(x); g.box(x + o * 0.13, wy, z, 0.1, 1.5, 1.26, trim); gl.box(x + o * 0.17, wy, z, 0.06, 1.25, 1, 0xffffff); g.box(x + o * 0.2, wy, z, 0.05, 1.25, 0.06, trim); };
@@ -44,6 +47,7 @@ export class WorldView {
   chimneys: THREE.Vector3[] = [];
   readonly glass = new THREE.MeshBasicMaterial({ color: 0x3a4650 });
   readonly water: { value: number } = { value: 0 };
+  /** What is drawn after everything solid. */ readonly after = new THREE.Group();
   readonly gates = new Map<string, THREE.Object3D>();
   /** Lamp chimneys and stove doors indoors: always alight. */
   readonly bulb = new THREE.MeshBasicMaterial({ color: 0xffd08a });
@@ -73,10 +77,10 @@ export class WorldView {
   constructor(private w: World) {
     // Panes of closed houses: dark glass with the sky in it by day; after dusk each one burns for as long as the people behind it sit up
     for (const g of [this.glass, this.glassFar]) { const far = g === this.glassFar; g.vertexColors = true; g.onBeforeCompile = (o) => {
-      Object.assign(o.uniforms, { uEye: veg.uEye, uStreet: veg.uStreet, uNight: this.uNight, uLate: this.uLate }); o.vertexShader = o.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uEye;varying float vFd;varying vec3 vGw,vGv;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 gw=modelMatrix*vec4(transformed,1.);vGw=gw.xyz;vGv=gw.xyz-cameraPosition;vFd=distance(gw.xz,uEye.xz);');
-      o.fragmentShader = o.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec2 uStreet;uniform float uNight,uLate;varying float vFd;varying vec3 vGw,vGv;${NOISE}`).replace('#include <map_fragment>', far ? `if(${DITHER}>=smoothstep(uStreet.x-uStreet.y,uStreet.x+uStreet.y,vFd))discard;` : '').replace('#include <color_fragment>', `
-float gi=vColor.r,on=gi>.97?1.:smoothstep(uLate-.04,uLate+.04,1.-gi)>.5?0.:1.;vec3 gn=normalize(cross(dFdx(vGw),dFdy(vGw)));float fr=.08+.92*pow(1.-abs(dot(gn,normalize(vGv))),4.),wv=vn(vGw.xy*1.7+vGw.zz*1.3);vec3 sky=vec3(.42,.5,.56)*(1.-uNight*.93);
-vec3 day=vec3(.035,.032,.028)+sky*fr*(.55+.5*wv);float dust=smoothstep(.45,.9,vn(vec2((vGw.x+vGw.z)*2.,vGw.y*2.)))*.09*(1.-uNight*.9);vec3 lamp=mix(vec3(1.,.56,.2),vec3(1.,.72,.38),fract(gi*7.3))*(.42+.7*fract(gi*13.7))*(.72+.42*vn(vec2((vGw.x+vGw.z)*3.,vGw.y*1.4)));
+      Object.assign(o.uniforms, { uEye: veg.uEye, uStreet: veg.uStreet, uNight: this.uNight, uLate: this.uLate, uAmb: air.uAmb }, lookAt()); o.vertexShader = o.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uEye;varying float vFd;varying vec3 vGw,vGv;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 gw=modelMatrix*vec4(transformed,1.);vGw=gw.xyz;vGv=gw.xyz-cameraPosition;vFd=distance(gw.xz,uEye.xz);');
+      o.fragmentShader = o.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec2 uStreet;uniform float uNight,uLate;varying float vFd;varying vec3 vGw,vGv;uniform vec3 uAmb;${NOISE}${SCREEN}`).replace('#include <fog_fragment>', 'gl_FragColor.rgb=hazed(gl_FragColor.rgb,vGw);').replace('#include <map_fragment>', far ? `if(${DITHER}>=smoothstep(uStreet.x-uStreet.y,uStreet.x+uStreet.y,vFd))discard;` : '').replace('#include <color_fragment>', `
+float gi=vColor.r,on=gi>.97?1.:smoothstep(uLate-.04,uLate+.04,1.-gi)>.5?0.:1.;vec3 gn=normalize(cross(dFdx(vGw),dFdy(vGw)));float fr=.08+.92*pow(1.-abs(dot(gn,normalize(vGv))),4.),wv=vn(vGw.xy*1.7+vGw.zz*1.3);vec3 gd=normalize(vGv);if(dot(gn,gd)>0.)gn=-gn;vec3 gr=reflect(gd,normalize(gn+vec3(wv-.5,vn(vGw.zy*1.3)-.5,0.)*.035));vec4 mr=mirror(vGw+gn*.05,gr,60.);vec3 sky=mix(gr.y>0.?skyAt(gr):skyAt(vec3(gr.x,.02,gr.z))*.35,mr.rgb,mr.a);
+vec3 day=vec3(.018,.016,.014)*uAmb+sky*fr*1.6;vec3 dust=uAmb*smoothstep(.45,.9,vn(vec2((vGw.x+vGw.z)*2.,vGw.y*2.)))*.022;vec3 lamp=1.35*mix(vec3(1.,.56,.2),vec3(1.,.72,.38),fract(gi*7.3))*(.42+.7*fract(gi*13.7))*(.72+.42*vn(vec2((vGw.x+vGw.z)*3.,vGw.y*1.4)));
 diffuseColor.rgb=mix(day+dust,lamp,on*uNight*(gi>.97?1.:.92));`); }; g.customProgramCacheKey = () => 'pane' + far; }
     // Trees planted in towns and yards are the same trees as in the woods
     this.trees = [...w.plants, ...w.props.filter((p) => p.k === 'tree' || p.k === 'pinetree').map((p) => ({ k: (p.k === 'tree' ? 'oak' : 'pine') as PlantKind, x: p.x, z: p.z, s: p.s * (p.k === 'tree' ? 0.78 : 0.7), rot: p.rot + ((p.x * 7.3 + p.z * 3.1) % 3 + 3) % 3 }))];
@@ -181,28 +185,22 @@ diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.6)*(.8+.22*vn(gp*.045)+.18*vn(gp*.
       });
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aWet', new THREE.Float32BufferAttribute(wet, 3)); g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.MeshPhongMaterial({ color: 0xffffff, transparent: true, shininess: 210, specular: 0xb8b0a0, side: THREE.DoubleSide });
-    m.onBeforeCompile = (s) => {
-      s.uniforms['uT'] = this.water;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aWet;varying vec3 vWet;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWet=aWet;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vWet;uniform float uT;
-${NOISE}
-float wave(vec2 p){return vn(vec2(p.x*.42-uT*.55,p.y*.8))*.5+vn(vec2(p.x*1.15-uT*1.25+7.,p.y*1.9+uT*.12))*.32+vn(vec2(p.x*3.1-uT*1.9,p.y*4.3-uT*.4))*.18;}`)
-        .replace('#include <color_fragment>', `#include <color_fragment>
-vec2 wp=vWet.yz;float dp=vWet.x+(vn(wp*.35)-.5)*.22,wv=wave(wp),fade=1./(1.+dot(vViewPosition,vViewPosition)*.0009),e=.22;
-vec2 gr=vec2(wave(wp+vec2(e,0.))-wv,wave(wp+vec2(0.,e))-wv)*fade;
-diffuseColor.rgb=mix(vec3(.23,.2,.115),vec3(.034,.07,.058),smoothstep(.05,1.5,dp));
-float foam=smoothstep(.3,.04,dp)*smoothstep(.5,.72,vn(wp*vec2(1.1,1.6)-vec2(uT*.35,0.)))+smoothstep(.76,.84,wv)*.1*fade;
-diffuseColor.rgb+=foam*vec3(.34,.36,.33);diffuseColor.a=clamp(smoothstep(-.02,.16,dp)*(.6+.36*smoothstep(.1,1.1,dp)),0.,1.);`)
-        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(normal+(viewMatrix*vec4(gr.x,0.,gr.y,0.)).xyz*.62);')
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-#ifdef USE_FOG
-{float c=clamp(dot(normal,normalize(vViewPosition)),0.,1.),fr=.03+.9*pow(1.-c,4.2);vec3 sk=mix(fogColor,fogColor*vec3(.5,.68,.98),smoothstep(.05,.6,c+gr.x*.8));totalEmissiveRadiance+=sk*fr*.92;diffuseColor.rgb*=1.-fr;diffuseColor.a=max(diffuseColor.a,fr*smoothstep(-.02,.1,dp));}
-#endif`);
-    };
-    const o = new THREE.Mesh(g, m); o.receiveShadow = true;
-    this.group.add(o);
+    // Drawn after everything solid: it bends what lies under it, takes the colour of its depth and mirrors the banks and the sky
+    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, toneMapped: false, uniforms: { ...lookAt(), uT: this.water, uDome: air.uDome, uDome0: air.uDome0, uDomeK: air.uDomeK, uSunG: air.uSunG, uAmb: air.uAmb, uWet: light.uWet, uRes: screen.uRes },
+      vertexShader: 'attribute vec3 aWet;varying vec3 vWet,vW;void main(){vWet=aWet;vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}',
+      fragmentShader: `varying vec3 vWet,vW;uniform float uT,uWet,uDomeK;uniform vec2 uRes;uniform vec3 uSunG,uAmb;uniform sampler2D uDome,uDome0;
+${NOISE}${SCREEN}${DOMEUV}
+float wave(vec2 p){return vn(vec2(p.x*.42-uT*.55,p.y*.8))*.5+vn(vec2(p.x*1.15-uT*1.25+7.,p.y*1.9+uT*.12))*.32+vn(vec2(p.x*3.1-uT*1.9,p.y*4.3-uT*.4))*.18+vn(vec2(p.x*8.3-uT*2.6,p.y*9.1+uT*.7))*.05;}
+vec2 drops(vec2 p){vec2 s=vec2(0.);for(int k=0;k<2;k++){vec2 q=p*(1.7+float(k)*.9)+float(k)*7.3,i=floor(q),r=vec2(hh(i),hh(i+9.1));float t=fract(uT*1.3+hh(i+4.7));vec2 d=fract(q)-.25-r*.5;float l=length(d),w=(l-t*.42)*26.;s+=d/max(l,1e-3)*sin(w)*exp(-w*w*.12)*(1.-t);}return s;}
+void main(){vec2 wp=vWet.yz;vec3 V=normalize(cameraPosition-vW);float D=distance(cameraPosition,vW),fade=1./(1.+D*D*.0004),dp=vWet.x+(vn(wp*.35)-.5)*.22,e=.12,wv=wave(wp);if(dp<-.12)discard;
+vec2 gr=vec2(wave(wp+vec2(e,0.))-wv,wave(wp+vec2(0.,e))-wv)/e*.22*mix(.25,1.,fade);if(uWet>.02)gr+=drops(vW.xz)*uWet*.28*fade;vec3 n=normalize(vec3(-gr.x,1.,-gr.y));
+vec2 uv=gl_FragCoord.xy/uRes;float own=1./gl_FragCoord.w,sh=smoothstep(0.,.8,dp);vec2 bu=clamp(uv+n.xz*.07*sh/(1.+own*.12),vec2(.001),vec2(.999));if(texture(uPrevZ,bu).r<own)bu=uv;float th=clamp(texture(uPrevZ,bu).r-own,0.,30.);if(th<=0.)th=max(dp,0.);
+vec3 lit=uSunG*max(uSunD.y,.05)*cloudShade(vW)+uAmb,T=exp(-th*vec3(1.15,.66,.72)),mud=vec3(.085,.075,.044)*lit*.3183,c=texture(uPrevC,bu).rgb*mix(vec3(1.),T,smoothstep(0.,.05,dp))+mud*(1.-exp(-th*.9));
+float f=.02+.98*pow(1.-max(dot(n,V),0.),5.);vec3 R=reflect(-V,n);R.y=abs(R.y);vec2 du=domeUv(R);vec4 cl=mix(texture(uDome0,du),texture(uDome,du),uDomeK);vec3 sky=skyAt(normalize(vec3(R.x,max(R.y,.012),R.z)))*cl.a+cl.rgb;vec4 mr=mirror(vW+vec3(0.,.03,0.),R,160.);sky=mix(sky,mr.rgb,mr.a);
+vec3 H=normalize(V+uSunD);float nh=max(dot(n,H),0.),a2=.0009,q=nh*nh*(a2-1.)+1.;sky+=uSunG*min(a2/(3.14159*q*q),400.)*.25*step(0.,uSunD.y)*cloudShade(vW);c=mix(c,sky,f);
+float lace=vn(wp*vec2(2.2,3.1)-vec2(uT*.8,0.))*.6+vn(wp*vec2(7.,8.5)-vec2(uT*1.6,uT*.2))*.4,foam=smoothstep(.34,.03,dp)*smoothstep(.46,.72,lace)*.8+smoothstep(.70,.86,wv)*smoothstep(.45,.7,lace)*.35*fade;c=mix(c,vec3(.72,.72,.68)*lit*.3183,clamp(foam,0.,.85));
+gl_FragColor=vec4(hazed(c,vW),1.);}` });
+    const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = -2; this.after.add(o);
   }
 
   /* ── Zgrade i rekviziti ── */
@@ -221,6 +219,12 @@ diffuseColor.rgb+=foam*vec3(.34,.36,.33);diffuseColor.a=clamp(smoothstep(-.02,.1
     if (c.g) { this.group.remove(c.g); c.g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry !== this.vaneGeo) m.geometry.dispose(); }); delete c.g; }
     for (const b of c.b) this.dropInterior(b.id);
     c.lamps = []; c.fires = []; c.chimneys = []; c.vanes = []; c.level = 0;
+  }
+  private lit = '';
+  /** Where daylight comes into the room the player is in. */
+  private windows(b: Building, y: number) {
+    this.lit = b.id; const l = b.kind === 'mine' ? [] : holes(b).slice().sort((p, q) => q.w * (q.y1 - q.y0) - p.w * (p.y1 - p.y0)), a = doorYaw[b.door];
+    light.uWin.value.forEach((v, i) => { const h = l[i]; if (!h) { v.set(0, 0, 0, 0); return; } const f = h.side === 'f' || h.side === 'b', s = h.side === 'f' || h.side === 'r' ? 1 : -1, lx = f ? h.c : (s * b.w) / 2, lz = f ? (s * b.d) / 2 : h.c, [x, z] = L(b, lx, lz), nx = f ? 0 : -s, nz = f ? -s : 0; v.set(x, y + (h.y0 + h.y1) / 2, z, h.w * (h.y1 - h.y0) * (h.door && h.side === 'f' && this.porch(b) ? 0.55 : 1)); light.uWinN.value[i]!.set(nx * Math.cos(a) + nz * Math.sin(a), 0, -nx * Math.sin(a) + nz * Math.cos(a)); });
   }
   private dropInterior(id: string) { for (const o of this.interiors.get(id) ?? []) { this.group.remove(o); (o as THREE.Mesh).geometry.dispose(); } this.interiors.delete(id); this.roomLamps.delete(id); }
   /** Every shutter and railing of one block, a house at a time so that no frame has to wait for a whole street. */
@@ -710,8 +714,8 @@ diffuseColor.rgb+=foam*vec3(.34,.36,.33);diffuseColor.a=clamp(smoothstep(-.02,.1
     wind.value = t;
     // The rooms around the player, nearest first: this is what keeps sky and sun out of them
     const day = 1 - night, near = [...this.interiors.keys()].map((id) => { const b = buildingById(id); return { b, d: id === inside ? -1 : dist2(b.x, b.z, px, pz) }; }).sort((a, b) => a.d - b.d);
-    for (let i = 0; i < 4; i++) { const q = near[i]?.b; if (!q) { setRoom(i); continue; } const y = this.y(q.x, q.z), barn = openRoof(q); setRoom(i, roomBox(q), y - 0.5, y + (barn ? q.h + q.w * 0.3 : q.h), q.kind === 'mine' ? 0.1 : barn ? 0.34 + day * 0.3 : 0.24 + day * 0.62, lerp(barn ? 0.5 : 1.2, barn ? 0.42 : 0.85, day)); }
-    light.uFill.value.setRGB(1, lerp(0.8, 0.9, day), lerp(0.58, 0.77, day));
+    for (let i = 0; i < 4; i++) { const q = near[i]?.b; if (!q) { setRoom(i); continue; } const y = this.y(q.x, q.z), barn = openRoof(q); setRoom(i, roomBox(q), y - 0.5, y + (barn ? q.h + q.w * 0.3 : q.h), q.kind === 'mine' ? 0.06 : barn ? 0.3 + day * 0.2 : 0.1, lerp(barn ? 0.3 : 0.62, barn ? 0.12 : 0.2, day)); if (!i && this.lit !== q.id) this.windows(q, y); }
+    light.uFill.value.setRGB(1, lerp(0.74, 0.86, day), lerp(0.46, 0.68, day));
     this.pane.opacity = lerp(0.2, 0.55, night); this.pane.emissiveIntensity = night * 0.7; this.pane.color.setRGB(lerp(0.28, 0.1, night), lerp(0.34, 0.1, night), lerp(0.36, 0.1, night));
     this.vanes.forEach((v, i) => (v.rotation.z = -t * (0.8 + i * 0.13)));
     this.meadow.update(px, pz); this.uNight.value = night; this.uLate.value = hour > 12 ? lerp(1, 0.42, clamp((hour - 20) / 4, 0, 1)) : hour < 4.5 ? lerp(0.42, 0.1, clamp(hour / 2, 0, 1)) : lerp(0.1, 0.8, clamp((hour - 4.5) / 1.4, 0, 1));

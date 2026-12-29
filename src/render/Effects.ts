@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { air } from './air';
 
 const N = 420;
 /** Jedan pool čestica i tragova; ništa se ne alocira po sličici. */
@@ -14,7 +15,7 @@ export class Effects {
   scale = 1;
   constructor(tex: THREE.Texture) {
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); this.geo.setAttribute('acol', new THREE.BufferAttribute(this.col, 4)); this.geo.setAttribute('asize', new THREE.BufferAttribute(this.size, 1));
-    const m = new THREE.ShaderMaterial({ uniforms: { map: { value: tex } }, transparent: true, depthWrite: false, vertexShader: 'attribute vec4 acol;attribute float asize;varying vec4 vC;void main(){vC=acol;vec4 p=modelViewMatrix*vec4(position,1.);gl_PointSize=min(asize*420./max(.5,-p.z),260.);gl_Position=projectionMatrix*p;}', fragmentShader: 'uniform sampler2D map;varying vec4 vC;void main(){float a=texture2D(map,gl_PointCoord).a*vC.a;if(a<.01)discard;gl_FragColor=vec4(vC.rgb,a);\n#include <colorspace_fragment>\n}' });
+    const m = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, uSunG: air.uSunG, uAmb: air.uAmb }, transparent: true, depthWrite: false, vertexShader: 'attribute vec4 acol;attribute float asize;varying vec4 vC;void main(){vC=acol;vec4 p=modelViewMatrix*vec4(position,1.);gl_PointSize=min(asize*420./max(.5,-p.z),260.);gl_Position=projectionMatrix*p;}', fragmentShader: 'uniform sampler2D map;uniform vec3 uSunG,uAmb;varying vec4 vC;void main(){float a=texture2D(map,gl_PointCoord).a*vC.a;if(a<.01)discard;gl_FragColor=vec4(vC.r>.95?vC.rgb*vC.rgb*7.:vC.rgb*vC.rgb*(uSunG*.16+uAmb*.32)+vC.rgb*.004,a);}' });
     const p = new THREE.Points(this.geo, m); p.frustumCulled = false; this.group.add(p);
     const tg = new THREE.BoxGeometry(0.02, 0.02, 1); tg.translate(0, 0, 0.5);
     for (let k = 0; k < 8; k++) { const t = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.8, depthWrite: false })); t.visible = false; this.group.add(t); this.tracers.push({ m: t, t: 0 }); }

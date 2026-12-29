@@ -7,8 +7,8 @@ import { POIS, type Poi } from '../world/worldDefinition';
 import type { Sim } from './Sim';
 import type { Actor } from './types';
 
-export type Density = 'low' | 'medium' | 'high' | 'ultra';
-const SHARE: Record<Density, number> = { low: 0.88, medium: 1, high: 1, ultra: 1 };
+export type Density = 'low' | 'medium' | 'high' | 'ultra' | 'cinematic';
+const SHARE: Record<Density, number> = { low: 0.88, medium: 1, high: 1, ultra: 1, cinematic: 1 };
 const NEAR = 215, FAR = 250;
 interface Reservation { by: string; until: number }
 

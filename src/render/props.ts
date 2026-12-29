@@ -106,7 +106,7 @@ if((mt==4.||mt==5.)&&position.y>.5){mat3 im=mat3(instanceMatrix);vec3 ax=im[1];f
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vMt;').replace('#include <roughnessmap_fragment>', 'int gk=int(vMt+.5);float roughnessFactor=gk==5?.9:gk==4?.12:roughness;')
     .replace('#include <opaque_fragment>', `vec3 gv=normalize(vViewPosition);float gf=pow(1.-clamp(dot(normal,gv),0.,1.),2.6);vec3 back=vec3(0.);
 #if defined(USE_ENVMAP)&&defined(ENVMAP_TYPE_CUBE_UV)
-vec3 rd=inverseTransformDirection(refract(-gv,normal,1./1.48),viewMatrix);back=textureCubeUV(envMap,envMapRotation*rd,.12).rgb*envMapIntensity*(rmSky*.5+.02)+uFill*rmFill*.16;
+vec3 rd=inverseTransformDirection(refract(-gv,normal,1./1.48),viewMatrix);back=textureLod(envMap,envMapRotation*rd,.12*ENVMAP_MAX_LOD).rgb*envMapIntensity*(rmSky*.5+.02)+uFill*rmFill*.16;
 #endif
 if(gk==5)diffuseColor.a=1.;
 else if(gk==4){diffuseColor.a=.86;outgoingLight=outgoingLight*.55+diffuseColor.rgb*(back*1.6+uFill*rmFill*.3);}
