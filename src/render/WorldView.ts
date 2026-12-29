@@ -13,7 +13,7 @@ import { leafMaterial, plantGeo } from './flora';
 import { FarWoods, Meadow, biomeAt, shareAt, tone, treeTint, type GrassLevel, type Tree } from './vegetation';
 import { OLD, adOf, aged, boardUp, derelict, door, dress, extras, glow, openings, paintSign, roofOf, skinMat } from './facade';
 import { fit } from './furniture';
-import { barrel, crystal, labelMat } from './props';
+import { barrel, candle, crystal, labelMat } from './props';
 import { ceiling, holes, openRoof, room, roomBox, styleOf, wallSide } from './interior';
 import { decor } from './decor';
 import type { Graphics, Tune } from '../app/Settings';
@@ -546,6 +546,7 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
         g.use(MAT.plank); break;
       }
       case 'pianostool': case 'stool': { const y = b + (f.k === 'stool' ? 0.6 : 0.42); { const a = f.rot ?? 0, t = tuckOf(bd, f); x += Math.sin(a) * t; z += Math.cos(a) * t; } g.cyl(x, y, z, 0.18, 0.17, 0.05, f.k === 'stool' ? br : 0x5a1f22, {}, 14); if (f.k === 'stool') { for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.785, sx = Math.sin(a), cz = Math.cos(a); g.cyl(x + sx * 0.15, b + 0.29, z + cz * 0.15, 0.018, 0.022, 0.58, dk, { rx: -cz * 0.12, rz: sx * 0.12 }, 6); } g.cyl(x, b + 0.24, z, 0.17, 0.17, 0.025, dk, {}, 12); } else { g.cyl(x, b + 0.26, z, 0.03, 0.03, 0.3, dk, {}, 8); for (let i = 0; i < 3; i++) g.box(x + Math.sin(i * 2.1) * 0.1, b + 0.06, z + Math.cos(i * 2.1) * 0.1, 0.05, 0.06, 0.24, dk, { ry: i * 2.1 }); } break; }
+      case 'cask': scan(g, 'wine_barrel_01', x, b, z, { s: [w, h - b, d], ry: x }); candle({ g, gl, cr: this.crGeo, lb: this.lbGeo }, x + 0.08, h + 0.003, z - 0.05, Math.round(x * 5)); break;
       case 'gclock': scan(g, 'vintage_grandfather_clock_01', x, b, z, { h, ry: x < 0 ? Math.PI / 2 : -Math.PI / 2 }); break;
       case 'column': { const t = ceiling(bd); g.use(MAT.plank).bx(x, b, z, 0.2, t - b, 0.2, 0x4a3022).bx(x, b, z, 0.28, 0.3, 0.28, 0x3a251a).bx(x, t - 0.5, z, 0.27, 0.1, 0.27, 0x3a251a); for (const e of [-1, 1]) g.box(x + e * 0.27, t - 0.42, z, 0.1, 0.72, 0.12, 0x4a3022, { rz: -e * 0.8 }); break; }
       case 'cell': g.bx(x, h - 0.1, z, w, 0.1, d, 0x3a3d40); for (let i = 0; i <= 10; i++) { const o = -w / 2 + (i * w) / 10; g.bx(x + o, b, z + d / 2, 0.05, h - 0.2, 0.05, 0x3a3d40).bx(x + w / 2, b, z + o, 0.05, h - 0.2, 0.05, 0x3a3d40); } g.bx(x - 0.4, 0.4, z - d / 2 + 0.4, 1.8, 0.1, 0.7, br); break;

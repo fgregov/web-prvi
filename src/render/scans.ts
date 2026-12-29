@@ -42,7 +42,7 @@ function material() {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aPu,aPm;varying vec2 vPu,vPm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPu=aPu/4095.;vPm=vec2(aPm.x,aPm.y/255.);');
     s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', '#include <clipping_planes_pars_fragment>\nuniform mediump sampler2DArray uPc,uPn;uniform float uBump;varying vec2 vPu,vPm;')
       .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 pk=vec3(vPu,floor(vPm.x+.5));vec4 pf=texture(uPc,pk);diffuseColor.rgb*=pf.rgb;')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(pf.a,.12,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=smoothstep(.35,.65,vPm.y);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(pf.a,.3,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=smoothstep(.35,.65,vPm.y);')
       .replace('#include <normal_fragment_maps>', `if(uBump>0.){vec2 rn=texture(uPn,pk).rg*2.-1.;vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition);vec2 t0=dFdx(vPu),t1=dFdy(vPu);vec3 p1=cross(q1,normal),p0=cross(normal,q0),Tt=p1*t0.x+p0*t1.x,Bt=p1*t0.y+p0*t1.y;float dm=max(dot(Tt,Tt),dot(Bt,Bt));if(dm>0.)normal=normalize(normal*sqrt(max(0.,1.-dot(rn,rn)))+(Tt*rn.x-Bt*rn.y)*inversesqrt(dm));}`);
   }));
 }

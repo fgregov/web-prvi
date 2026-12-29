@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { fit } from '../render/furniture';
 import { Geo } from '../render/geo';
@@ -25,5 +26,21 @@ describe('house fronts', () => {
     for (const poi of ['last_ember', 'rivermark', 'slatewater', 'copper_bend']) expect(new Set(BUILDINGS.filter((b) => b.poi === poi).map(skinOf)).size, poi).toBeGreaterThanOrEqual(3);
     for (const b of BUILDINGS) { const c = aged(b.color), m = Math.max((c >> 16) & 255, (c >> 8) & 255, c & 255), n = Math.min((c >> 16) & 255, (c >> 8) & 255, c & 255); expect(m - n, b.id).toBeLessThan(110); if (derelict(b)) expect(!!(b.enter || b.home || b.story || b.sign), b.id).toBe(false); for (const o of openings(b)) expect(o.y1).toBeGreaterThan(o.y0); }
     expect(BUILDINGS.filter(derelict).length).toBeGreaterThan(2); expect(BUILDINGS.filter((b) => adOf(b)).length).toBeGreaterThan(4);
+  });
+});
+
+describe('people seen from afar', () => {
+  it('have hands that hang on their own wrists: no vertex is tied to a bone the plain model lacks', () => {
+    const at = (f: string) => readFileSync(new URL(`../../public/people/${f}`, import.meta.url)), b = at('cast.bin'), m = JSON.parse(at('cast.json').toString()) as { hands: Record<string, { far: { n: number; b: number; w: number } }>; bodies: { far: { n: number; b: number; w: number } }[]; heads: { far: { n: number; b: number; w: number } }[] };
+    for (const h of Object.values(m.hands)) for (let i = 0; i < h.far.n * 4; i++) if (b[h.far.w + i]) expect([15, 17]).toContain(b[h.far.b + i]);
+    for (const h of Object.values(m.hands)) for (let i = 0; i < h.far.n; i++) expect(b.subarray(h.far.w + i * 4, h.far.w + i * 4 + 4).reduce((q, v) => q + v, 0)).toBe(255);
+    for (const p of [...m.bodies, ...m.heads]) for (let i = 0; i < p.far.n * 4; i++) if (b[p.far.w + i]) expect(b[p.far.b + i]).toBeLessThan(19);
+  });
+});
+describe('scanned objects', () => {
+  it('are all in the file, and every one the game asks for exists', () => {
+    const b = readFileSync(new URL('../../public/props/props.bin', import.meta.url)), n = b.readUInt32LE(0), ids = new Set((JSON.parse(b.subarray(4, 4 + n).toString()) as { items: { id: string }[] }).items.map((k) => k.id));
+    const src = ['WorldView', 'furniture', 'decor', 'props'].map((f) => readFileSync(new URL(`../render/${f}.ts`, import.meta.url), 'utf8')).join('\n'), asked = [...src.matchAll(/(?:scan\(g|hung\(|\? hung\()[^)']*'([\w]+)'/g)].map((q) => q[1]!).filter((q) => q.length > 5), dress = [...readFileSync(new URL('../render/dressing.ts', import.meta.url), 'utf8').matchAll(/\['([A-Za-z]\w+_\w*|vintage_suitcase|metal_jug)', -?\d/g)].map((q) => q[1]!);
+    expect(asked.length).toBeGreaterThan(12); expect(dress.length).toBeGreaterThan(12); for (const id of [...asked, ...dress]) expect(ids.has(id), id).toBe(true);
   });
 });
