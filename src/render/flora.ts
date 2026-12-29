@@ -70,7 +70,7 @@ class Cards {
 }
 /** Trunk (group 0, shared surface material) and leaves (group 1) in one geometry. */
 function join(g: Geo, l: Cards, o?: Raw): THREE.BufferGeometry {
-  const a = o ? solid(o) : g.build().toNonIndexed(), n = a.getAttribute('position').count, out = new THREE.BufferGeometry(), get = (k: string) => Array.from(a.getAttribute(k).array as Float32Array);
+  const a = o ? solid(o) : ((q) => (q.index ? q.toNonIndexed() : q))(g.build()), n = a.getAttribute('position').count, out = new THREE.BufferGeometry(), get = (k: string) => Array.from(a.getAttribute(k).array as Float32Array);
   out.setAttribute('position', new THREE.Float32BufferAttribute([...get('position'), ...l.p], 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute([...get('normal'), ...l.n], 3)); out.setAttribute('color', new THREE.Float32BufferAttribute([...get('color'), ...l.c], 3)); out.setAttribute('uv', new THREE.Float32BufferAttribute([...get('uv'), ...l.u], 2)); out.setAttribute('mt', new THREE.Float32BufferAttribute([...get('mt'), ...l.p.filter((_, i) => i % 3 === 0).map(() => 0)], 1));
   out.setIndex([...Array.from({ length: n }, (_, i) => i), ...l.i.map((i) => i + n)]); out.addGroup(0, n, 0); if (l.i.length) out.addGroup(n, l.i.length, 1); out.computeBoundingSphere(); return out;
 }

@@ -30,7 +30,7 @@ No art, map, font, icon, sound, music, voice or layout from a commercial game wa
 
 ## Made with Higgsfield for 1.6
 
-Pictures and film appear only in the opening, the menus, on loading screens and in the installer, never inside the game world. The heads are 3D scans whose shape and skin are used on moving models. No name or likeness of a real person was asked for.
+Pictures and film appear only in the opening, the menus, on loading screens and in the installer, never inside the game world. The heads and the dress are 3D scans whose shape and surface are used on moving models. No name or likeness of a real person was asked for.
 
 | Used for | Kind | Job |
 |---|---|---|
@@ -52,6 +52,7 @@ Pictures and film appear only in the opening, the menus, on loading screens and 
 | Dr. Thomas Vale | portrait, 3D head | `9fb13295-11b4-439c-98f8-077d7a7b96be`, `de1a4e4a-7b2b-4778-9b7c-fdd1818f4b62` |
 | Clara Moss | portrait, 3D head | `188400cd-8057-40c6-bf38-14f37bca07c3`, `d0bd256d-5393-455b-917c-e3987e6528a9` |
 | Abel Rusk | portrait, 3D head | `98223592-0604-4609-b0ba-7efcaf79d0d3`, `1dbf549b-e1c9-4305-bf69-3661050d04c6` |
+| Dress of Miriam Bell and the saloon hostesses | clothed figure, 3D body | `cf530417-c447-4d3c-bd6e-93f6300c795a`, `a9b0c224-b1cc-479e-a813-a31d8887ea22` |
 
 The people and the horse of 1.5 came from the same service; they are in the table above.
 

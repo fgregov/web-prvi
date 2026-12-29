@@ -78,6 +78,8 @@ def tri(a): f=a['faceVerts'].reshape(-1,4).astype(int); u=a['faceUVs'].reshape(-
 def prox(n,tl,target,shift=0):
     pm,pa=proxy(n); V=fitproxy(pm,pa,G); t,u=tri(pa); uv=tiled(None,pa['uvs'].reshape(-1,2),tl)[u]; dd=np.stack([fitproxy(pm,pa,G+full[i])-V for i in range(len(MO))]); return V,t,uv,dd
 V,t,uv,dd=prox('eyelashes_eyelashes02' if sex=='female' else 'eyelashes_eyelashes01','lash',0); V=clear(V,.006)
+if sex=='female':
+    for c_ in eyes: d_=V-c_; n_=np.linalg.norm(d_,axis=1); q_=n_<.4; V[q_]=c_+d_[q_]/n_[q_,None]*(.128+(n_[q_]-.128)*.5)[:,None]
 for i in range(len(MO)): dd[i]=clear(V+dd[i],.006)-V
 lowl=np.array([V[x].mean(0)[1] for x in t])<np.array([eyes[int(V[x].mean(0)[0]>0)][1] for x in t])
 if sex=='male': t=t[~lowl]; uv=uv[~lowl]
@@ -123,7 +125,7 @@ for q_ in range(1,nl+1):
 ord_=np.argsort(np.abs(an)); rc=np.array([im[max(0,int((1-u[1])*TX)-9):int((1-u[1])*TX)+9,max(0,int(u[0]*TX)-9):int(u[0]*TX)+9].reshape(-1,3).mean(0) for u in RU]); c,d,a,b=int((1-y0_-h0_)*TX)-6,int((1-y0_)*TX),int(x0_*TX)-6,int((x0_+w0_)*TX)+6; xs_=np.clip((np.arange(a,b)+.5)/TX-x0_,0,w0_)/w0_*math.pi; good_=cdp(rc,FT['skin'])<.45; mean_=np.median(rc[good_],0) if good_.sum()>5 else FT['skin']*.8; rc=np.where(good_[:,None],rc,mean_); row=np.stack([nd.gaussian_filter1d(np.interp(xs_,np.abs(an)[ord_],rc[ord_,q]),14,mode='nearest') for q in range(3)],1); dn=np.clip((np.arange(c,d)-c)/(TX*.03),0,1)[:,None,None]; nz_=nd.gaussian_filter(np.random.default_rng(1).normal(size=(d-c,b-a)),1.6)[...,None]*.09; im[c:d,a:b]=(row[None]*(1-dn)+(mean_*.96)*dn)*(1+nz_)
 def put(src,box,tl,alpha=None):
     x0,y0,w,h=tile[tl]; a,b=int(x0*TX),int((x0+w)*TX); c,d=int((1-y0-h)*TX),int((1-y0)*TX); s_=src.crop(box).resize((b-a,d-c),Image.LANCZOS); q=np.array(s_).astype('f4')/255; im[c:d,a:b]=q[...,:3]; return (c,d,a,b,q)
-E=Image.open(AT+f'eyes_{eyec}.png').convert('RGB'); c,d,a,b,q=put(E,(0,430,590,1020),'eye'); im[c:d,a:b]=np.clip(q[...,:3]**1.25*np.array([.86,.80,.75]),0,1)
+E=Image.open(AT+f'eyes_{eyec}.png').convert('RGB'); c,d,a,b,q=put(E,(0,430,590,1020),'eye'); iq=q[...,:3]; iq=iq+(iq.mean(-1,keepdims=True)-iq)*(.55 if eyec in('green','blue') else .1); im[c:d,a:b]=np.clip((iq*(1.25 if eyec in('brown','darkbrown') else 1.05))**1.2*np.array([.88,.81,.74]),0,1)
 Lh=Image.open(AT+('eyelashes_eyelashes02.png' if sex=='female' else 'eyelashes_eyelashes01.png')).convert('RGBA'); c,d,a,b,q=put(Lh,(0,0)+Lh.size,'lash'); im[c:d,a:b]=[.07,.05,.04] if sex=='female' else np.minimum(FT['hair']*.6,.2); al[c:d,a:b]=np.clip(q[...,3]*1.4,0,1)
 Te=Image.open(AT+'teeth_teeth_base.png').convert('RGB'); c,d,a,b,q=put(Te,(0,0)+Te.size,'teeth'); g=q[...,:3]; ga=np.array(Image.open(AT+'teeth_teeth_base.png').convert('RGBA').resize((b-a,d-c),Image.LANCZOS))[...,3]>200; gi=nd.distance_transform_edt(~ga,return_distances=False,return_indices=True); g=g[gi[0],gi[1]]; red=(g[...,0]-g[...,1:].mean(-1)>.12)[...,None]; im[c:d,a:b]=np.where(red,g*[.95,.8,.75]*.9,g*np.array([.86,.78,.62])*.92)
 To=Image.open(AT+'tongue_tongue01.jpg').convert('RGB'); c,d,a,b,q=put(To,(0,0)+To.size,'tongue'); im[c:d,a:b]=q[...,:3]*[.8,.62,.6]

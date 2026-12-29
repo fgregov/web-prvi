@@ -5,8 +5,8 @@ from bake import *
 import scipy.ndimage as nd
 from PIL import Image
 from scipy.spatial import cKDTree
-OUT='/home/user/web-prvi/public/people/'; reset()
-HEADS=['hero','sheriff','native','young','barman','gent','cattleman','lady','hostess','rosa','granny']; BODS=['hero','coat','hand','barman','drifter','lady','hostess','granny']; SK={'lady','hostess','granny'}; FEM={'lady','hostess','rosa','granny'}
+OUT=os.environ.get('OUT','public/people/'); reset()
+HEADS=['hero','sheriff','native','young','barman','gent','cattleman','lady','hostess','rosa','granny','miriam','nora','amos','silas','vale','clara','rusk']; BODS=['hero','coat','hand','barman','drifter','lady','hostess','granny']; SK={'lady','hostess','granny'}; FEM={'lady','hostess','rosa','granny','miriam','nora','clara'}
 B=dict(hips=0,chest=1,head=2,ua0=3,ua1=4,fa0=5,fa1=6,th0=7,th1=8,sh0=9,sh1=10,ft0=13,ft1=14,hd0=15,hd1=16,fg0=17,fg1=18,to0=27,to1=28,clF=29,clB=30); F0=31
 sm=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
 blob=bytearray(); meta={'bodies':[],'heads':[],'hands':{},'morphs':['jaw','up','lo','wide','pucker','press','smile','brow','frown','squint','blink']}
@@ -18,6 +18,7 @@ def dec(V,t,uv,n):
     e=o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); e.calc_loop_triangles(); v=np.empty(len(e.vertices)*3,'f4'); e.vertices.foreach_get('co',v); v=v.reshape(-1,3).astype('f8'); F=np.empty(len(e.loop_triangles)*3,'i4'); e.loop_triangles.foreach_get('vertices',F); lo=np.empty(len(F),'i4'); e.loop_triangles.foreach_get('loops',lo); q=np.empty(len(e.loops)*2,'f4'); e.uv_layers[0].data.foreach_get('uv',q); q=q.reshape(-1,2)[lo].reshape(-1,3,2); F=F.reshape(-1,3); bpy.data.objects.remove(o); return v,F,q
 def four(cols):
     """columns {bone: weight} → four strongest"""
+    n__=len(next(iter(cols.values()))); cols=dict(cols); [cols.setdefault(q,np.zeros(n__)) for q in range(4) if len(cols)<4]
     b=np.array(list(cols)); w=np.stack([cols[x] for x in cols],1); i=np.argsort(-w,1)[:,:4]; ww=np.take_along_axis(w,i,1); ww/=np.maximum(ww.sum(1,keepdims=True),1e-9); q=np.round(ww*255).astype(int); q[:,0]+=255-q.sum(1); return b[i],q
 def mesh(V,N,U,I,bi,bw,ao,K=None,C=None):
     e=dict(n=len(V),i=int(I.size),p=put(np.round(V*16000).clip(-32767,32767),'<i2'),q=put(np.round(N/np.maximum(np.linalg.norm(N,axis=1,keepdims=True),1e-9)*127),'i1'),u=put(np.round(np.clip(U*[1,-1]+[0,1],0,1)*65535),'<u2'),b=put(bi,'u1'),w=put(bw,'u1'),x=put(I,'<u2'))
@@ -103,7 +104,7 @@ for hi,h in enumerate(HEADS):
     if not os.path.exists(f): print('missing',h); continue
     Z=np.load(f); e={'name':h,'fem':h in FEM}
     for p in 'nf':
-        V,N,U,K,C,A,W,I=[Z[p+q] for q in 'VNUKCAWI']; hair=np.isin(K,[1,2]); drop=hair[I[:,0]]&(V[I][:,:,1].min(1)<1.535); I=I[~drop]
+        V,N,U,K,C,A,W,I=[Z[p+q] for q in 'VNUKCAWI']; hair=np.isin(K,[1,2]); V=V.copy(); nk=(K==0)&(V[:,1]<1.6); lw=nk&(V[:,1]<1.5); c0=[np.median(V[lw,0]),(V[lw,2].min()+V[lw,2].max())/2] if lw.sum()>20 else [0.,-.012]; dx,dz=V[:,0]-c0[0],V[:,2]-c0[1]; rr=np.maximum(np.hypot(dx,dz),1e-5); lim=(.058 if h in FEM else .066)+sm(1.525,1.6,V[:,1])*.034; bk=nk&(rr>lim)*(1>0)&(np.arctan2(np.abs(dx),dz)>1.15); f_=np.where(bk,(lim+(rr-lim)*.12)/rr,1); V[:,0]=c0[0]+dx*f_; V[:,2]=c0[1]+dz*f_; print(h,'neck drawn in',int(bk.sum())); drop=hair[I[:,0]]&(V[I][:,:,1].min(1)<1.535); I=I[~drop]
         # loose crumbs of the hair shell
         sh=K[I[:,0]]==1; s_=I[sh]; vv=np.unique((V*20000).round(),axis=0,return_inverse=True)[1].ravel(); co=components(vv[s_],vv.max()+1); cn=np.bincount(co[vv[s_][:,0]]); bad=np.zeros(len(I),bool); bad[np.flatnonzero(sh)]=cn[co[vv[s_][:,0]]]<max(20,.04*len(s_)); I=I[~bad]
         us=np.unique(I); mp=np.zeros(len(V),int); mp[us]=np.arange(len(us)); I=mp[I]; V,N,U,K,C,A,W=[x[us] for x in (V,N,U,K,C,A,W)]
@@ -133,7 +134,7 @@ for sx in('male','female'):
         w=W.copy(); fa=sm(.93,.965,V[:,1]); c={B['hd0']:w[:,0]*(1-fa),B['fa0']:w[:,0]*fa}
         if lv=='near':
             for q in range(10): c[F0+q]=w[:,1+q]
-        else: k=sm(.85,.826,V[:,1]); r=w[:,1:].sum(1); c={B['hd0']:(1-k)*(1-fa),B['fa0']:fa,B['fg0']:k,B['ua0']:k*0}  # four columns: a mesh of the game always has four bones
+        else: k=sm(.85,.826,V[:,1]); r=w[:,1:].sum(1); c={B['hd0']:(1-k)*(1-fa),B['fa0']:fa,B['fg0']:k}
         b_,q_=four(c); H[lv]=mesh(V[v],N[v],u,I,b_[v],q_[v],np.ones(len(v)),np.zeros(len(v),int))
     meta['hands'][sx]=H
 open(OUT+'cast.bin','wb').write(blob); json.dump(meta,open(OUT+'cast.json','w'),separators=(',',':')); print('bin',len(blob)/1e6,'json',os.path.getsize(OUT+'cast.json'),'pictures',sum(os.path.getsize(OUT+x) for x in os.listdir(OUT))/1e6)
