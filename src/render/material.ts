@@ -1,18 +1,19 @@
 import * as THREE from 'three';
+import { photos } from './photos';
 import { SCREEN, lookAt } from './post';
 
 /** Surface layers of the shared texture array, in the order written by tools/materials.py. */
-export const MAT = { plank: 0, shingle: 1, stone: 2, paint: 3, plain: 4, cloth: 5, brick: 6, straw: 7, leather: 8, iron: 9, earth: 10, sandstone: 11, bark: 12, leaves: 13, grass: 14, paper: 15, plaster: 16, tin: 17, boards: 18, floor: 19 } as const;
-const LAYERS = 20;
+export const MAT = { plank: 0, shingle: 1, stone: 2, paint: 3, plain: 4, cloth: 5, brick: 6, straw: 7, leather: 8, iron: 9, earth: 10, sandstone: 11, bark: 12, leaves: 13, grass: 14, paper: 15, plaster: 16, tin: 17, boards: 18, floor: 19, track: 20, gravel: 21, cracked: 22, mud: 23 } as const;
+const LAYERS = 24;
 //                 plank shng  stone paint plain cloth brick straw leath iron  earth sands bark  leaf  grass paper
-const ROUGH = [0.86, 0.95, 0.93, 0.78, 0.82, 0.98, 0.92, 1.0, 0.62, 0.55, 1.0, 0.95, 1.0, 0.88, 1.0, 0.9, 0.96, 0.62, 0.95, 0.74], METAL = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0.72, 0, 0, 0, 0, 0, 0, 0, 0.45, 0, 0], BUMP = [1, 1.1, 1.1, 0.95, 0.6, 0.7, 1, 0.9, 0.8, 0.7, 0.9, 1.1, 1.2, 0.8, 0.7, 0.6, 1, 0.9, 1.1, 1];
+const ROUGH = [0.86, 0.95, 0.93, 0.78, 0.82, 0.98, 0.92, 1.0, 0.62, 0.55, 1.0, 0.95, 1.0, 0.88, 1.0, 0.9, 0.96, 0.62, 0.95, 0.74, 1, 1, 1, 0.8], METAL = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0.72, 0, 0, 0, 0, 0, 0, 0, 0.45, 0, 0, 0, 0, 0, 0], BUMP = [1, 1.2, 1.1, 1.1, 0.6, 0.8, 1.1, 0.9, 0.8, 0.8, 1, 1.1, 1.3, 0.9, 0.9, 0.6, 1, 1, 1.1, 1.1, 1, 1, 1, 1];
 const ROOMS = 4;
 /** One set of uniforms for every lit material, so that people, furniture and walls in a room always share its light. */
 export const light = {
   /** World-space boxes of the rooms in view: x0, z0, x1, z1 and floor, ceiling, daylight reaching the room, warm lamp light. */
   uRoom: { value: Array.from({ length: ROOMS }, () => new THREE.Vector4(9e8, 9e8, -9e8, -9e8)) }, uRoomY: { value: Array.from({ length: ROOMS }, () => new THREE.Vector4()) },
   /** What is left of the sun under a roof: 1 with shadow maps (the roof itself blocks it), 0 without them. */
-  uSunIn: { value: 1 }, uFill: { value: new THREE.Color(0xffd6ae) }, /** Windows and doorways of the nearest room: middle and area, the way they face inward, and the light of day outside them. */ uWin: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uWinN: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uDay: { value: new THREE.Color() }, uBump: { value: 1 }, uWet: { value: 0 }, uSurf: { value: null as THREE.DataArrayTexture | null }, /** Normals of the same surfaces. */ uRel: { value: null as THREE.DataArrayTexture | null },
+  uSunIn: { value: 1 }, uFill: { value: new THREE.Color(0xffd6ae) }, /** Windows and doorways of the nearest room: middle and area, the way they face inward, and the light of day outside them. */ uWin: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uWinN: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uDay: { value: new THREE.Color() }, uBump: { value: 1 }, uWet: { value: 0 }, uSurf: { value: null as THREE.Texture | null }, /** Normals of the same surfaces. */ uRel: { value: null as THREE.Texture | null },
 };
 export const setRoom = (i: number, box?: [number, number, number, number], y0 = 0, y1 = 0, day = 0, lamp = 0) => { const r = light.uRoom.value[i]!; if (!box) { r.set(9e8, 9e8, -9e8, -9e8); return; } r.set(...box); light.uRoomY.value[i]!.set(y0, y1, day, lamp); };
 export const NOISE = `float hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -115,17 +116,11 @@ export const wind = { value: 0 };
 export function litMaterial(p: THREE.MeshStandardMaterialParameters, key: string, extra?: (s: Shader) => void): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, ...p }); m.onBeforeCompile = (s) => { roomLit(s); extra?.(s); }; m.customProgramCacheKey = () => key; materials.add(m); return m;
 }
-/** Decodes the two baked sheets (4 x 5 tiles) into texture arrays: colour with height in alpha, and normals. One tile at a time, so that memory stays low. */
+/** Photographed surfaces, one picture per layer: colour with height in alpha, and normals; block-compressed on the way to the card. */
 export async function loadSurfaces(size: 256 | 512 | 1024): Promise<void> {
-  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d', { willReadFrequently: true })!; x.imageSmoothingQuality = 'high';
-  const [im, re] = await Promise.all([loadImage('tex/surfaces.webp'), loadImage('tex/relief.webp')]), T = im.width / 4, n = size * size, col = new Uint8Array(n * LAYERS * 4), rel = new Uint8Array(n * LAYERS * 2);
-  for (let l = 0; l < LAYERS; l++) {
-    const sx = (l % 4) * T, sy = Math.floor(l / 4) * T, o = l * n; x.drawImage(im, sx, sy, T, T, 0, 0, size, size); col.set(x.getImageData(0, 0, size, size).data, o * 4); x.drawImage(re, sx, sy, T, T, 0, 0, size, size); const d = x.getImageData(0, 0, size, size).data;
-    for (let i = 0; i < n; i++) { rel[(o + i) * 2] = d[i * 4]!; rel[(o + i) * 2 + 1] = d[i * 4 + 1]!; col[(o + i) * 4 + 3] = d[i * 4 + 2]!; } if (l % 5 === 4) await new Promise((f) => setTimeout(f));
-  }
-  im.close(); re.close();
-  const make = (data: Uint8Array<ArrayBuffer>, two: boolean) => { const t = new THREE.DataArrayTexture(data, size, size, LAYERS); if (two) { t.format = THREE.RGFormat; t.unpackAlignment = 1; } else t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.onUpdate = () => { (t.image as { data: Uint8Array | null }).data = null; }; t.needsUpdate = true; return t; };
-  light.uSurf.value?.dispose(); light.uRel.value?.dispose(); light.uSurf.value = make(col, false); light.uRel.value = make(rel, true);
+  const name = (k: string, i: number) => [{ url: `tex/${k}${String(i).padStart(2, '0')}.webp` }], all = (k: string) => Array.from({ length: LAYERS }, (_, i) => name(k, i));
+  const [c, r] = await Promise.all([photos({ name: 'surfaces', size, repeat: true, layers: all('s') }), photos({ name: 'surface relief', size, normal: true, repeat: true, layers: all('n') })]);
+  light.uSurf.value?.dispose(); light.uRel.value?.dispose(); light.uSurf.value = c; light.uRel.value = r;
 }
 /** Every file the game needs is local: resolved against the page, never against another host. */
 export const fileUrl = (p: string) => new URL(p, document.baseURI).href;

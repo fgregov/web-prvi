@@ -92,24 +92,48 @@ diffuseColor.rgb=mix(day+dust,lamp,on*uNight*(gi>.97?1.:.92));`); }; g.customPro
   private readonly uView = { value: 420 }; private readonly uNight = { value: 0 }; private readonly uLate = { value: 1 };
   private terrain() {
     const T = this.w.terrain, n = T.n, seg = 50, chunks = (n - 1) / seg;
-    // Earth, grass, leaf litter and rock are blended per pixel from the same baked surfaces as the buildings; `sp` holds their shares
+    // Earth, grass, leaf litter and rock are blended per pixel from the same photographed surfaces as the buildings; `sp` holds
+    // their shares. Along roads a map tells how worn the ground is (red), where the wheels run (green) and where ballast lies (blue)
     const compile = (s: Shader) => {
-      s.uniforms['uSurf'] = light.uSurf; s.uniforms['uBump'] = light.uBump;
+      s.uniforms['uSurf'] = light.uSurf; s.uniforms['uRel'] = light.uRel; s.uniforms['uBump'] = light.uBump;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 sp;varying vec3 vSp,vGn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSp=sp;vGn=normal;');
-      s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>
-uniform mediump sampler2DArray uSurf;uniform float uBump;varying vec3 vSp,vGn;float tH;
-vec4 tx(vec2 u,float l){return texture(uSurf,vec3(u,l));}
-vec4 tl(vec2 p,float l,float k){return mix(tx(p*k,l),tx(p.yx*k*.37+.31,l),smoothstep(.3,.7,vn(p*.13)));}`)
+      s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '').replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>
+uniform mediump sampler2DArray uSurf,uRel;uniform float uBump;varying vec3 vSp,vGn;float tH,tPud;vec2 tN;
+struct Gd{vec4 c;vec2 n;};
+Gd gt(vec2 u,float l,float t){Gd g;g.c=texture(uSurf,vec3(u,l));vec2 n=(texture(uRel,vec3(u,l)).rg*2.-1.)*vec2(-1.,1.);g.n=t>.5?n.yx:n;return g;}
+Gd tl(vec2 p,float l,float k){float m=smoothstep(.35,.65,vn(p*.17)*.7+vn(p*1.3)*.3);Gd a=gt(p*k,l,0.),b=gt(p.yx*k*.61+.31,l,1.);a.c=mix(a.c,b.c,m);a.n=mix(a.n,b.n,m);return a;}
+/** One hoofprint in every cell that has one: the crescent of a shoe, pressed in with a small rim. */
+float hoof(vec2 p,float am){vec2 i=floor(p),f=fract(p)-.5;float a=hh(i)*6.283,sz=.125+.035*hh(i+3.);if(hh(i+7.7)>am)return 0.;f-=(vec2(hh(i+1.),hh(i+2.))-.5)*.4;f=mat2(cos(a),-sin(a),sin(a),cos(a))*f;f.y*=.86;float r=length(f)/sz,gap=smoothstep(-.9,-.45,f.y/sz);return (-smoothstep(.42,.12,abs(r-.7))*gap-.45*smoothstep(1.05,.2,r)+.16*smoothstep(.3,.0,abs(r-1.2))*gap)*mix(.18,1.,pow(hh(i+5.5),1.7));}
+float feet(vec2 p,float am){return (hoof(p*1.9,am)+hoof(p.yx*2.3+4.3,am*.8)+hoof(p*2.7+9.1,am*.8))*smoothstep(.25,.7,vn(p*.7));}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-vec2 gp=vWp.xz;vec4 ge=tl(gp,10.,.36),gg=tl(gp,14.,.5),gl=tl(gp,13.,.8);vec3 an=abs(vGn);vec4 gr=an.x>an.z?tx(vWp.zy*.17,11.):tx(vWp.xy*.17,11.);gr=mix(gr,tx(gp*.2,11.),smoothstep(.75,.95,an.y));
-vec4 wg=vec4(max(0.,1.-vSp.x-vSp.y-vSp.z),vSp)+vec4(ge.a,gg.a,gr.a,gl.a)*.55;wg*=vec4(max(0.,1.-vSp.x-vSp.y-vSp.z),vSp);float gm=max(max(wg.x,wg.y),max(wg.z,wg.w));wg=pow(max(wg-gm*.45,0.),vec4(1.5));wg/=dot(wg,vec4(1.))+1e-5;
-vec4 gc=ge*wg.x+gg*wg.y+gr*wg.z+gl*wg.w;tH=gc.a;float far=smoothstep(60.,260.,distance(vWp,cameraPosition));
-diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.6)*(.8+.22*vn(gp*.045)+.18*vn(gp*.31));`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=1.-uWet*(.45+.25*vn(gp*.4));')
-        .replace('#include <normal_fragment_maps>', `if(uBump>0.){float bk=uBump*(1.-smoothstep(9.,38.,length(vViewPosition)));if(bk>.01){float hx=dFdx(tH),hy=dFdy(tH);vec3 sp=-vViewPosition,px=dFdx(sp),py=dFdy(sp),R1=cross(py,normal),R2=cross(normal,px);float dt=dot(px,R1);normal=normalize(abs(dt)*normal-sign(dt)*(hx*R1+hy*R2)*bk*.05);}}`);
+vec2 gp=vWp.xz;float dc=distance(vWp,cameraPosition);vec3 rd=vec3(0.);
+#ifdef USE_MAP
+rd=texture2D(map,vMapUv).rgb;
+#endif
+Gd ge=tl(gp,10.,.42),gg=tl(gp,14.,.5),gl=tl(gp,13.,.7),gr;vec3 an=abs(vGn);gr=gt((an.x>an.z?vWp.zy:vWp.xy)*.21,11.,0.);gr.c=mix(gr.c,gt(gp*.24,11.,0.).c,smoothstep(.75,.95,an.y));
+float gv=smoothstep(.55,.8,vn(gp*.09)*.6+vn(gp*.45)*.4)*(1.-rd.r);Gd ga=gt(gp*.5,21.,0.);ge.c=mix(ge.c,ga.c,gv);ge.n=mix(ge.n,ga.n,gv);
+if(rd.r>.01){Gd t=tl(gp,20.,.5),m=gt(gp*.45,23.,0.);float k=smoothstep(.15,.6,rd.r+(ge.c.a-.5)*.3);t.c=mix(t.c,m.c,.35*smoothstep(.4,.7,vn(gp*.3)));ge.c=mix(ge.c,t.c,k);ge.n=mix(ge.n,t.n,k);}
+vec4 wg=vec4(max(0.,1.-vSp.x-vSp.y-vSp.z),vSp)+vec4(ge.c.a,gg.c.a,gr.c.a,gl.c.a)*.55;wg*=vec4(max(0.,1.-vSp.x-vSp.y-vSp.z),vSp);wg.yw*=1.-smoothstep(.2,.7,rd.r);wg.x+=rd.r;float gm=max(max(wg.x,wg.y),max(wg.z,wg.w));wg=pow(max(wg-gm*.45,0.),vec4(1.5));wg/=dot(wg,vec4(1.))+1e-5;
+vec4 gc=ge.c*wg.x+gg.c*wg.y+gr.c*wg.z+gl.c*wg.w;tN=ge.n*wg.x+gg.n*wg.y+gr.n*wg.z*.6+gl.n*wg.w;tH=gc.a;float far=smoothstep(70.,300.,dc);
+diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.55)*(.8+.22*vn(gp*.045)+.18*vn(gp*.31));
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.2,.125)*mix(gc.rgb*4.,vec3(1.),.35),rd.r*.55);
+float rut=0.;tPud=0.;
+if(rd.r>.01){float nr=vn(gp*1.7);rut=smoothstep(.25,.75,rd.g+(nr-.5)*.35);float nw=1.-smoothstep(16.,34.,dc);tH-=rut*.45;diffuseColor.rgb*=1.-.3*rut*rd.r;
+if(nw>0.){float am=rd.r*.62*(1.-.7*rut),e=.012,h0=feet(gp,am);vec2 hg=vec2(feet(gp+vec2(e,0.),am)-h0,feet(gp+vec2(0.,e),am)-h0)/e*.0085*nw*rd.r;tN+=clamp(-hg,-.7,.7);tH+=h0*.2*nw;diffuseColor.rgb*=1.+h0*.09*nw;}
+
+#ifdef USE_MAP
+float r1=texture2D(map,vMapUv+vec2(.0022,0.)).g,r2=texture2D(map,vMapUv-vec2(0.,.0022)).g;tN+=vec2(r1-rd.g,r2-rd.g)*.55*rd.r*nw;
+#endif
+}
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.18,.155)*gt(gp*.6,21.,0.).c.rgb*4.,rd.b*.85);
+float wt=uWet*rmOut0();if(wt>0.){float low=smoothstep(.52,.3,tH*.5+vn(gp*.23)*.35+vn(gp*.9)*.15-rut*.12);tPud=low*smoothstep(.25,.9,wt)*smoothstep(.93,.985,vGn.y)*max(.35,rd.r);diffuseColor.rgb*=1.-.45*wt;diffuseColor.rgb*=mix(vec3(1.),vec3(.45,.42,.38),tPud);tN*=1.-tPud;}`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(1.-wt*(.32+.3*(1.-tH)),.045,smoothstep(.35,.7,tPud));')
+        .replace('#include <normal_fragment_maps>', `if(uBump>0.){vec3 wn=normalize(vGn);float k=uBump*(1.-smoothstep(40.,120.,dc))*1.05;wn=normalize(wn+vec3(tN.x,0.,tN.y)*k*(1.-.6*an.x)*(an.y*.5+.5));normal=normalize((viewMatrix*vec4(wn,0.)).xyz);}`)
+        .replace('#include <lights_fragment_end>', 'irradiance*=mix(1.,smoothstep(-.35,.45,tH),.5*uBump);\n#include <lights_fragment_end>')
+        .replace('void main() {', 'float rmOut0(){for(int i=0;i<4;i++){vec4 r=uRoom[i];if(vWp.x>r.x&&vWp.x<r.z&&vWp.z>r.y&&vWp.z<r.w)return 0.;}return 1.;}\nvoid main() {');
     };
     const plainMat = litMaterial({ vertexColors: true, roughness: 1 }, 'ground', compile);
-    const rock = col(0x9a5236), rock2 = col(0xc07a4e), dry = col(0xb99a5c), green = col(0x7d8a4a), pine = col(0x5f7044), road = col(0xc9a673), sand = col(0xcdb07c), wet = col(0x6d6a48), red = col(0xb4714a), straw = col(0xd2b468), lush = col(0x74884a), alpine = col(0x8d9068), frost = col(0xdfe4e2), c = new THREE.Color();
+    const rock = col(0x8d5a40), rock2 = col(0xb0805c), dry = col(0xa89670), green = col(0x747e52), pine = col(0x556446), road = col(0xa98f70), sand = col(0xbda785), wet = col(0x5f5a44), red = col(0xa9745a), straw = col(0xb9a570), lush = col(0x6a7b4a), alpine = col(0x858868), frost = col(0xdfe4e2), c = new THREE.Color();
     const tint = new THREE.Color(), add = new THREE.Color(), bio = new Float32Array(6), turf = new THREE.Color(), farMat = litMaterial({ vertexColors: true, roughness: 1 }, 'groundfar', (o) => { compile(o); o.uniforms['uEye'] = veg.uEye; o.uniforms['uView'] = this.uView; o.vertexShader = o.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uEye;uniform float uView;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y-=16.*(1.-smoothstep(uView-130.,uView-14.,distance(position.xz,uEye.xz)));'); });
     const color = (i: number, j: number, share: readonly [number, number, number]) => {
       const x = i * T.cell - WORLD.half, z = j * T.cell - WORLD.half, h = T.h[j * n + i]!, rd = T.road[j * n + i]!, rv = T.river[j * n + i]!;
@@ -158,16 +182,18 @@ diffuseColor.rgb*=mix(gc.rgb*4.,vec3(1.),far*.6)*(.8+.22*vn(gp*.045)+.18*vn(gp*.
     for (const r of [...ROADS.slice(0, 12), ...COUNTY_ROADS.map((q) => q.pts)]) for (let i = 0; i < r.length - 1; i++) if (hit(r[i]!, r[i + 1]!)) segs.push([r[i]!, r[i + 1]!, 5.6]);
     const rail: typeof segs = []; for (let i = 0; i < RAIL.length - 1; i++) if (hit(RAIL[i]!, RAIL[i + 1]!)) rail.push([RAIL[i]!, RAIL[i + 1]!, 4]);
     if (!segs.length && !rail.length) return undefined;
-    const S = town ? 512 : 256, c = document.createElement('canvas'); c.width = c.height = S;
+    const S = town ? 1024 : 512, c = document.createElement('canvas'); c.width = c.height = S;
     const x = c.getContext('2d')!, k = S / M;
-    x.fillStyle = '#d6d6d6'; x.fillRect(0, 0, S, S); x.lineCap = x.lineJoin = 'round';
+    // Red: worn bare; green: wheel tracks; blue: ballast of the railway. Everything adds up, so that crossings stay worn
+    x.fillStyle = '#000'; x.fillRect(0, 0, S, S); x.lineCap = x.lineJoin = 'round'; x.globalCompositeOperation = 'lighter';
     const line = (l: typeof segs, off: number, wide: (w: number) => number, st: string) => {
       x.strokeStyle = st;
       for (const [[ax, az], [bx, bz], w] of l) { const L = dist2(ax, az, bx, bz), o = off * (w / 5.6), nx = (-(bz - az) / L) * o, nz = ((bx - ax) / L) * o; x.lineWidth = wide(w) * k; x.beginPath(); x.moveTo((ax + nx - x0) * k, (az + nz - z0) * k); x.lineTo((bx + nx - x0) * k, (bz + nz - z0) * k); x.stroke(); }
     };
-    line(rail, 0, () => 4.4, 'rgba(150,140,128,.95)');
-    line(segs, 0, (w) => w * 1.42, 'rgba(255,240,215,.35)'); line(segs, 0, (w) => w, 'rgba(255,246,228,.75)'); line(segs, -1, () => 0.9, 'rgba(150,110,75,.45)'); line(segs, 1, () => 0.9, 'rgba(150,110,75,.45)');
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    line(rail, 0, () => 4.4, 'rgb(0,0,150)'); line(rail, 0, () => 3, 'rgb(0,0,105)');
+    for (const [f, a] of [[1.5, 38], [1.3, 45], [1.12, 60], [0.95, 70], [0.7, 60]] as const) line(segs, 0, (w) => w * f, `rgb(${a},0,0)`);
+    for (const o of [-1.02, 1.02]) { line(segs, o, () => 0.75, 'rgb(0,55,0)'); line(segs, o, () => 0.42, 'rgb(0,120,0)'); } for (const o of [-0.35, 1.7]) line(segs, o, () => 0.42, 'rgb(0,60,0)');
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 8;
     return t;
   }
   /**

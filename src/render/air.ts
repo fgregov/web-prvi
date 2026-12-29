@@ -107,7 +107,7 @@ export class Air {
     const b = ((h + (h < 12 ? 24 : 0) - 18.2) / 12.4) * Math.PI; m.set(Math.cos(b) * 0.8, Math.max(-0.4, Math.sin(b) * 0.86), 0.5).normalize(); air.uPhase.value = ((day + 9) % 29.5) / 29.5;
     const T = transmit(s.y, dust), full = 0.35 + 0.65 * Math.abs(Math.cos((air.uPhase.value - 0.5) * Math.PI)), up = smooth(-0.075, 0.01, s.y); air.uDust.value = dust; air.uSunL.value.setRGB(SUN, SUN, SUN); air.uMoonL.value.setRGB(0.62, 0.78, 1.05).multiplyScalar(0.15 * full * smooth(0.1, -0.1, s.y)); air.uNight.value = smooth(0.05, -0.16, s.y);
     this.sunC.setRGB(T[0], T[1], T[2]).multiplyScalar(SUN * up); const N = transmit(Math.max(0.02, m.y), 1); this.moonC.setRGB(N[0] * 0.8, N[1] * 0.92, N[2] * 1.12).multiplyScalar(0.36 * full * smooth(-0.02, 0.12, m.y) * smooth(0.02, -0.12, s.y));
-    const C = air.uCloud.value; C.x += dt * 7; C.y += dt * 3; C.z = cloud; C.w = lerp(0.42, 0.16, smooth(0.5, 1, cloud)); air.uTime.value += dt;
+    const C = air.uCloud.value; C.x += dt * 7; C.y += dt * 3; C.z = cloud; C.w = lerp(0.4, 0.5, smooth(0.5, 1, cloud)); air.uTime.value += dt;
     const high = transmit(clamp(s.y + 0.025, -0.02, 1), dust * 0.4), hu = smooth(-0.09, -0.01, s.y); this.own.uLitC.value.setRGB(high[0], high[1], high[2]).multiplyScalar(SUN * hu); this.own.uLitM.value.copy(air.uMoonL.value).multiplyScalar(1.6);
   }
   /** What the sky gives to a level surface, to a wall, and how it looks along the horizon. */
