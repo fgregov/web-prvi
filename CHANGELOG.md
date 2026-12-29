@@ -21,7 +21,7 @@ A new name and a new face for the same game. *Dust & Oath: Ravenwash County* is 
 - The camera keeps within 3.2 m of the shoulder.
 
 ### Added: people
-- Seven scanned heads for named people: Miriam Bell, Sheriff Nora Flint, Amos Freeman, Silas Vane, Dr. Vale, Clara Moss and Abel Rusk. Eighteen heads in all. Elias's face belongs to him alone; nobody borrows it any more.
+- Seven new scanned heads: Sheriff Nora Flint, Amos Freeman, Silas Vane, Dr. Vale (bald on top, as he was drawn), Clara Moss, Abel Rusk, and one for the women of the county. Eighteen heads in all. Miriam Bell keeps her face, and it is now hers alone, like that of Elias.
 - A new dress for Miriam Bell and the saloon hostesses: dark red, closed to a standing collar, with braid, buttons and a belt. The old one had a torn neckline.
 - Dust of the road on boots, hems and shoulders. A leather bandolier with cartridges. Collars that close around the neck.
 
@@ -40,6 +40,8 @@ A new name and a new face for the same game. *Dust & Oath: Ravenwash County* is 
 - Eyes had no iris. Since 1.5 the shader enlarged the eye around the wrong point of its picture, so only the white was seen. Everybody now has a coloured iris and pupil that follow what the person looks at.
 - Dark patches on coats and shirts. The dye of a neighbouring garment was taken across the edge of the picture; now the neighbours on the body decide.
 - A scrap of skin colour stood out from the collar of women's blouses.
+- The chin of the person in the body scan was left in front of the collar of coats and of the barman, so collars looked torn.
+- In conversations on High and above the face of the other person was a little out of focus: the distance was measured to the feet.
 - Subtitles in a conversation overlapped the first answer.
 - The glass of a street lamp showed the blue of the sky by day.
 - A pipe hung in the air beside rain barrels.

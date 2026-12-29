@@ -45,7 +45,7 @@ Pictures and film appear only in the opening, the menus, on loading screens and 
 | First frame of the opening film | picture | `abc421c7-d291-4a9f-b5a7-9ac4fc0014a2` |
 | Opening film | video | `78019bef-766b-41ab-80e1-12f27dd12c21` |
 | Paper of loading pictures and cards | picture | `0cae16b1-4857-425c-b993-44c0b8fe3746` |
-| Miriam Bell | portrait, 3D head | `796e912f-06ea-485b-a2b9-154477eb26b3`, `840b5de8-8a01-4d56-8744-2734182a6bf3` |
+| A woman of the county (drawn for Miriam Bell, who kept her earlier face) | portrait, 3D head | `796e912f-06ea-485b-a2b9-154477eb26b3`, `840b5de8-8a01-4d56-8744-2734182a6bf3` |
 | Nora Flint | portrait, 3D head | `de29bffc-5115-41fa-9598-73734a3d1a01`, `2ee05db1-44c8-425a-b053-d7ca9dbd28d9` |
 | Amos Freeman | portrait, 3D head | `d2c1c85f-1c95-4002-82c4-c6ef0f9db59e`, `21e4cf3f-29be-49f8-b775-3c37bbb94d2b` |
 | Silas Vane | portrait, 3D head | `ac785948-9264-4262-94f4-ad12ae0d4dfa`, `c4d48999-4390-4b89-aaeb-bcbb81a42800` |

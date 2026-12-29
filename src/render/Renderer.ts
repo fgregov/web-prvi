@@ -451,7 +451,8 @@ export class SceneRenderer {
   }
   private sharp = 0; private talkTo: string | undefined;
   /** What the lens is set on: the person spoken to, or the target; 0 keeps everything sharp. */
-  private focusOn(dt: number): number { const t = this.talkTo, v = t && this.views.get(t), d = v ? v.root.position.distanceTo(this.cam.position) : 0; if (!d) return (this.sharp = 0); this.sharp = this.sharp ? lerp(this.sharp, d, damp(6, dt)) : d; return this.sharp; }
+  private eyeAt = new THREE.Vector3(); private eyeTo = new THREE.Vector3();
+  private focusOn(dt: number): number { const t = this.talkTo, v = t && this.views.get(t), /* how deep the face lies in the picture, not how far the feet are */ d = v ? Math.max(0.3, this.eyeAt.copy(v.root.position).setY(v.root.position.y + 1.6).sub(this.cam.position).dot(this.cam.getWorldDirection(this.eyeTo))) : 0; if (!d) return (this.sharp = 0); this.sharp = this.sharp ? lerp(this.sharp, d, damp(6, dt)) : d; return this.sharp; }
   /** Screen position above somebody's head, or undefined when out of view. */
   screenOf(id: string): { x: number; y: number; d: number } | undefined {
     const v = this.views.get(id); if (!v?.root.visible) return undefined;

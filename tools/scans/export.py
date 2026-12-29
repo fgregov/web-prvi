@@ -44,6 +44,9 @@ for bi_,b in enumerate(BODS):
     if not os.path.exists(f): print('missing',b); continue
     Z=np.load(f); V,F,U,W0,BN=Z['V'],Z['F'],Z['U'],Z['W'],[str(x) for x in Z['BN']]; e={'name':b}
     U=np.asarray(U)
+    # the chin of the person in the body scan hung in front of the collar: everything above the knot of the tie, in front of the neck, goes
+    y_={'coat':1.510,'barman':1.512,'drifter':1.497}.get(b)
+    if y_: c=V[F].mean(1); ok=~((c[:,1]>y_)&(c[:,2]>.02)&(np.abs(c[:,0])<.12)); print(b,'chin',int((~ok).sum())); F=F[ok]; U=U[ok]
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components as cc
     E_=np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]]); n_=len(V); lb=cc(coo_matrix((np.ones(len(E_)),(E_[:,0],E_[:,1])),(n_,n_)),False)[1]
     my=np.full(lb.max()+1,9.); np.minimum.at(my,lb,V[:,1]); ok=my[lb[F[:,0]]]<1.47; print(b,'loose',int((~ok).sum())); F=F[ok]; U=U[ok]
@@ -104,7 +107,14 @@ for hi,h in enumerate(HEADS):
     if not os.path.exists(f): print('missing',h); continue
     Z=np.load(f); e={'name':h,'fem':h in FEM}
     for p in 'nf':
-        V,N,U,K,C,A,W,I=[Z[p+q] for q in 'VNUKCAWI']; hair=np.isin(K,[1,2]); V=V.copy(); nk=(K==0)&(V[:,1]<1.6); lw=nk&(V[:,1]<1.5); c0=[np.median(V[lw,0]),(V[lw,2].min()+V[lw,2].max())/2] if lw.sum()>20 else [0.,-.012]; dx,dz=V[:,0]-c0[0],V[:,2]-c0[1]; rr=np.maximum(np.hypot(dx,dz),1e-5); lim=(.058 if h in FEM else .066)+sm(1.525,1.6,V[:,1])*.034; bk=nk&(rr>lim)*(1>0)&(np.arctan2(np.abs(dx),dz)>1.15); f_=np.where(bk,(lim+(rr-lim)*.12)/rr,1); V[:,0]=c0[0]+dx*f_; V[:,2]=c0[1]+dz*f_; print(h,'neck drawn in',int(bk.sum())); drop=hair[I[:,0]]&(V[I][:,:,1].min(1)<1.535); I=I[~drop]
+        V,N,U,K,C,A,W,I=[Z[p+q] for q in 'VNUKCAWI']; hair=np.isin(K,[1,2]); V=V.copy()
+        if h=='miriam': # painted hair on the skin goes under the modelled hair, which has the look of strands
+            Hc=np.array(Image.open(S+f'gen/{h}_H.png').convert('RGB'))/255.; r_=Hc.shape[0]; dk=Hc[np.clip(((1-U[:,1])*r_).astype(int),0,r_-1),np.clip((U[:,0]*r_).astype(int),0,r_-1)].mean(1)<.3; se=np.flatnonzero((K==0)&(V[:,1]>1.735)&(V[:,2]>-.04)&dk); SH=bvh(V,I[K[I[:,0]]==1]); mv=0
+            for i in se:
+                q=SH.ray_cast((V[i]+N[i]*.004).tolist(),(-N[i]).tolist(),.05)
+                if q[0] is not None: V[i]=V[i]-N[i]*(q[3]+.002)*sm(1.735,1.75,V[i,1]); mv+=1
+            print('under the hair',mv)
+        nk=(K==0)&(V[:,1]<1.6); lw=nk&(V[:,1]<1.5); c0=[np.median(V[lw,0]),(V[lw,2].min()+V[lw,2].max())/2] if lw.sum()>20 else [0.,-.012]; dx,dz=V[:,0]-c0[0],V[:,2]-c0[1]; rr=np.maximum(np.hypot(dx,dz),1e-5); lim=(.058 if h in FEM else .066)+sm(1.525,1.6,V[:,1])*.034; bk=nk&(rr>lim)*(1>0)&(np.arctan2(np.abs(dx),dz)>1.15); f_=np.where(bk,(lim+(rr-lim)*.12)/rr,1); V[:,0]=c0[0]+dx*f_; V[:,2]=c0[1]+dz*f_; print(h,'neck drawn in',int(bk.sum())); drop=hair[I[:,0]]&(V[I][:,:,1].min(1)<1.535); I=I[~drop]
         # loose crumbs of the hair shell
         sh=K[I[:,0]]==1; s_=I[sh]; vv=np.unique((V*20000).round(),axis=0,return_inverse=True)[1].ravel(); co=components(vv[s_],vv.max()+1); cn=np.bincount(co[vv[s_][:,0]]); bad=np.zeros(len(I),bool); bad[np.flatnonzero(sh)]=cn[co[vv[s_][:,0]]]<max(20,.04*len(s_)); I=I[~bad]
         us=np.unique(I); mp=np.zeros(len(V),int); mp[us]=np.arange(len(us)); I=mp[I]; V,N,U,K,C,A,W=[x[us] for x in (V,N,U,K,C,A,W)]

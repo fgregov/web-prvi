@@ -11,13 +11,15 @@ const app = path.resolve(process.argv[2] ?? path.join(root, 'dist-desktop/app'))
 let bad = 0; const ok = (n, v, x = '') => { console.log(`${v ? 'ok  ' : 'FAIL'} ${n}${v ? '' : ' ' + JSON.stringify(x)}`); if (!v) bad++; };
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/proxy/i.test(k))); env.LC_ALL = 'C.UTF-8'; // without it Chromium on Linux cannot open its storage in a folder with letters such as ž
 const start = () => _electron.launch({ executablePath: exe, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--user-data-dir=${data}`, app], env, timeout: 60000 });
-const ready = async (p) => { await p.waitForSelector('.menu button', { timeout: 100000 }); };
+// The opening waits for a key, as it does for a player
+const ready = async (p) => { const end = Date.now() + 180000; while (!(await p.locator('.menu button').count())) { if (Date.now() > end) throw new Error('no menu'); if (await p.locator('.opening').count()) await p.keyboard.press('Enter'); await p.waitForTimeout(500); } await p.waitForSelector('.menu button'); };
 
 let e = await start(), p = await e.firstWindow(); const errors = []; p.on('pageerror', (x) => errors.push(x.message)); await ready(p);
 ok('opens the main menu', await p.locator('.menu h1 img').getAttribute('alt') === 'The Last Frontier');
 const env1 = await p.evaluate(() => ({ url: location.href, node: typeof window.require, proc: typeof window.process, bridge: Object.keys(window.dustOath).sort().join(), version: window.dustOath.version, secure: isSecureContext }));
-ok('page has no Node access', env1.node === 'undefined' && env1.proc === 'undefined', env1); ok('narrow bridge only', env1.bridge === 'deleteSave,fullscreen,getSave,log,onClosing,onFullscreen,openSaveFolder,putSave,quit,version', env1.bridge); ok('local address', env1.url === 'dustoath://game/index.html' && env1.secure, env1);
+ok('page has no Node access', env1.node === 'undefined' && env1.proc === 'undefined', env1); ok('narrow bridge only', env1.bridge === 'deleteSave,fullscreen,getSave,log,onClosing,onFullscreen,openSaveFolder,prefs,putSave,quit,version', env1.bridge); ok('local address', env1.url === 'dustoath://game/index.html' && env1.secure, env1);
 const prefs = await e.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences(); return { n: w.nodeIntegration, c: w.contextIsolation, s: w.sandbox }; }); ok('isolated and sandboxed', prefs.n === false && prefs.c && prefs.s, prefs);
+{ const v = await p.evaluate(async () => { const d = window.dustOath, a = await d.prefs({ vsync: false, path: '../x' }), b = await d.prefs(); return [JSON.stringify(a), JSON.stringify(b), (await d.prefs({ vsync: true })).vsync]; }); ok('vertical sync is kept and nothing else is', v[0] === '{"vsync":false}' && v[1] === v[0] && v[2] === true, v); }
 ok('network is refused', await p.evaluate(() => fetch('https://example.com/').then(() => false, () => true))); ok('popup is refused', await p.evaluate(() => window.open('https://example.com/') === null));
 ok('outside files are refused', await p.evaluate(async () => (await fetch('dustoath://game/..%2f..%2fmain.cjs')).status) === 404); ok('invalid save names are refused', await p.evaluate(() => window.dustOath.putSave('../x', '{}').then(() => false, () => true)));
 ok('voices, music and pictures are bundled and decode', await p.evaluate(async () => {
