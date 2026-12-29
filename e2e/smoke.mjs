@@ -107,7 +107,7 @@ const place = (x, z, yaw, more = {}) => (s) => { Object.assign(s.player.position
 const menuBack = async (p) => { while (await p.locator('.veil .x').count()) await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await btn(p, 'Return to Main Menu').click(); if (await btn(p, 'Save and Leave').isVisible().catch(() => false)) await btn(p, 'Save and Leave').click(); await p.waitForSelector('.menu'); };
 
 async function map() {
-  const p = await open(); await withSave(p, place(-13, 38, 3.14)); const ammo = await p.locator('.am b').textContent();
+  const p = await open(); await withSave(p, place(-13, 38, 3.14)); await until(async () => (await p.locator('.am b').textContent()) !== ''); const ammo = await p.locator('.am b').textContent();
   await p.keyboard.press('KeyK'); const mini = btn(p, 'Open World Map'); ok((await mini.getAttribute('title')) === 'Open World Map · M', 'the minimap is a labelled button'); await mini.click(); ok(await p.locator('#m-map').isVisible(), 'clicking the minimap opens the map');
   ok((await p.locator('.am b').textContent()) === ammo && !(await txt(p, '.wanted')), 'opening the map with a drawn weapon fires nothing and causes no alarm'); await p.waitForTimeout(300); await p.screenshot({ path: OUT + 'map-fit.png' });
   const cv = p.locator('.mapc'), box = await cv.boundingBox(), snap = () => cv.evaluate((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 401) h = (h * 31 + d[i]) | 0; return h; });
