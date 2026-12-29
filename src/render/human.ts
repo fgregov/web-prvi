@@ -4,7 +4,7 @@ import type { Act } from '../content/stations';
 import { clamp, lerp, smooth, wrapAngle } from '../core/math';
 import { hash2 } from '../core/rng';
 import { charMat, crateGeo, rig, toolGeo, trayGeo, weaponGeo, type Tool } from './models';
-import { B, BASIC, HP, HPAR, cast, finger, personGeo, personMaterial, tints, type Cast } from './people';
+import { B, BASIC, Ex, HP, HPAR, build, cast, extras, farGeo, finger, morphBase, nearGeos, personMaterial, tints, type Cast, type Person } from './people';
 
 type V3 = readonly [number, number, number];
 const TAU = Math.PI * 2;
@@ -31,28 +31,29 @@ export const strideOf = (v: number, k = 1): number => (0.95 + 0.36 * v) * lerp(k
 /* ── People ─────────────────────────────────────────── */
 interface Plant { x: number; z: number; yaw: number; t: number; fx: number; fz: number; fyaw: number; tx: number; tz: number; tyaw: number }
 export interface Human {
-  root: THREE.Group; bones: THREE.Bone[]; near: THREE.SkinnedMesh; far: THREE.SkinnedMesh; v: Float32Array; from: Float32Array; state: string; blend: number; skirt: boolean; tool?: THREE.Mesh | undefined; toolId: string; crate?: THREE.Mesh | undefined; mats: THREE.Material[]; k: number;
+  root: THREE.Group; bones: THREE.Bone[]; /** Clothes, head with hands, hat and whatever is worn on top. */ near: THREE.Group; far: THREE.SkinnedMesh; v: Float32Array; from: Float32Array; state: string; blend: number; skirt: boolean; tool?: THREE.Mesh | undefined; toolId: string; crate?: THREE.Mesh | undefined; mats: THREE.Material[]; k: number;
   style: Style; seed: number; fem: boolean; near1: boolean; /** Casts the shadow of the plain model while the close one is drawn. */ thin: boolean; loose: [THREE.Object3D, THREE.Object3D][];
   /** Weight of the planted legs, and of the walk within them. */ legs: number; move: number; plant: [Plant, Plant]; set: boolean;
   /** Weight of each hand on its target. */ reach: [number, number]; fing: Float32Array;
-  face: Float32Array; blink: number; lid: number; gaze: THREE.Vector3; look: [yaw: number, pitch: number, weight: number]; saccade: [t: number, x: number, y: number];
+  face: Float32Array; /** Weights of the eleven expressions, read by the shader. */ expr: Float32Array; blink: number; lid: number; gaze: THREE.Vector3; look: [yaw: number, pitch: number, weight: number]; saccade: [t: number, x: number, y: number];
   cloth: [aF: number, vF: number, aB: number, vB: number]; talk: number; level: number; foot: [number, number];
 }
 export function makeHuman(l: Look): Human {
-  const root = new THREE.Group(), bones = rig(root, HP, HPAR), c = cast(l), T = tints(l, c), gaze = new THREE.Vector3(), mats = T.map((t) => personMaterial(t, gaze)), all = new THREE.Skeleton(bones), few = new THREE.Skeleton(bones.slice(0, BASIC));
-  const mk = (s: 1 | 3, sk: THREE.Skeleton) => { const { geo, split } = personGeo(l, c, s); geo.clearGroups(); geo.addGroup(0, split, 0); geo.addGroup(split, geo.index!.count - split, 1); const m = new THREE.SkinnedMesh(geo, mats); m.castShadow = true; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.7); root.add(m); m.bind(sk, new THREE.Matrix4()); return m; };
-  const near = mk(1, all), far = mk(3, few); far.visible = false;
+  const root = new THREE.Group(), bones = rig(root, HP, HPAR), c = cast(l), gaze = new THREE.Vector3(), expr = new Float32Array(11), look: Person = { tint: tints(l, c), gaze, face: expr, morph: morphBase(c), layer: new THREE.Vector2(c.body + c.head * 16, morphBase(c)), ...build(l, c) }, mat = personMaterial(look);
+  const plain = personMaterial({ ...look, morph: -1, ...(l.headscarf === undefined ? {} : { tint: look.tint.map((t, i) => (i === 9 ? t.clone().multiplyScalar(1.6) : t)) }) }), mats = [mat, plain], all = new THREE.Skeleton(bones), few = new THREE.Skeleton(bones.slice(0, BASIC));
+  const mk = (geo: THREE.BufferGeometry, m0: THREE.Material, sk: THREE.Skeleton, to: THREE.Object3D) => { const m = new THREE.SkinnedMesh(geo, m0); m.castShadow = true; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.7); to.add(m); m.bind(sk, new THREE.Matrix4()); return m; };
+  const near = new THREE.Group(); root.add(near); for (const g of nearGeos(c)) mk(g, mat, all, near); const more = extras(l, c); if (more) mk(more.build(), charMat, all, near); const far = mk(farGeo(c), plain, few, root); far.visible = false;
   const k = l.scale ?? (c.fem ? 0.94 : 1); root.scale.setScalar(k);
   // Bones that only the close model uses leave the scene graph while it is hidden
   const loose: Human['loose'] = []; for (let i = BASIC; i < bones.length; i++) if (HPAR[i]! < BASIC) loose.push([bones[i]!, bones[HPAR[i]!]!]);
   const pl = (): Plant => ({ x: 0, z: 0, yaw: 0, t: 1, fx: 0, fz: 0, fyaw: 0, tx: 0, tz: 0, tyaw: 0 });
-  return { root, bones, near, far, v: new Float32Array(26), from: new Float32Array(26), state: '', blend: 1, skirt: !!l.skirt, toolId: '', mats, k, style: styleOf(l, c), seed: c.n, fem: c.fem, near1: true, thin: false, loose, legs: 1, move: 0, plant: [pl(), pl()], set: false, reach: [0, 0], fing: new Float32Array(10).fill(0.4), face: new Float32Array(12), blink: Math.random() * 4, lid: 0, gaze, look: [0, 0, 0], saccade: [0, 0, 0], cloth: [0, 0, 0, 0], talk: 0, level: 0, foot: [0, 0] };
+  return { root, bones, near, far, v: new Float32Array(26), from: new Float32Array(26), state: '', blend: 1, skirt: !!l.skirt, toolId: '', mats, k, style: styleOf(l, c), seed: c.n, fem: c.fem, near1: true, thin: false, loose, legs: 1, move: 0, plant: [pl(), pl()], set: false, reach: [0, 0], fing: new Float32Array(10).fill(0.4), face: new Float32Array(12), expr, blink: Math.random() * 4, lid: 0, gaze, look: [0, 0, 0], saccade: [0, 0, 0], cloth: [0, 0, 0, 0], talk: 0, level: 0, foot: [0, 0] };
 }
 /** Switches between the close and the distant model. */
-const GHOST = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }), GHOSTS = [GHOST, GHOST];
+const GHOST = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false });
 /** `thin`: a few steps away nobody can tell which model threw the shadow, so the plain one does, and the close one is drawn once instead of twice. */
 export function detail(h: Human, near: boolean, thin = false) {
-  thin &&= near; if (thin !== h.thin) { h.thin = thin; h.near.castShadow = !thin; h.far.material = thin ? GHOSTS : h.mats; h.far.receiveShadow = !thin; }
+  thin &&= near; if (thin !== h.thin) { h.thin = thin; for (const m of h.near.children) m.castShadow = !thin; h.far.material = thin ? GHOST : h.mats[1]!; h.far.receiveShadow = !thin; }
   h.near.visible = near; h.far.visible = !near || thin; if (near === h.near1) return; h.near1 = near;
   for (const [b, p] of h.loose) if (near) p.add(b); else b.removeFromParent();
 }
@@ -292,10 +293,7 @@ function speak(h: Human, p: Pose, dt: number, near: boolean) {
   h.blink -= dt; if (h.blink < -0.16) h.blink = (h.seed * 7919 + Math.floor(p.t * 10)) % 5 < 1 ? 0.12 : 1.4 + ((h.root.id * 7919 + Math.floor(p.t * 10)) % 42) / 10; const lid = p.down > 0.6 ? 1 : h.blink < 0 ? Math.sin((-h.blink / 0.16) * Math.PI) : 0; b[B.lid]!.position.set(0, HP[B.lid]![1] - HP[B.head]![1], HP[B.lid]![2] - HP[B.head]![2] + lid * 0.0212);
   if (!near) return;
   q(M.up, m?.up ?? 0, 24); q(M.lo, m?.lo ?? 0, 24); q(M.wide, m?.wide ?? 0, 20); q(M.press, m?.press ?? 0, 30); const e = m?.level ?? 0; q(M.smile, (o?.smile ?? 0) * (m ? 0.7 : 1), 4); q(M.brow, (o?.brow ?? 0) + e * 0.55 * Math.max(0, Math.sin(p.t * 1.9 + h.seed * 20)) + Math.max(0, Math.sin(p.t * 0.23 + h.seed * 40) - 0.92) * 6, 6); q(M.frown, o?.frown ?? 0, 4); q(M.squint, o?.squint ?? 0, 4);
-  const at = (i: number, x: number, y: number, z: number) => { const a = HP[i]!, r = HP[HPAR[i]!]!; b[i]!.position.set(a[0] - r[0] + x, a[1] - r[1] + y, a[2] - r[2] + z); };
-  const up = f[M.up]!, lo = f[M.lo]!, w = f[M.wide]!, pr = f[M.press]!, sm = f[M.smile]!, pk = Math.max(0, -w), wd = Math.max(0, w), br = f[M.brow]!, fr = f[M.frown]!, sq = f[M.squint]!;
-  at(B.lipU, 0, up * 0.0036 - pr * 0.0016 + sm * 0.0008, pk * 0.0052 - pr * 0.0022 - wd * 0.001); at(B.lipD, 0, -lo * 0.0042 + pr * 0.0016 + sm * 0.0006, pk * 0.0048 - pr * 0.0022 - wd * 0.001 - (up > 0.3 && f[M.jaw]! < 0.14 ? 0.0015 : 0));
-  for (const [i, s] of [[0, 1], [1, -1]] as const) { at(B.cnL + i, s * (wd * 0.0042 - pk * 0.0068 + sm * 0.0046), sm * 0.0056 - fr * 0.0034 + wd * 0.0008, pk * 0.0042 - wd * 0.0016 - sm * 0.0022); at(B.brL + i, s * -fr * 0.0026, br * 0.0052 - fr * 0.0032 - sq * 0.0012, 0); b[B.brL + i]!.rotation.z = s * (fr * 0.1 - br * 0.02); at(B.ckL + i, s * (sm * 0.0012), sm * 0.0036 + sq * 0.0022 - f[M.jaw]! * 0.0016, sm * 0.0026 - f[M.jaw]! * 0.0012); }
+  const E = h.expr, w = f[M.wide]!, sm = f[M.smile]!; E[Ex.jaw] = f[M.jaw]!; E[Ex.up] = f[M.up]! * 0.9; E[Ex.lo] = f[M.lo]! * 0.9; E[Ex.wide] = Math.max(0, w) * 0.8; E[Ex.pucker] = Math.max(0, -w) * 0.9; E[Ex.press] = f[M.press]! * 0.8; E[Ex.smile] = sm; E[Ex.brow] = f[M.brow]!; E[Ex.frown] = f[M.frown]!; E[Ex.squint] = clamp(f[M.squint]! + sm * 0.25, 0, 1); E[Ex.blink] = lid;
   // Eyes jump from point to point; when somebody is spoken to they rest on the other face, mostly on the eyes
   const s = h.saccade; s[0] -= dt; if (s[0] <= 0) { const n = Math.floor(p.t * 13), r1 = hash2(n, h.root.id, 1), r2 = hash2(n, h.root.id, 2), calm = h.look[2] > 0.5; s[0] = calm ? 0.5 + r1 * 1.8 : 0.8 + r1 * 2.6; s[1] = calm ? (r2 > 0.8 ? (r1 - 0.5) * 0.006 : (r1 - 0.5) * 0.0014) : (r1 - 0.5) * 0.009; s[2] = calm ? (r1 > 0.7 ? -0.0006 : 0.0002) : (r2 - 0.55) * 0.0026; }
   let gx = s[1], gy = s[2]; if (p.look && h.look[2] > 0.1) { const cx = clamp(Math.atan2(Math.sin(Math.atan2(p.look[0] - h.root.position.x, p.look[2] - h.root.position.z) - h.root.rotation.y), Math.cos(Math.atan2(p.look[0] - h.root.position.x, p.look[2] - h.root.position.z) - h.root.rotation.y)), -1.5, 1.5) - h.look[0]; gx += clamp(cx, -0.5, 0.5) * 0.0115; }

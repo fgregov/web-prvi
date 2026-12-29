@@ -5,7 +5,7 @@ let css = readFileSync(A + files.find((f) => f.endsWith('.css')), 'utf8'), js = 
 css = css.replace(/url\(([^)]+\.woff2)\)(\s*format\([^)]*\))?/g, (_, u, f = '') => `url(data:font/woff2;base64,${readFileSync(A + u.replace(/["']/g, '').split('/').pop()).toString('base64')})${f}`);
 js = js.replace(/<\/script/gi, '<\\/script');
 html = html.replace(/<script type="module"[^>]*><\/script>\s*/, '').replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${css}</style>`).replace('</body>', () => `<script type="module">${js}</script>\n</body>`);
-html = html.replace('<body>', () => `<body>\n<script type="text/plain" data-file="people/people.bin">${readFileSync('dist/people/people.bin').toString('base64')}</script>`);
+html = html.replace('<body>', () => `<body>\n<script type="text/plain" data-file="people/cast.bin">${readFileSync('dist/people/cast.bin').toString('base64')}</script>`);
 html = html.replace('</title>', '</title>\n<meta name="claude:search" content="Dust & Oath: Ravenwash County is an original single-player open-world 3D western game. A courier rides a large fictional frontier county, looks for a missing sister and gathers evidence against a company that keeps people in debt. Voiced dialogue, towns full of people, saloons with piano and card tables, horses, gunfights, shops, lodging and hunting. Played with keyboard and mouse; the interface is in English.">');
 if (/(?:src|href)="\.?\/?assets/.test(html)) throw new Error('Ostala je vanjska referenca.');
 mkdirSync('dist-single', { recursive: true }); writeFileSync('dist-single/index.html', html);

@@ -17,6 +17,7 @@ import { QUALITY, WorldView, type Quality, type QualityName } from './WorldView'
 import { ceiling, openRoof } from './interior';
 import { light, loadSurfaces, veg } from './material';
 import { B, loadPeople } from './people';
+import { probe } from './photos';
 import { loadAnimals } from './animals';
 
 // A filmic curve with a little more contrast and colour than plain AgX: deep shade, no neon highlights
@@ -95,7 +96,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
   }
   private surf = 0;
   /** Fetches the local textures; awaited once while the game starts. */
-  async load(k: QualityName) { this.surf = QUALITY[k].tex; await Promise.all([loadSurfaces(QUALITY[k].tex), loadPeople(k === 'low' ? 512 : 1024), loadAnimals(k === 'low' ? 512 : 1024)]); this.world.woods.bake(this.three); }
+  async load(k: QualityName) { probe(this.three); this.surf = QUALITY[k].tex; await Promise.all([loadSurfaces(QUALITY[k].tex), loadPeople(QUALITY[k].people), loadAnimals(k === 'low' ? 512 : 1024)]); this.world.woods.bake(this.three); }
   /** After the graphics driver has thrown everything away: textures whose pixels were not kept in memory are read again. */
   restore() { void loadSurfaces(this.q.tex).then(() => this.world.woods.bake(this.three)); }
   setQuality(k: QualityName) {
@@ -106,7 +107,7 @@ gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_
     this.sun.castShadow = on; (this.blobs.material as THREE.MeshBasicMaterial).opacity = on ? 0.42 : 0.62;
     if (on && this.sun.shadow.mapSize.x !== this.q.shadows) { this.sun.shadow.mapSize.set(this.q.shadows, this.q.shadows); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     light.uSunIn.value = on ? 1 : 0; light.uBump.value = this.q.bump; this.envKey = '';
-    if (this.surf && this.surf !== this.q.tex) { this.surf = this.q.tex; void loadSurfaces(this.q.tex); void loadPeople(k === 'low' ? 512 : 1024); void loadAnimals(k === 'low' ? 512 : 1024); }
+    if (this.surf && this.surf !== this.q.tex) { this.surf = this.q.tex; void loadSurfaces(this.q.tex); void loadPeople(QUALITY[k].people); void loadAnimals(k === 'low' ? 512 : 1024); }
     this.fx.scale = this.q.particles;
     this.resize();
   }

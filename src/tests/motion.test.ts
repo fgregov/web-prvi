@@ -4,10 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { NPCS } from '../content/npcs';
 import { makeHuman, poseHuman, strideOf, type Pose } from '../render/human';
 import { STRIDE, makeHorse, poseHorse } from '../render/models';
-import { B, HP, usePeople } from '../render/people';
+import { B, Ex, HP, usePeople } from '../render/people';
 import { gaitFor, type Gait } from '../systems/Sim';
 
-const bin = readFileSync('public/people/people.bin'); usePeople(JSON.parse(readFileSync('public/people/people.json', 'utf8')), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer);
+const bin = readFileSync('public/people/cast.bin'); usePeople(JSON.parse(readFileSync('public/people/cast.json', 'utf8')), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer);
 const DT = 1 / 60, P: Pose = { speed: 0, phase: 0, t: 0, aim: 0, ride: false, gait: 0, down: 0, hurt: 0, talk: false, seat: false, carry: false, surrender: false, long: false, reload: 0, dodge: 0, turn: 0, tired: false }, at = (b: THREE.Object3D) => b.getWorldPosition(new THREE.Vector3());
 /** Metres that something slides per second while it is on the ground. */
 function slide(n: number, step: (i: number) => THREE.Vector3[], floor: number): number { let last: THREE.Vector3[] = [], s = 0, c = 0; for (let i = 0; i < n; i++) { const p = step(i); if (i > 40) p.forEach((q, k) => { const l = last[k]; if (l && l.y < floor && q.y < floor) { s += Math.hypot(q.x - l.x, q.z - l.z); c++; } }); last = p; } expect(c).toBeGreaterThan(20); return s / (c * DT); }
@@ -33,5 +33,5 @@ describe('hands reach what they hold', () => {
   it('never bends an elbow the wrong way', () => { const h = makeHuman(people[1]!); for (let x = -0.3; x <= 0.5; x += 0.1) for (let y = 0.7; y < 1.7; y += 0.12) for (let z = 0.15; z < 0.5; z += 0.12) { h.reach[0] = 1; poseHuman(h, { ...P, gL: { p: [x, y, z] } }, DT); const e = h.bones[B.faL]!.rotation.x; expect(e).toBeLessThanOrEqual(0.001); } });
 });
 describe('faces', () => {
-  it('opens the jaw, purses the lips and follows with the eyes', () => { const h = makeHuman(people[0]!); for (let i = 0; i < 60; i++) poseHuman(h, { ...P, talk: true, look: [2, 1.6, 2], mouth: { jaw: 0.9, up: 0.3, lo: 0.5, wide: -1, press: 0, level: 0.6 } }, DT); expect(h.bones[B.jaw]!.rotation.x).toBeGreaterThan(0.12); expect(h.look[0]).toBeGreaterThan(0.5); const open = h.bones[B.cnL]!.position.x; for (let i = 0; i < 60; i++) poseHuman(h, { ...P, mouth: { jaw: 0, up: 0, lo: 0, wide: 1, press: 0, level: 0 } }, DT); expect(h.bones[B.cnL]!.position.x).toBeGreaterThan(open + 0.006); expect(h.bones[B.jaw]!.rotation.x).toBeLessThan(0.01); });
+  it('opens the jaw, purses the lips and follows with the eyes', () => { const h = makeHuman(people[0]!); for (let i = 0; i < 60; i++) poseHuman(h, { ...P, talk: true, look: [2, 1.6, 2], mouth: { jaw: 0.9, up: 0.3, lo: 0.5, wide: -1, press: 0, level: 0.6 } }, DT); expect(h.bones[B.jaw]!.rotation.x).toBeGreaterThan(0.12); expect(h.look[0]).toBeGreaterThan(0.5); const e = h.expr.slice(); expect(e[Ex.jaw]).toBeGreaterThan(0.7); expect(e[Ex.pucker]).toBeGreaterThan(0.6); for (let i = 0; i < 60; i++) poseHuman(h, { ...P, mouth: { jaw: 0, up: 0, lo: 0, wide: 1, press: 0, level: 0 } }, DT); expect(h.expr[Ex.wide]).toBeGreaterThan(0.5); expect(h.expr[Ex.pucker]).toBeLessThan(0.02); expect(h.expr[Ex.jaw]).toBeLessThan(0.02); expect(h.bones[B.jaw]!.rotation.x).toBeLessThan(0.01); });
 });

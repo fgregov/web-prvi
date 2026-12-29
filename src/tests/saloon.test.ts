@@ -18,7 +18,7 @@ import { DT, nav, world } from './bot';
 
 /* Hands and the things they hold, measured on the finished skeleton: whatever a picture shows has to be true in centimetres. */
 (globalThis as { document?: unknown }).document ??= { baseURI: 'http://localhost/' };
-const bin = fs.readFileSync('public/people/people.bin'); usePeople(JSON.parse(fs.readFileSync('public/people/people.json', 'utf8')), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer);
+const bin = fs.readFileSync('public/people/cast.bin'); usePeople(JSON.parse(fs.readFileSync('public/people/cast.json', 'utf8')), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer);
 const at = (x: number, z: number, minutes: number) => { const s = newGameState(3); s.world.timeMinutes = minutes; s.player.position = { x, y: 0, z }; return new Sim(world, nav, s); };
 const P: Pose = { speed: 0, phase: 0, t: 0, aim: 0, ride: false, gait: 0, down: 0, hurt: 0, talk: false, seat: false, carry: false, surrender: false, long: false, reload: 0, dodge: 0, turn: 0, tired: false } as unknown as Pose;
 const look = (id: string) => [...NPCS, ...FOLK].find((n) => n.id === id)!.look;
