@@ -12,7 +12,7 @@ Any static file server is enough.
 - **Paths are relative** (`base: './'`), so the game runs at a domain root or on a sub-path. `npm run e2e` serves it at `/igra/`.
 - There is no client routing, so no rewrite rules are needed.
 - `.js`, `.css` and `.woff2` need their usual MIME types.
-- Opening `dist/index.html` straight from disk (`file://`) is not supported, because browsers block modules there. `npm run build:single` writes `dist-single/`: the page in one file, with voices, music, pictures and textures beside it. If a host leaves out the voice files, the game runs with subtitles only.
+- Opening `dist/index.html` straight from disk (`file://`) is not supported, because browsers block modules there. `npm run build:single` writes `dist-single/`: the page in one file, with voices, music, models and textures beside it; it needs a web server too. If a host leaves out the voice files, the game runs with subtitles only.
 
 **From Git:** build command `npm ci && npm run build`, publish folder `dist`, Node.js 22 or newer, no environment variables. **By hand:** upload the contents of `dist/`, not the folder itself.
 

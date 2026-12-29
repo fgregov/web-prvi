@@ -37,6 +37,8 @@ Pictures only. Missions, dialogue, places, coordinates, controls, prices and the
 
 ### Fixed
 - The hands of people in the distance were tied to the wrong bones. Found while testing 1.5; it never reached a release.
+- Guests sat in the air beside their chair when their way ended a little short of it. This was already so in 1.4.
+- After a lost graphics context, a driver restart for example, the whole picture comes back: people, objects, sky and light.
 
 ## 1.4.0: Human Realism & World Immersion
 

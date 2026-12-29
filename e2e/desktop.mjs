@@ -22,8 +22,9 @@ ok('network is refused', await p.evaluate(() => fetch('https://example.com/').th
 ok('outside files are refused', await p.evaluate(async () => (await fetch('dustoath://game/..%2f..%2fmain.cjs')).status) === 404); ok('invalid save names are refused', await p.evaluate(() => window.dustOath.putSave('../x', '{}').then(() => false, () => true)));
 ok('voices, music and pictures are bundled and decode', await p.evaluate(async () => {
   const c = new OfflineAudioContext(1, 48000, 48000), get = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(u); return r; }, idx = await (await get('voice/index.json')).json(), first = idx.clips.split(';')[1].split(','), pack = await (await get('voice/p0.bin')).arrayBuffer();
-  const line = await c.decodeAudioData(pack.slice(0, +first[1])), tracks = await (await get('music/tracks.json')).json(), piano = await c.decodeAudioData(await (await get('music/' + tracks[0].file)).arrayBuffer()), im = await createImageBitmap(await (await get('tex/surfaces.webp')).blob());
-  return line.duration > 0.3 && piano.duration > 20 && im.width > 256;
+  const line = await c.decodeAudioData(pack.slice(0, +first[1])), tracks = await (await get('music/tracks.json')).json(), piano = await c.decodeAudioData(await (await get('music/' + tracks[0].file)).arrayBuffer()), pics = await Promise.all(['tex/s00.webp', 'tex/n00.webp', 'people/head0.webp', 'people/body0.webp', 'people/horse0.webp', 'props/p00.webp', 'flora/leaves.webp'].map(async (u) => (await createImageBitmap(await (await get(u)).blob())).width));
+  for (const u of ['people/cast.bin', 'people/horse.bin', 'props/props.bin']) if ((await (await get(u)).arrayBuffer()).byteLength < 1e5) return u;
+  return line.duration > 0.3 && piano.duration > 20 && pics.every((w) => w > 256);
 }).catch((x) => String(x)) === true);
 await p.getByRole('button', { name: 'New Game' }).click(); await p.waitForTimeout(1500); await p.locator('dialog footer button, .dlg footer button, footer button').first().click().catch(() => undefined); await p.waitForTimeout(4000);
 await p.screenshot({ path: path.join(out, 'desktop.png') });

@@ -19,35 +19,55 @@ Run at most two browser parts at once on four cores, and nothing heavy beside th
 
 | | 1.4 | 1.5 |
 |---|---|---|
-| Vitest | 257 of 257 | @VT |
-| Browser checks | 9 parts, all passed | @E2E |
-| Twenty conversations (live) | 10 of 10 | @PPL |
-| Speech, piano and rooms (live) | 25 of 25 | @IMM |
-| Desktop shell checks (Linux) | 20 of 20 | @DSK |
+| Vitest | 257 of 257 | 263 of 263 |
+| Browser checks | 9 parts, all passed | 9 parts, all passed |
+| Twenty conversations (live) | 10 of 10 | 11 of 11 checks, twenty people |
+| Speech, piano and rooms (live) | 25 of 25 | 25 of 25 |
+| Desktop shell checks (Linux) | 20 of 20 | 20 of 20 |
 | Whole game | 62 MB | 98 MB |
 
 New tests of 1.5: scanned meshes have bones only from the level of detail they are drawn with, every scanned object that the game asks for is in the file, horse and rider on the scanned horse, settings of single graphics parts survive a save.
 
 ## Performance
 
-Counted at 640 × 360 with the clock at noon. Draw calls and triangles do not depend on the machine and include the shadow maps.
+Counted at 960 × 540 with a clear sky at noon. Draw calls and triangles do not depend on the machine and include the shadow maps.
 
-| Place | Calls Low / Medium / High / Ultra / Cinematic | Million triangles Low / Medium / High / Ultra / Cinematic |
-|---|---|---|
-| Last Ember | 290 / 383 / 447 / 507 / 619 | 1.16 / 1.90 / 2.54 / 3.86 / 4.76 |
-| Hollow Bell saloon, evening | 265 / 462 / 548 / 616 / 656 | 1.28 / 2.86 / 3.61 / 4.93 / 5.26 |
-| Copper Bend | 203 / 464 / 490 / 517 / 611 | 0.77 / 2.41 / 2.97 / 4.26 / 5.23 |
-| Rivermark | 158 / 248 / 306 / 376 / 378 | 0.40 / 0.98 / 1.51 / 2.76 / 2.79 |
-| Pine forest | 108 / 200 / 310 / 386 / 405 | 0.46 / 1.07 / 1.86 / 3.03 / 3.10 |
-| Open plains | 142 / 282 / 341 / 443 / 474 | 0.37 / 1.08 / 1.53 / 2.80 / 3.02 |
+| Place | Calls Low / Medium / High / Ultra / Cinematic | Million triangles, same order | Seconds for one picture in software, same order |
+|---|---|---|---|
+| Last Ember | 290 / 423 / 515 / 628 / 776 | 0.97 / 1.71 / 2.54 / 3.98 / 4.93 | 0.45 / 0.61 / 1.10 / 1.41 / 2.19 |
+| Hollow Bell saloon, evening | 262 / 466 / 551 / 687 / 778 | 1.10 / 2.58 / 3.55 / 4.97 / 5.48 | 0.34 / 0.86 / 1.29 / 2.57 / 2.31 |
+| Copper Bend | 203 / 464 / 493 / 541 / 661 | 0.63 / 2.06 / 2.83 / 4.15 / 5.20 | 0.22 / 0.48 / 0.69 / 1.18 / 1.63 |
+| Rivermark | 158 / 247 / 308 / 398 / 438 | 0.37 / 0.92 / 1.51 / 2.75 / 2.87 | 0.13 / 0.28 / 0.61 / 1.03 / 1.09 |
+| Pine forest | 108 / 198 / 309 / 396 / 462 | 0.46 / 1.07 / 1.86 / 3.03 / 3.17 | 0.17 / 0.60 / 1.58 / 3.25 / 2.97 |
+| Open plains | 142 / 282 / 342 / 467 / 536 | 0.37 / 1.09 / 1.55 / 2.83 / 3.07 | 0.13 / 0.34 / 0.57 / 1.08 / 1.14 |
 
-In the main street High draws 447 calls instead of 618 in 1.4, and 2.54 instead of 1.84 million triangles.
+In the main street High draws 515 calls instead of 618 in 1.4, and 2.54 instead of 1.84 million triangles.
 
-**Frame rate on a real graphics card was not measured.** The software renderer needs seconds for a picture on High, which says nothing about a graphics card. The script's own work for one picture, without drawing, was 1.5 to 10.5 ms, measured while other checks ran on the same processor.
+**Frame rate on a real graphics card was not measured.** The software renderer needs seconds for a picture on High, which says nothing about a graphics card. The script's own work for one picture, without drawing, was 1.6 to 11.8 ms.
 
-@MEM
+### Memory
 
-@RIDE
+| | Low | Medium | High | Ultra | Cinematic |
+|---|---|---|---|---|---|
+| Graphics memory, pictures and meshes, computed from what the game sends | 249 MB | 501 MB | 922 MB | 1.8 GB | 1.8 GB |
+| Script memory after three rounds through six places, after clean-up | 217 MB | 211 MB | 254 MB | 547 MB | 615 MB after two rounds |
+
+The screen buffers come on top: at 1920 × 1080 their size grows with the resolution and was not measured. The numbers did not grow from round to round. On Ultra and Cinematic the page still held copies of pictures that had not been drawn during the measurement.
+
+### Riding at a full gallop
+
+Scripted, 13.5 m/s, 41 seconds into Last Ember and 41 seconds through the northern forest, without drawing:
+
+| | Low | Medium | High | Ultra |
+|---|---|---|---|---|
+| Nearest ground that was still missing | 120 m | 181 m | 254 m | 382 m |
+| Nearest block of houses without detail | 84 m | 159 m | 196 m | 273 m |
+| Pictures with a hole in the ground within 25 m | 0 | 0 | 0 | 0 |
+| Script work, half of the pictures below | 1.2 ms | 1.6 ms | 1.7 ms | 1.8 ms |
+| Script work, 99 of 100 pictures below | 10.7 ms | 9.2 ms | 10.9 ms | 10.3 ms |
+| Longest picture on the way | 39 ms | 40 ms | 61 ms | 25 ms |
+
+So a few short hitches on the way into a town remain. The first picture after a jump to another place takes longer, 145 to 324 ms on High and Ultra, because the grass is laid out at once.
 
 ## Before and after
 
@@ -112,4 +132,11 @@ The waiting times of the browser checks were raised from 12 to 40 seconds, becau
 | Scanned doors, windows, balusters, wagons, stagecoach, locomotive | House parts and vehicles are built in code |
 | A test on a Windows computer with a graphics card of 6 GB or more | No real frame rate exists yet |
 
-@WIN
+## Windows files
+
+Built on Linux, unsigned, **not run on Windows**. The desktop shell with this build was checked on Linux.
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `DustAndOath-Setup-v1.5-x64.exe` | 196 MB | `0ab2c0cd2bf15d5416f14c1786914dff09d1a8382d123d36a3c2ddf7e3ae8323` |
+| `DustAndOath-Portable-v1.5-x64.zip` | 233 MB | `058f912a59e141e9ea08fba4eb224ba178b1f19eb42a36de0ef3ff385e58aac1` |

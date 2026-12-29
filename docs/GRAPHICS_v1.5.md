@@ -35,7 +35,7 @@ The game runs on three.js 0.188 over WebGL 2, in the browser and, packaged with 
 | Shadows | Nested maps up to 4096 px, soft edges | Lamps and fires cast no shadow maps |
 | Fog and shafts | March through the sun's shadow map, halo of lamps | Air has no smoke simulation |
 | Sky | Scattering table and ray-marched clouds spread over frames | Clouds are a picture on a dome; one cannot fly into them |
-| Temporal smoothing | Jitter, reprojection, clipping of the history | Fast limbs of other people have no motion vectors of their own |
+| Temporal smoothing | Jitter, reprojection, clipping of the history | Moving people, horses and carts are followed as whole bodies (fourteen at once); their limbs have no motion vectors of their own |
 | Cloth | Skirts, coats and hair follow with springs | No collision of cloth with cloth |
 | Streaming | Look-ahead by speed, time budget per frame, one dithered change of detail | JavaScript builds geometry on the main thread |
 

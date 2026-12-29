@@ -4,20 +4,20 @@ The Windows version is the browser game in its own window. Code, story, map and 
 
 ## Install
 
-1. Run `DustAndOath-Setup-v1.4-x64.exe`.
+1. Run `DustAndOath-Setup-v1.5-x64.exe`.
 2. Choose a folder. The suggestion is `%LOCALAPPDATA%\Programs\Dust and Oath`, which needs no administrator rights.
 3. Choose the shortcuts: Start Menu (on) and desktop (off).
 
 The setup installs the game for your account only. It adds no services, drivers, start-up entries or other programs, and downloads nothing.
 
-**Portable version:** unpack `DustAndOath-Portable-v1.4-x64.zip` and run `DustAndOath.exe` in the folder. All files in the folder are needed; the `.exe` does not run alone. Saves still go to your Windows profile, not to the folder, so a USB stick does not carry them. Use Export for that.
+**Portable version:** unpack `DustAndOath-Portable-v1.5-x64.zip` and run `DustAndOath.exe` in the folder. All files in the folder are needed; the `.exe` does not run alone. Saves still go to your Windows profile, not to the folder, so a USB stick does not carry them. Use Export for that.
 
 ## This build is not signed
 
 There is no code-signing certificate, so Windows may show a notice about an unknown publisher. Check that your file is the one that was built before you decide: compare its SHA-256 sum with `SHA256SUMS.txt`.
 
 ```powershell
-Get-FileHash .\DustAndOath-Setup-v1.4-x64.exe -Algorithm SHA256
+Get-FileHash .\DustAndOath-Setup-v1.5-x64.exe -Algorithm SHA256
 ```
 
 Leave your antivirus program on. If it objects, do not run the file and report it.
