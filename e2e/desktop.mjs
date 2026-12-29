@@ -14,7 +14,7 @@ const start = () => _electron.launch({ executablePath: exe, args: ['--no-sandbox
 const ready = async (p) => { await p.waitForSelector('.menu button', { timeout: 100000 }); };
 
 let e = await start(), p = await e.firstWindow(); const errors = []; p.on('pageerror', (x) => errors.push(x.message)); await ready(p);
-ok('opens the main menu', await p.locator('.menu h1').innerText() === 'Dust & Oath');
+ok('opens the main menu', await p.locator('.menu h1 img').getAttribute('alt') === 'The Last Frontier');
 const env1 = await p.evaluate(() => ({ url: location.href, node: typeof window.require, proc: typeof window.process, bridge: Object.keys(window.dustOath).sort().join(), version: window.dustOath.version, secure: isSecureContext }));
 ok('page has no Node access', env1.node === 'undefined' && env1.proc === 'undefined', env1); ok('narrow bridge only', env1.bridge === 'deleteSave,fullscreen,getSave,log,onClosing,onFullscreen,openSaveFolder,putSave,quit,version', env1.bridge); ok('local address', env1.url === 'dustoath://game/index.html' && env1.secure, env1);
 const prefs = await e.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences(); return { n: w.nodeIntegration, c: w.contextIsolation, s: w.sandbox }; }); ok('isolated and sandboxed', prefs.n === false && prefs.c && prefs.s, prefs);

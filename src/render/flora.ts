@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash2, noise2 } from '../core/rng';
 import type { PlantKind } from '../world/World';
 import { Geo, MAT } from './geo';
@@ -105,9 +106,9 @@ function grow(o: Raw, p: THREE.Vector3, d: THREE.Vector3, len: number, r: number
 }
 /** A pebble in the grass: a small lump of twenty faces, a little squashed. */
 export function pebbleGeo(): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(1, 0).toNonIndexed(), p = g.getAttribute('position') as THREE.BufferAttribute, n = p.count, c = new Float32Array(n * 3), v = new THREE.Vector3();
+  const g = new THREE.IcosahedronGeometry(1, 1), p = g.getAttribute('position') as THREE.BufferAttribute, n = p.count, c = new Float32Array(n * 3), v = new THREE.Vector3();
   for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, i); const k = 0.82 + hash2(Math.round(v.x * 9), Math.round(v.y * 9) + Math.round(v.z * 9) * 31, 17) * 0.36; v.multiplyScalar(k); p.setXYZ(i, v.x, v.y * 0.72 + 0.3, v.z * 0.88); c.fill(0.62 + v.y * 0.1, i * 3, i * 3 + 3); }
-  g.computeVertexNormals(); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g;
+  const s = mergeVertices(new THREE.BufferGeometry().setAttribute('position', p), 0.02); s.computeVertexNormals(); s.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(s.getAttribute('position').count * 3).fill(0.66), 3)); g.dispose(); return s;
 }
 /** One plant, near or far. Far versions have a tenth of the leaves in larger sprays. */
 export function plantGeo(k: PlantKind, far: boolean): THREE.BufferGeometry {
@@ -148,9 +149,13 @@ const cards = (l: Cards) => { const g = new THREE.BufferGeometry(); g.setAttribu
 export function cardGeo(cell: CellName, W: number, H: number, n: number): THREE.BufferGeometry {
   const l = new Cards(), c = new THREE.Color(1, 1, 1); for (let i = 0; i < n; i++) { const a = (i / n) * 3.14 + hash2(i, n, 3) * 0.4, ox = (hash2(i, n, 4) - 0.5) * 0.24, oz = (hash2(i, n, 5) - 0.5) * 0.24, q = 0.86 + hash2(i, n, 6) * 0.28; l.quad(cell, V(ox - Math.cos(a) * W * 0.5, -0.02, oz - Math.sin(a) * W * 0.5), V(Math.cos(a) * W, 0, Math.sin(a) * W), V(Math.sin(a) * 0.1, H * q, -Math.cos(a) * 0.1), V(Math.sin(a) * 0.28, 0.95, -Math.cos(a) * 0.28).normalize(), c, 0.62); } return cards(l);
 }
+/** Low tufts lean outwards from their middle, so that they are a cushion from above and not a star. */
+export function tuftGeo(cell: CellName, W: number, H: number, n: number): THREE.BufferGeometry {
+  const l = new Cards(), c = new THREE.Color(1, 1, 1); for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + hash2(i, n, 3) * 0.7, r = 0.03 + hash2(i, n, 4) * 0.13, q = 0.7 + hash2(i, n, 6) * 0.5, lean = 0.25 + hash2(i, n, 7) * 0.55, w = W * (0.7 + hash2(i, n, 8) * 0.4), dx = Math.cos(a), dz = Math.sin(a); l.quad(cell, V(dx * r + dz * w * 0.5, -0.02, dz * r - dx * w * 0.5), V(-dz * w, 0, dx * w), V(dx * H * q * lean, H * q, dz * H * q * lean), V(dx * 0.3, 0.95, dz * 0.3).normalize(), c, 0.62); } return cards(l);
+}
 export function flowerGeo(): THREE.BufferGeometry { const l = new Cards(), c = new THREE.Color(1, 1, 1); for (let i = 0; i < 2; i++) { const a = i * 1.57 + 0.3; l.quad('flower', V(-Math.cos(a) * 0.2, -0.02, -Math.sin(a) * 0.2), V(Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4), V(0, 0.46, 0), V(0, 1, 0), c, 0.7); } return cards(l); }
 /** Real blades for the ground at one's feet: each its own height, width and curve, bent along its length. */
-export function bladesGeo(n = 17): THREE.BufferGeometry {
+export function bladesGeo(n = 22): THREE.BufferGeometry {
   const p: number[] = [], nn: number[] = [], c: number[] = [], u: number[] = [], ix: number[] = [], h = (i: number, j: number) => hash2(i, j, 57);
   for (let i = 0; i < n; i++) {
     const a = h(i, 1) * 6.28, r = Math.sqrt(h(i, 2)) * 0.3, H = 0.16 + h(i, 3) ** 1.6 * 0.42, W = 0.0032 + h(i, 4) * 0.004, f = h(i, 5) * 6.28, lean = (0.15 + h(i, 6) * 1.05) * H, bx = Math.cos(a) * r, bz = Math.sin(a) * r, sx = Math.cos(f), sz = Math.sin(f), k = p.length / 3, v = 0.74 + h(i, 7) * 0.32;
@@ -171,7 +176,7 @@ ${kind === 'stone' ? '' : `float ln=length(instanceMatrix[1].xyz)*${H.toFixed(2)
 #endif`).replace(/uWet0/g, '0.') + '';
     if (kind === 'flower') s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv+=aTip.xy*vec2(.125,-.125);vNormalMapUv=vMapUv;');
     // Dark and close at the root, sunlit in the middle, dry at the tips
-    const body = kind === 'flower' || kind === 'stone' ? 'diffuseColor.rgb*=mix(.55,1.,vHh);' : 'float rt=mix(.42,1.,smoothstep(0.,.42,vHh));diffuseColor.rgb*=mix(rt,1.12,smoothstep(12.,60.,length(vViewPosition)));diffuseColor.rgb=mix(diffuseColor.rgb,vTp*mix(1.,sg,.5),smoothstep(.3,.95,vHh)*.8);';
+    const body = kind === 'flower' || kind === 'stone' ? (kind === 'stone' ? 'diffuseColor.rgb*=mix(.6,1.,vHh)*(.7+.35*vn(vWp.xz*26.+vWp.y*31.)+.25*vn(vWp.zx*71.-vWp.y*53.));' : 'diffuseColor.rgb*=mix(.55,1.,vHh);') : `float rt=mix(${kind === 'short' ? '.8' : '.52'},1.,smoothstep(0.,.42,vHh));diffuseColor.rgb*=mix(rt,1.12,smoothstep(12.,60.,length(vViewPosition)));diffuseColor.rgb=mix(diffuseColor.rgb,vTp*mix(1.,sg,.5),smoothstep(.3,.95,vHh)*.8);`;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTp;varying float vHh;').replace('#include <map_fragment>', (card ? 'float sg=1.;\n' + SHARP + (kind === 'flower' ? '' : '\nsg=dot(sampledDiffuseColor.rgb,vec3(.333))*2.2;diffuseColor.rgb=mix(vec3(sg),sampledDiffuseColor.rgb*2.2,.6);') : 'float sg=1.;')).replace('#include <color_fragment>', `#include <color_fragment>\n${body}diffuseColor.rgb*=1.-.26*uWet;`)
       .replace('#include <normal_fragment_begin>', kind === 'stone' ? '#include <normal_fragment_begin>' : THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;').replace('normal *= faceDirection;', ''))
       .replace('#include <normal_fragment_maps>', card ? RELIEF : '').replace('#include <alphatest_fragment>', 'diffuseColor.a*=1.+min(.6,length(fwidth(vMapUv))*20.);\n#include <alphatest_fragment>'.replace(card ? '\0' : /^.*\n/, '')).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roughness-uWet*.4;').replace('#include <lights_fragment_end>', kind === 'stone' ? '#include <lights_fragment_end>' : THROUGH(0.5));

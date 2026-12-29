@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { air } from './air';
+import { NOISE } from './material';
 
 const N = 420;
 /** Jedan pool čestica i tragova; ništa se ne alocira po sličici. */
@@ -13,10 +14,17 @@ export class Effects {
   private flash = new THREE.PointLight(0xffc070, 0, 14, 1.6); private flashT = 0;
   private rain: THREE.LineSegments; private rainOff = new Float32Array(500 * 3);
   scale = 1;
+  /** Flames of the nearest open fires: tongues that rise, split and go out, turned towards the eye. */
+  private flame: THREE.InstancedMesh; private static readonly FLAMES = 8;
   constructor(tex: THREE.Texture) {
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); this.geo.setAttribute('acol', new THREE.BufferAttribute(this.col, 4)); this.geo.setAttribute('asize', new THREE.BufferAttribute(this.size, 1));
-    const m = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, uSunG: air.uSunG, uAmb: air.uAmb }, transparent: true, depthWrite: false, vertexShader: 'attribute vec4 acol;attribute float asize;varying vec4 vC;void main(){vC=acol;vec4 p=modelViewMatrix*vec4(position,1.);gl_PointSize=min(asize*420./max(.5,-p.z),260.);gl_Position=projectionMatrix*p;}', fragmentShader: 'uniform sampler2D map;uniform vec3 uSunG,uAmb;varying vec4 vC;void main(){float a=texture2D(map,gl_PointCoord).a*vC.a;if(a<.01)discard;gl_FragColor=vec4(vC.r>.95?vC.rgb*vC.rgb*7.:vC.rgb*vC.rgb*(uSunG*.16+uAmb*.32)+vC.rgb*.004,a);}' });
+    const m = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, uSunG: air.uSunG, uAmb: air.uAmb }, transparent: true, depthWrite: false, vertexShader: 'attribute vec4 acol;attribute float asize;varying vec4 vC;varying float vI;void main(){vC=acol;vI=float(gl_VertexID);vec4 p=modelViewMatrix*vec4(position,1.);gl_PointSize=min(asize*420./max(.5,-p.z),260.);gl_Position=projectionMatrix*p;}', fragmentShader: `uniform sampler2D map;uniform vec3 uSunG,uAmb;varying vec4 vC;varying float vI;${NOISE}
+void main(){vec2 q=gl_PointCoord;float a=texture2D(map,q).a*vC.a;a*=smoothstep(.18,.75,vn(q*2.6+vI*3.7)*.65+vn(q*6.3+vI*1.3)*.45)*1.5;if(a<.01)discard;gl_FragColor=vec4(vC.r>.95?vC.rgb*vC.rgb*7.:vC.rgb*vC.rgb*(uSunG*.16+uAmb*.32)+vC.rgb*.004,a);}` });
     const p = new THREE.Points(this.geo, m); p.frustumCulled = false; this.group.add(p);
+    const fg = new THREE.PlaneGeometry(1, 1); fg.translate(0, 0.5, 0); this.flame = new THREE.InstancedMesh(fg, new THREE.ShaderMaterial({ uniforms: { uTime: air.uTime }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: 'varying vec2 vQ;varying float vS;void main(){vec4 c=modelMatrix*vec4(instanceMatrix[3].xyz,1.);vec3 r=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0]));float s=length(instanceMatrix[1].xyz);vQ=vec2(position.x,position.y);vS=c.x*1.7+c.z*.9;c.xyz+=r*position.x*s*.95+vec3(0.,position.y*s*1.25,0.);gl_Position=projectionMatrix*viewMatrix*c;}',
+      fragmentShader: `uniform float uTime;varying vec2 vQ;varying float vS;${NOISE}\nvoid main(){float t=uTime,y=vQ.y;vec2 p=vec2(vQ.x+(vn(vec2(vQ.x*3.+vS,y*2.6-t*2.1))-.5)*.42*y,y);float n=vn(vec2(p.x*6.+vS,y*3.2-t*2.9))*.62+vn(vec2(p.x*13.-vS,y*6.5-t*4.7))*.38,w=.36*pow(1.-y,.55)*smoothstep(-.12,.16,y),f=1.-abs(p.x)/max(w,.01)-y*.75+(n-.5)*(1.1+1.4*y),a=smoothstep(.02,.4,f)*smoothstep(1.,.7,y);if(a<.01)discard;gl_FragColor=vec4(mix(vec3(1.,.16,.015),vec3(1.,.62,.2),smoothstep(.15,.95,f))*a*mix(2.2,6.5,smoothstep(.2,1.1,f)),1.);}` }), Effects.FLAMES);
+    this.flame.frustumCulled = false; this.flame.count = 0; this.group.add(this.flame);
     const tg = new THREE.BoxGeometry(0.02, 0.02, 1); tg.translate(0, 0, 0.5);
     for (let k = 0; k < 8; k++) { const t = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.8, depthWrite: false })); t.visible = false; this.group.add(t); this.tracers.push({ m: t, t: 0 }); }
     this.group.add(this.flash);
@@ -29,6 +37,8 @@ export class Effects {
     const i = (this.i = (this.i + 1) % N);
     this.pos.set([x, y, z], i * 3); this.vel.set([vx, vy, vz], i * 3); this.life[i] = this.max[i] = life; this.size[i] = size; this.grow[i] = grow; this.col.set([r, g, b, a], i * 4); this.al[i] = a;
   }
+  /** Where flames stand this frame. */
+  fires(l: readonly THREE.Vector3[], x: number, z: number) { const m = new THREE.Matrix4(); let n = 0; for (const f of l) if (n < Effects.FLAMES && Math.hypot(f.x - x, f.z - z) < 120) this.flame.setMatrixAt(n++, m.makeScale(0.82, 0.82, 0.82).setPosition(f.x, f.y - 0.06, f.z)); this.flame.count = n; this.flame.instanceMatrix.needsUpdate = true; }
   dust(x: number, y: number, z: number, n: number, s = 0.35, wet = false) { for (let k = 0; k < n; k++) this.emit(x + (Math.random() - 0.5) * 0.6, y + 0.12, z + (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.9, 0.35 + Math.random() * 0.6, (Math.random() - 0.5) * 0.9, 0.7 + Math.random() * 0.5, s, wet ? 0.3 : 1.1, wet ? 0.55 : 0.5, wet ? 0.68 : 0.36, wet ? 0.7 : 0.21, wet ? 0.5 : 0.28); }
   shot(f: [number, number, number], t: [number, number, number], hit: string, soft: boolean) {
     const dx = t[0] - f[0], dy = t[1] - f[1], dz = t[2] - f[2], l = Math.hypot(dx, dy, dz) || 1, ux = dx / l, uy = dy / l, uz = dz / l;
@@ -47,7 +57,7 @@ export class Effects {
       this.life[i]! -= dt; const k = i * 3;
       this.pos[k]! += this.vel[k]! * dt; this.pos[k + 1]! += this.vel[k + 1]! * dt; this.pos[k + 2]! += this.vel[k + 2]! * dt;
       this.vel[k]! *= 1 - dt * 1.5; this.vel[k + 2]! *= 1 - dt * 1.5; this.size[i]! += this.grow[i]! * dt;
-      this.col[i * 4 + 3] = this.al[i]! * Math.max(0, this.life[i]! / this.max[i]!);
+      this.col[i * 4 + 3] = this.al[i]! * Math.max(0, this.life[i]! / this.max[i]!) * Math.min(1, (1.02 - this.life[i]! / this.max[i]!) * (this.max[i]! > 2 ? 5 : 60));
     }
     for (const a of ['position', 'acol', 'asize']) this.geo.getAttribute(a).needsUpdate = true;
     for (const t of this.tracers) if (t.t > 0) { t.t -= dt; if (t.t <= 0) t.m.visible = false; }

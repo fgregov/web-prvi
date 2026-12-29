@@ -12,7 +12,7 @@ try {
   await p.goto(`http://localhost:${PORT}/blank.html`);
   const ids = await p.evaluate(async (N) => {
     await import('/src/ui/styles.css'); const { App } = await import('/src/app/App.ts'), { personaOf } = await import('/src/content/persona.ts'); const a = (window.a = new App(document.querySelector('#scene'), document.querySelector('#ui'))); window.personaOf = personaOf;
-    await a.boot(async () => {}); a.settings.quality = 'low'; a.applySettings(); a.audio.unlock(); a.newGame(); a.screens.closeAll(); const g = a.sim; g.s.world.timeMinutes = 11 * 60; g.s.world.weather = 'clear'; g.teleport(-13, 40);
+    await a.boot(async () => {}); a.settings.quality = 'low'; a.applySettings(); a.audio.unlock(); a.newGame(); await new Promise((r) => { const i = setInterval(() => { if (!a.prep) { clearInterval(i); r(); } }, 100); }); a.screens.closeAll(); const g = a.sim; g.s.world.timeMinutes = 11 * 60; g.s.world.weather = 'clear'; g.teleport(-13, 40);
     // As mixed a company as the town has to offer: first one of every character, then the rest
     const l = g.actors.filter((x) => x.def && !x.hidden && x.kind !== 'enemy' && Math.hypot(x.x + 13, x.z - 40) < 260), seen = new Set(), one = []; for (const x of l) { const t = personaOf(x.def).trait; if (!seen.has(t)) { seen.add(t); one.push(x); } }
     return [...one, ...l.filter((x) => !one.includes(x))].slice(0, N + 12).map((x) => x.id);

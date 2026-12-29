@@ -1,3 +1,4 @@
+import type { Roads } from './roads';
 import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../core/math';
 import { hash2, noise2 } from '../core/rng';
@@ -5,7 +6,7 @@ import { FIELDS } from '../world/layout';
 import { regionMix } from '../world/outlands';
 import type { PlantKind, World } from '../world/World';
 
-import { bladesGeo, cardGeo, flowerGeo, grassMaterial, leafMaterial, pebbleGeo, plantGeo } from './flora';
+import { bladesGeo, cardGeo, tuftGeo, flowerGeo, grassMaterial, leafMaterial, pebbleGeo, plantGeo } from './flora';
 import { litMaterial, surfaceMaterial, veg } from './material';
 
 /** The six countries of the county, by what grows there. */
@@ -33,7 +34,7 @@ export function tone(b: Float32Array, step: number, out: THREE.Color): THREE.Col
 /** Shares of grass, rock and leaf litter on the ground. The painted earth and the plants on it read the same numbers. */
 export function shareAt(w: World, x: number, z: number, rd = w.terrain.roadAt(x, z), rv = w.terrain.riverAt(x, z)): [number, number, number] {
   const sl = w.terrain.slope(x, z), p = w.poiAt(x, z), east = clamp((x - 40) / 380, 0, 1) * clamp((z + 380) / 280, 0, 1) * (1 - smooth(780, 1000, z) * (1 - smooth(380, 660, x))), k = noise2(x / 38, z / 38, 23), q = regionMix(x, z), far = Math.min(1, q.north + q.hollow + q.longgrass + q.riverlands + q.plains + q.redstone);
-  const rock = smooth(0.42, 0.85, sl), bare = Math.max(smooth(8, 3.5, rd), smooth(18, 13, rv), p ? smooth(p.r, p.r * 0.72, Math.hypot(x - p.x, z - p.z)) * 0.8 : 0), leaf = lerp(clamp((-z - 250) / 420, 0, 1), q.north + q.hollow * 0.6 + q.riverlands * 0.35, far) * smooth(0.45, 0.7, noise2(x / 120, z / 120, w.seed + 40)) * (1 - bare) * (1 - rock);
+  const rock = smooth(0.42, 0.85, sl), bare = Math.max(smooth(4.5, 0.5, rd + (noise2(x / 6, z / 6, 29) - 0.5) * 5) * 0.75, smooth(18, 13, rv), p ? smooth(p.r, p.r * 0.72, Math.hypot(x - p.x, z - p.z)) * 0.8 : 0), leaf = lerp(clamp((-z - 250) / 420, 0, 1), q.north + q.hollow * 0.6 + q.riverlands * 0.35, far) * smooth(0.45, 0.7, noise2(x / 120, z / 120, w.seed + 40)) * (1 - bare) * (1 - rock);
   const grass = clamp(0.85 - lerp(east, q.redstone * 0.9 + q.plains * 0.16 + q.hollow * 0.3 - q.longgrass * 0.15 - q.riverlands * 0.2, far) * 1.25 + (k - 0.5) * 1.1 + (rv < 70 ? 0.35 : 0), 0, 1) * (1 - bare) * (1 - rock) * (1 - leaf);
   return [grass, rock, leaf];
 }
@@ -89,8 +90,9 @@ export interface GrassLevel { /** Radius and spacing of modelled blades. */ blad
 /** Everything that covers the ground around the player: blades, four kinds of tuft, wild flowers and small stones. */
 export class Meadow {
   readonly group = new THREE.Group(); readonly press = new Press(); private l: Lattice[] = []; private b = new Float32Array(6);
-  constructor(private w: World) {}
-  private open(x: number, z: number) { const T = this.w.terrain; if (T.roadAt(x, z) < 4.2 || T.riverAt(x, z) < 12.4 || this.w.col.floorAt(x, z) !== undefined) return false; for (const f of FIELDS) if (x > f.x0 - 0.4 && x < f.x1 + 0.4 && z > f.z0 - 0.4 && z < f.z1 + 0.4) return false; return true; }
+  constructor(private w: World, private roads: Roads) {}
+  /** Room for a plant: it comes back into a road wherever the earth is not quite bare, more easily on lonely ones. */
+  private open(x: number, z: number) { const T = this.w.terrain; if ((T.roadAt(x, z) < 17 && this.roads.wear(x, z) > 0.14 + 0.5 * hash2(Math.floor(x * 3), Math.floor(z * 3), 87)) || T.riverAt(x, z) < 12.4 || this.w.col.floorAt(x, z) !== undefined) return false; for (const f of FIELDS) if (x > f.x0 - 0.4 && x < f.x1 + 0.4 && z > f.z0 - 0.4 && z < f.z1 + 0.4) return false; return true; }
   /** Fills a spot for a tuft; `kind` shifts where it likes to grow. */
   private grass = (kind: number, size: number, thin = 1) => (ix: number, iz: number, st: number, s: Spot): boolean => {
     const x = (s.x = (ix + hash2(ix, iz, 1 + kind * 10)) * st), z = (s.z = (iz + hash2(ix, iz, 2 + kind * 10)) * st);
@@ -106,14 +108,14 @@ export class Meadow {
     const kind = Math.floor((noise2(x / 26, z / 26, 95) * 5.2 + hash2(ix, iz, 96) * 0.9) % 4), q = 0.8 + hash2(ix, iz, 97) * 0.5; s.w = s.h = q; s.rot = hash2(ix, iz, 98) * 6.28; s.tint.setScalar(0.8 + hash2(ix, iz, 99) * 0.25); s.tip.setRGB(kind & 1, kind >> 1, 0); return true;
   };
   private stone = (ix: number, iz: number, st: number, s: Spot): boolean => {
-    const x = (s.x = (ix + hash2(ix, iz, 71)) * st), z = (s.z = (iz + hash2(ix, iz, 72)) * st), T = this.w.terrain, rv = T.riverAt(x, z), rd = T.roadAt(x, z), c = noise2(x / 8, z / 8, 73), near = 1 - smooth(13, 21, rv); if (rd < 2.9 || rv < 11.2 || this.w.col.floorAt(x, z) !== undefined) return false;
+    const x = (s.x = (ix + hash2(ix, iz, 71)) * st), z = (s.z = (iz + hash2(ix, iz, 72)) * st), T = this.w.terrain, rv = T.riverAt(x, z), rd = T.roadAt(x, z), c = noise2(x / 8, z / 8, 73), near = 1 - smooth(13, 21, rv); if ((rd < 17 && this.roads.wear(x, z) > 0.75) || rv < 11.2 || this.w.col.floorAt(x, z) !== undefined) return false;
     const [g, rock] = shareAt(this.w, x, z, rd, rv); if (hash2(ix, iz, 74) > 0.1 + (1 - g) * 0.2 * smooth(0.4, 0.7, c) + rock * 0.35 + near * 0.6 || (this.w.poiAt(x, z, 2) && hash2(ix, iz, 77) > 0.2)) return false;
-    const q = 0.05 + hash2(ix, iz, 75) ** 3 * 0.17; s.w = q * (1 + hash2(ix, iz, 78) * 0.5); s.h = q; s.rot = hash2(ix, iz, 76) * 6.28; const b = biomeAt(this.w, x, z, this.b)[4]!; s.tint.setRGB(lerp(0.36, 0.44, b), lerp(0.33, 0.27, b), lerp(0.28, 0.18, b)).multiplyScalar(0.75 + hash2(ix, iz, 79) * 0.45); s.tip.copy(s.tint); return true;
+    const q = 0.03 + hash2(ix, iz, 75) ** 3 * 0.13; s.w = q * (1 + hash2(ix, iz, 78) * 0.5); s.h = q; s.rot = hash2(ix, iz, 76) * 6.28; const b = biomeAt(this.w, x, z, this.b)[4]!; s.tint.setRGB(lerp(0.36, 0.44, b), lerp(0.33, 0.27, b), lerp(0.28, 0.18, b)).multiplyScalar(0.75 + hash2(ix, iz, 79) * 0.45); s.tip.copy(s.tint); return true;
   };
   setLevel(q: GrassLevel) {
     for (const l of this.l) { this.group.remove(l.mesh); l.dispose(); } this.l = []; const y = (x: number, z: number) => this.w.terrain.height(x, z), add = (g: THREE.BufferGeometry, m: THREE.Material, R: number, st: number, p: (ix: number, iz: number, st: number, s: Spot) => boolean) => { const l = new Lattice(g, m, R, st, p, y); this.l.push(l); this.group.add(l.mesh); };
     const { blades: B, tufts: R, step } = q; if (B) add(bladesGeo(), grassMaterial('blades', 0, B), B, q.bladeStep, this.grass(0, 1, 1.5));
-    if (R) { add(cardGeo('grass', 0.76, 0.72, 3), grassMaterial('tall', B, R), R, step * 1.55, this.grass(1, 1)); add(cardGeo('short', 0.74, 0.66, 3), grassMaterial('short', B, R * 0.86), R * 0.86, step * 1.2, this.grass(2, 1, 1.3)); add(cardGeo('seed', 0.8, 0.84, 2), grassMaterial('seed', B * 0.4, R), R, step * 2.3, this.grass(3, 0.95, 0.75)); }
+    if (R) { add(cardGeo('grass', 0.76, 0.72, 3), grassMaterial('tall', B, R), R, step * 1.55, this.grass(1, 1)); add(tuftGeo('short', 0.5, 0.5, 5), grassMaterial('short', B, R * 0.86), R * 0.86, step * 1.2, this.grass(2, 1, 1.3)); add(cardGeo('seed', 0.8, 0.84, 2), grassMaterial('seed', B * 0.4, R), R, step * 2.3, this.grass(3, 0.95, 0.75)); }
     if (q.flowers) { add(flowerGeo(), grassMaterial('flower', 0, Math.min(R, 58)), Math.min(R, 58), 1.15, this.flower); add(pebbleGeo(), grassMaterial('stone', 0, Math.min(R, 44)), Math.min(R, 44), 1.9, this.stone); }
   }
   update(px: number, pz: number) { let n = 0; for (const l of this.l) n += l.update(px, pz); return n; }
@@ -132,7 +134,7 @@ export class FarWoods {
   bake(three: THREE.WebGLRenderer) {
     const S = 256, first = !this.target, rt = (this.target ??= new THREE.WebGLRenderTarget(S * KINDS.length, S, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: 4 }));
     const sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, 0, 0.1, 60), wood = surfaceMaterial(), old = three.getRenderTarget(), cc = three.getClearColor(new THREE.Color()), ca = three.getClearAlpha(), auto = three.autoClear, sh = three.shadowMap.enabled; sc.add(new THREE.HemisphereLight(0xffffff, 0x8a8478, 2.7)); const d = new THREE.DirectionalLight(0xffffff, 1.3); d.position.set(0.4, 1, 0.7); sc.add(d);
-    three.shadowMap.enabled = false; three.autoClear = false; three.setRenderTarget(rt); three.setClearColor(0x3c4a2c, 0); rt.viewport.set(0, 0, S * KINDS.length, S); rt.scissorTest = false; three.clear();
+    three.shadowMap.enabled = false; three.autoClear = false; three.setRenderTarget(rt); three.setClearColor(0x1b2314, 0); rt.viewport.set(0, 0, S * KINDS.length, S); rt.scissorTest = false; three.clear();
     KINDS.forEach((k, i) => { const [hw, y0, h] = FRAME[k], g = plantGeo(k, false), m = new THREE.Mesh(g, g.groups.length > 1 ? [wood, leafMaterial(0.012)] : wood); m.rotation.y = 0.6; sc.add(m); cam.left = -hw; cam.right = hw; cam.bottom = y0; cam.top = y0 + h; cam.position.set(0, 0, 30); cam.updateProjectionMatrix(); rt.viewport.set(i * S, 0, S, S); rt.scissor.set(i * S, 0, S, S); rt.scissorTest = true; three.setRenderTarget(rt); three.render(sc, cam); sc.remove(m); g.dispose(); });
     rt.scissorTest = false; three.setRenderTarget(old); three.setClearColor(cc, ca); three.autoClear = auto; three.shadowMap.enabled = sh; wood.dispose(); if (first) this.stand(rt.texture);
   }
@@ -145,7 +147,7 @@ export class FarWoods {
         .replace('#include <beginnormal_vertex>', 'vec2 ed=normalize(cameraPosition.xz-iAt.xz);vec3 objectNormal=normalize(vec3(ed.x*.55,.8,ed.y*.55));')
         .replace('#include <begin_vertex>', 'vec3 transformed=iAt.xyz;vFd=distance(iAt.xz,uEye.xz);vTi=iTint.rgb;if(vFd>uLod.z-uLod.w){transformed+=vec3(ed.y,0.,-ed.x)*position.x*2.*HW[ki]*iAt.w;transformed.y+=(Y0[ki]+position.y*HH[ki])*iAt.w-.12;}');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uLod;varying vec3 vTi;varying float vFd;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=vTi;if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>=smoothstep(uLod.z-uLod.w,uLod.z+uLod.w,vFd))discard;')
-        .replace('#include <alphatest_fragment>', 'diffuseColor.a*=1.+min(1.6,length(fwidth(vMapUv))*70.);\n#include <alphatest_fragment>');
+        .replace('#include <alphatest_fragment>', 'diffuseColor.a*=1.+min(1.3,length(fwidth(vMapUv))*70.);\n#include <alphatest_fragment>').replace('#include <map_fragment>', 'vec4 sampledDiffuseColor=texture2D(map,vMapUv,-.7);diffuseColor*=sampledDiffuseColor;');
     });
     const T = 640, by = new Map<string, Tree[]>(); for (const p of this.all) { if (p.k === 'bush') continue; const k = `${Math.floor(p.x / T)}:${Math.floor(p.z / T)}`; const l = by.get(k); if (l) l.push(p); else by.set(k, [p]); }
     const c = new THREE.Color(), b = new Float32Array(6), quad = new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), uv = new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]);

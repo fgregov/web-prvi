@@ -101,7 +101,7 @@ export class Geo {
   sheet(rows: number, cols: number, at: (r: number, c: number) => [number, number, number], color: Col) {
     const g = new THREE.BufferGeometry(), p: number[] = [], u: number[] = [], x: number[] = [];
     for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) { p.push(...at(r, c)); u.push(c / cols, r / rows); if (r < rows && c < cols) { const i = r * (cols + 1) + c; x.push(i, i + 1, i + cols + 2, i, i + cols + 2, i + cols + 1); } }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(x); g.computeVertexNormals(); return this.add(g, 0, 0, 0, 1, 1, 1, color);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(x); g.computeVertexNormals(); this.add(g.toNonIndexed(), 0, 0, 0, 1, 1, 1, color); return this;
   }
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();

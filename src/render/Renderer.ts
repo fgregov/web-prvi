@@ -381,12 +381,12 @@ export class SceneRenderer {
     const tg = playing ? g.target() : undefined;
     this.ring.visible = !!tg;
     if (tg) { const q = tg.kind === 'obj' ? tg.obj : tg.actor; this.ring.position.set(q.x, this.w.ground(q.x, q.z) + 0.04, q.z); const rm = this.ring.material as THREE.MeshBasicMaterial; rm.opacity = 0.45 + Math.sin(this.t * 5) * 0.2; rm.color.setRGB(1, 0.72, 0.28).multiplyScalar(this.glare()); }
-    const tr = playing ? g.quests.tracked()?.objectives.find((o) => !o.done && o.pos && !o.o.optional)?.pos : undefined, bp = tr ?? (s.waypoint ? [s.waypoint.x, s.waypoint.z] : undefined);
+    const tr = playing && follow ? g.quests.tracked()?.objectives.find((o) => !o.done && o.pos && !o.o.optional)?.pos : undefined, bp = tr ?? (follow && s.waypoint ? [s.waypoint.x, s.waypoint.z] : undefined);
     this.beacon.visible = false;
     if (bp) { const d = dist2(bp[0]!, bp[1]!, ip.x, ip.z); if (d > 14 && d < 420) { this.beacon.visible = true; this.beacon.position.set(bp[0]!, this.w.terrain.height(bp[0]!, bp[1]!), bp[1]!); const m = (this.beacon.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial; m.opacity = 0.07 + smooth(9, 60, d) * 0.16; m.color.setRGB(1, 0.72, 0.28).multiplyScalar(this.glare()); this.beacon.scale.set(0.45 + d / 160, 1, 0.45 + d / 160); } }
     // Dim i vatre
-    this.smokeT -= dt;
-    if (this.smokeT <= 0) { this.smokeT = 0.16; for (const f0 of this.world.fires) if (dist2(f0.x, f0.z, ip.x, ip.z) < 80) { for (let i = 0; i < 2; i++) this.fx.emit(f0.x + (Math.random() - 0.5) * 0.3, f0.y, f0.z + (Math.random() - 0.5) * 0.3, 0, 1.3 + Math.random(), 0, 0.45, 0.5, -0.5, 1, 0.42 + Math.random() * 0.2, 0.1, 0.8); if (Math.random() < 0.5) this.fx.emit(f0.x, f0.y + 0.8, f0.z, 0.25, 1.1, 0.1, 2.6, 0.4, 0.55, 0.42, 0.4, 0.38, 0.17); } if (Math.random() < 0.6) for (const c of this.world.chimneys) if (dist2(c.x, c.z, ip.x, ip.z) < 110 && Math.random() < 0.5) this.fx.emit(c.x, c.y, c.z, 0.45, 0.9, 0.1, 4, 0.55, 0.6, 0.55, 0.52, 0.5, 0.2); }
+    this.smokeT -= dt; this.fx.fires(this.world.fires, ip.x, ip.z);
+    if (this.smokeT <= 0) { this.smokeT = 0.16; for (const f0 of this.world.fires) if (dist2(f0.x, f0.z, ip.x, ip.z) < 80) { if (Math.random() < 0.35) this.fx.emit(f0.x + (Math.random() - 0.5) * 0.3, f0.y + 0.3, f0.z + (Math.random() - 0.5) * 0.3, (Math.random() - 0.4) * 0.9, 1.4 + Math.random() * 1.3, (Math.random() - 0.5) * 0.7, 0.9, 0.03, -0.012, 1, 0.5, 0.16, 1); if (Math.random() < 0.5) this.fx.emit(f0.x, f0.y + 0.8, f0.z, 0.25, 1.1, 0.1, 2.6, 0.4, 0.55, 0.42, 0.4, 0.38, 0.17); } if (Math.random() < 0.6) for (const c of this.world.chimneys) if (dist2(c.x, c.z, ip.x, ip.z) < 110 && Math.random() < 0.5) this.fx.emit(c.x, c.y, c.z, 0.45, 0.9, 0.1, 4, 0.55, 0.6, 0.55, 0.52, 0.5, 0.2); }
     if (s.world.weather === 'dusty' && Math.random() < dt * 14) { const an = Math.random() * 6.28, r = 6 + Math.random() * 22; this.fx.emit(ip.x + Math.sin(an) * r, py + 0.5 + Math.random() * 2, ip.z + Math.cos(an) * r, 5, 0.2, 1.2, 1.8, 1.6, 1, 0.66, 0.48, 0.29, 0.13); }
     const inside = this.w.buildingAt(ip.x, ip.z);
     if (follow) this.camera(g, rx, py, rz, dt, cs, inside);
