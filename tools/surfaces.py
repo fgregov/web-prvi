@@ -2,7 +2,7 @@
 
 Usage: python tools/surfaces.py <folder with <name>_diff/_nor_gl/_disp.jpg> <old surfaces.webp> <old relief.webp> [out dir]
 Every layer covers 2 x 2 m, tiles, and is divided by its own mean colour, so that a vertex colour decides the hue.
-Written per layer: public/tex/s<NN>.webp (albedo, height in alpha) and public/tex/n<NN>.webp (normal x, y).
+Written per layer: public/tex/s<NN>.webp (albedo) and public/tex/n<NN>.webp (normal x, normal y, height).
 """
 import sys, os
 import numpy as np, cv2
@@ -42,7 +42,7 @@ L = [('plank', photo('rough_wood', 1, .8, 1.1)), ('shingle', shingles()), ('ston
      ('boards', photo('old_planks_02', 1, .8, 1.1, .4)), ('floor', photo('weathered_brown_planks', 0, .7, 1, .3)), ('track', photo('muddy_tracks', 0, .8, 1.3, .6)), ('gravel', photo('stony_dirt_path', 0, .8, 1.2, .5)), ('cracked', photo('mud_cracked_dry_03', 0, .8, 1.1)), ('mud', photo('brown_mud_02', 0, .8, 1.2, .5))]
 total = 0
 for i, (n, (c, h, a, b, k)) in enumerate(L):
-    d = c / np.maximum(c.mean((0, 1)), 1e-4); l = d.mean(2, keepdims=True); d = l + (d - l) * k; q = (np.dstack([np.clip(srgb(d * .25), 0, 1), h]) * 255 + .5).astype(np.uint8); m = (np.dstack([np.clip(a, -1, 1) * .5 + .5, np.clip(b, -1, 1) * .5 + .5, np.full((S, S), .5)]) * 255 + .5).astype(np.uint8)
-    for f, im, u in ((f'{out}/s{i:02}.webp', Image.fromarray(q, 'RGBA'), 80), (f'{out}/n{i:02}.webp', Image.fromarray(m), 80)): im.save(f, quality=u, method=5, exact=True, alpha_quality=70); total += os.path.getsize(f)
+    d = c / np.maximum(c.mean((0, 1)), 1e-4); l = d.mean(2, keepdims=True); d = l + (d - l) * k; q = (np.clip(srgb(d * .25), 0, 1) * 255 + .5).astype(np.uint8); m = (np.dstack([np.clip(a, -1, 1) * .5 + .5, np.clip(b, -1, 1) * .5 + .5, h]) * 255 + .5).astype(np.uint8)
+    for f, im, u in ((f'{out}/s{i:02}.webp', Image.fromarray(q), 80), (f'{out}/n{i:02}.webp', Image.fromarray(m), 80)): im.save(f, quality=u, method=5); total += os.path.getsize(f)
     print(i, n, 'over %.3f' % (d * .25 > 1).mean(), 'normals %.2f' % np.hypot(a, b).mean())
 print(total // 1024, 'kB')

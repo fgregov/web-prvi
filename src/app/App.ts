@@ -69,7 +69,7 @@ export class App {
     await phase('Shaping the terrain and the river', 0.1); this.world = new World();
     await phase('Laying out roads and trails', 0.35); this.nav = new Nav(this.world);
     await phase('Building towns and wilderness', 0.5); this.r = new SceneRenderer(this.canvas, this.world);
-    await phase('Loading wood, stone and leather', 0.62); await this.r.load(this.settings.quality);
+    await phase('Loading wood, stone and leather', 0.62); await this.r.load(this.settings.quality, this.settings.graphics);
     this.r.mouth = (id) => this.speech.mouth(id); this.speech.onChange = () => this.screens.dialogue(); this.speech.onAuto = () => { const g = this.sim, c = g?.dialogue ? g.choices() : []; if (c.length === 1 && !c[0]!.why) this.screens.pick(0); };
     this.r.onStep = (e) => { if (this.sim) this.audio.step(e); };
     await phase('Drawing the map', 0.78); this.mapImage = paintMap(this.world);
@@ -158,7 +158,7 @@ export class App {
   applySettings() {
     const s = this.settings; saveSettings(s); this.audio.apply();
     document.documentElement.dataset['text'] = s.textSize;
-    if (this.r) { this.r.reduceFx = s.reduceFx; this.r.reducedMotion = s.reducedMotion; this.r.viewScale = { close: 0.74, standard: 1, far: 1.55 }[s.camera]; this.r.shakeScale = s.reducedMotion ? 0 : s.shake; if (this.sim && this.sim.life.density !== s.quality) { this.sim.life.density = s.quality; this.sim.life.resettle(); } if (this.qKey !== s.quality) { this.qKey = s.quality; this.r.setQuality(s.quality); } }
+    if (this.r) { this.r.reduceFx = s.reduceFx; this.r.reducedMotion = s.reducedMotion; this.r.viewScale = { close: 0.74, standard: 1, far: 1.55 }[s.camera]; this.r.shakeScale = s.reducedMotion ? 0 : s.shake; if (this.sim && this.sim.life.density !== s.quality) { this.sim.life.density = s.quality; this.sim.life.resettle(); } { const k = s.quality + JSON.stringify(s.graphics); if (this.qKey !== k) { this.qKey = k; this.r.setQuality(s.quality, s.graphics); } } }
   }
   private qKey = '';
 

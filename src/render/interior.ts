@@ -8,7 +8,7 @@ const BARN = new Set<BKind>(['stable', 'warehouse', 'sawmill', 'smithy', 'worksh
 /** Barns and mills show their rafters; everything else has a boarded ceiling. */
 export const openRoof = (b: Building) => BARN.has(b.kind) && b.roof === 'gable';
 /** Height of the ceiling above the ground of the building. Upper storeys are real, so a two-storey house has a slab between them. */
-export const ceiling = (b: Building) => (b.floors === 2 ? 3.36 : b.h - 0.1);
+export const ceiling = (b: Building) => b.ceil ?? (b.floors === 2 ? 3.36 : b.h - 0.1);
 
 /** Every door and window of an enterable building; walls, linings, frames and curtains are all made from this one list. */
 export function holes(b: Building): Hole[] {

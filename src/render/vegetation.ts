@@ -113,7 +113,7 @@ export class Meadow {
   setLevel(q: GrassLevel) {
     for (const l of this.l) { this.group.remove(l.mesh); l.dispose(); } this.l = []; const y = (x: number, z: number) => this.w.terrain.height(x, z), add = (g: THREE.BufferGeometry, m: THREE.Material, R: number, st: number, p: (ix: number, iz: number, st: number, s: Spot) => boolean) => { const l = new Lattice(g, m, R, st, p, y); this.l.push(l); this.group.add(l.mesh); };
     const { blades: B, tufts: R, step } = q; if (B) add(bladesGeo(), grassMaterial('blades', 0, B), B, q.bladeStep, this.grass(0, 1, 1.5));
-    if (R) { add(cardGeo('grass', 0.62, 0.66, 3), grassMaterial('tall', B, R), R, step * 1.55, this.grass(1, 1)); add(cardGeo('short', 0.66, 0.3, 3), grassMaterial('short', B, R * 0.86), R * 0.86, step * 1.2, this.grass(2, 1, 1.3)); add(cardGeo('seed', 0.46, 0.84, 2), grassMaterial('seed', B * 0.4, R), R, step * 2.3, this.grass(3, 0.95, 0.75)); }
+    if (R) { add(cardGeo('grass', 0.76, 0.72, 3), grassMaterial('tall', B, R), R, step * 1.55, this.grass(1, 1)); add(cardGeo('short', 0.74, 0.66, 3), grassMaterial('short', B, R * 0.86), R * 0.86, step * 1.2, this.grass(2, 1, 1.3)); add(cardGeo('seed', 0.8, 0.84, 2), grassMaterial('seed', B * 0.4, R), R, step * 2.3, this.grass(3, 0.95, 0.75)); }
     if (q.flowers) { add(flowerGeo(), grassMaterial('flower', 0, Math.min(R, 58)), Math.min(R, 58), 1.15, this.flower); add(pebbleGeo(), grassMaterial('stone', 0, Math.min(R, 44)), Math.min(R, 44), 1.9, this.stone); }
   }
   update(px: number, pz: number) { let n = 0; for (const l of this.l) n += l.update(px, pz); return n; }
@@ -121,7 +121,7 @@ export class Meadow {
 }
 
 /** Trees, rocks and snags of the whole county as pictures of their own models, for everything past the range of real leaves. */
-const KINDS = ['pine', 'oak', 'cactus', 'rock', 'dead'] as const, FRAME: Record<(typeof KINDS)[number], [half: number, y0: number, h: number]> = { pine: [2.7, -0.3, 8.2], oak: [3.1, -0.3, 6.2], cactus: [1.1, -0.2, 3.1], rock: [1.9, -0.5, 2.1], dead: [2, -0.3, 3.9] };
+const KINDS = ['pine', 'oak', 'cactus', 'rock', 'dead'] as const, FRAME: Record<(typeof KINDS)[number], [half: number, y0: number, h: number]> = { pine: [2.9, -0.3, 8.3], oak: [3.4, -0.3, 6.6], cactus: [1.1, -0.2, 3.1], rock: [1.9, -0.5, 2.1], dead: [2.2, -0.3, 4.2] };
 export type Tree = { k: PlantKind; x: number; z: number; s: number; rot: number };
 /** Colour of one plant: a little variety everywhere, rust and ochre where autumn has come. */
 export function treeTint(w: World, p: Tree, b: Float32Array<ArrayBuffer>, c: THREE.Color): THREE.Color { const v = 0.84 + (p.rot / 6.28) * 0.28, a = p.k === 'oak' ? biomeAt(w, p.x, p.z, b)[5]! * (0.45 + hash2(Math.round(p.x * 7), Math.round(p.z * 7), 12) * 0.75) : 0; return c.setRGB(v * lerp(1, 1.75, a), v * lerp(1, 1.02, a), v * 0.97 * lerp(1, 0.55, a)); }

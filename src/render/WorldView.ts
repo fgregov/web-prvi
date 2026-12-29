@@ -16,21 +16,30 @@ import { fit } from './furniture';
 import { barrel, crystal, labelMat } from './props';
 import { ceiling, holes, openRoof, room, roomBox, styleOf, wallSide } from './interior';
 import { decor } from './decor';
+import type { Graphics, Tune } from '../app/Settings';
 import { air, DOMEUV } from './air';
 import { lookAt, screen, SCREEN, type Look } from './post';
 import { DITHER, NOISE, allMaterials, light, litMaterial, setRoom, surfaceMaterial, veg, wind, type Shader } from './material';
 
 const col = (h: number) => new THREE.Color(h);
 export type QualityName = 'low' | 'medium' | 'high' | 'ultra' | 'cinematic';
-export interface Quality { shadows: number; ratio: number; /** Range of the finely modelled ground. */ view: number; /** Where haze takes everything: plain hills, distant woods and roofs are drawn up to here. */ horizon: number; grass: GrassLevel; particles: number; /** Distance of the detailed character models. */ detail: number; /** Range in which streets are built with every detail; beyond it buildings are simple shapes. */ street: number; /** Trees: full model, then simple model, then picture. */ tree: [number, number]; crop: number; /** Milliseconds per frame that may go into building what lies ahead. */ budget: number; /** Local lights, relief, reflected sky and texture size. */ lights: number; bump: number; env: boolean; tex: 256 | 512 | 1024; /** Pictures of skin and cloth. */ people: 512 | 1024 | 2048; /** Half the width of each nested shadow map in metres, finest first. */ csm: number[]; /** Samples of a shadow edge. */ taps: number; /** Picture of the clouds, steps through them and towards the sun. */ sky: [number, number, number]; look: Look }
+export interface Quality { shadows: number; ratio: number; /** Range of the finely modelled ground. */ view: number; /** Where haze takes everything: plain hills, distant woods and roofs are drawn up to here. */ horizon: number; grass: GrassLevel; particles: number; /** Distance of the detailed character models. */ detail: number; /** Range in which streets are built with every detail; beyond it buildings are simple shapes. */ street: number; /** Trees: full model, then simple model, then picture. */ tree: [number, number]; crop: number; /** Milliseconds per frame that may go into building what lies ahead. */ budget: number; /** Local lights, relief, reflected sky and texture size. */ lights: number; bump: number; env: boolean; tex: 256 | 512 | 1024; /** Water: 0 plain, 1 refraction, 2 also reflections of the shore, 3 long searches. */ water: number; /** Pictures of skin and cloth. */ people: 512 | 1024 | 2048; /** Half the width of each nested shadow map in metres, finest first. */ csm: number[]; /** Samples of a shadow edge. */ taps: number; /** Picture of the clouds, steps through them and towards the sun. */ sky: [number, number, number]; look: Look }
 export const QUALITY: Record<QualityName, Quality> = {
-  low: { shadows: 0, ratio: 0.85, view: 280, horizon: 1300, grass: { blades: 0, bladeStep: 1, tufts: 22, step: 1.5, flowers: false }, particles: 0.4, detail: 7, street: 64, tree: [36, 120], crop: 13, budget: 3, lights: 3, bump: 0, env: false, tex: 256, people: 512, csm: [], taps: 1, sky: [384, 18, 2], look: { aa: 'fxaa', ao: 0, bounce: false, shafts: 0, ssr: 0, bloom: false, blur: false, dof: false, sharp: 0.15 } },
-  medium: { shadows: 1024, ratio: 1.25, view: 420, horizon: 2100, grass: { blades: 8, bladeStep: 0.52, tufts: 46, step: 1.05, flowers: true }, particles: 0.8, detail: 20, street: 105, tree: [75, 210], crop: 20, budget: 4, lights: 5, bump: 0.8, env: true, tex: 512, people: 1024, csm: [16, 90], taps: 5, sky: [768, 28, 4], look: { aa: 'taa', ao: 1, bounce: false, shafts: 0, ssr: 0, bloom: true, blur: false, dof: false, sharp: 0.35 } },
-  high: { shadows: 2048, ratio: 2, view: 640, horizon: 3000, grass: { blades: 14, bladeStep: 0.4, tufts: 76, step: 0.95, flowers: true }, particles: 1, detail: 30, street: 150, tree: [115, 320], crop: 30, budget: 5, lights: 6, bump: 1, env: true, tex: 1024, people: 1024, csm: [13, 52, 210], taps: 9, sky: [1024, 40, 5], look: { aa: 'taa', ao: 2, bounce: true, shafts: 12, ssr: 14, bloom: true, blur: false, dof: false, sharp: 0.4 } },
-  ultra: { shadows: 4096, ratio: 2, view: 900, horizon: 3800, grass: { blades: 21, bladeStep: 0.36, tufts: 112, step: 0.9, flowers: true }, particles: 1, detail: 48, street: 220, tree: [180, 480], crop: 42, budget: 6, lights: 6, bump: 1, env: true, tex: 1024, people: 2048, csm: [12, 46, 260], taps: 14, sky: [1536, 60, 6], look: { aa: 'taa', ao: 3, bounce: true, shafts: 22, ssr: 26, bloom: true, blur: false, dof: false, sharp: 0.4 } },
-  cinematic: { shadows: 4096, ratio: 2, view: 1100, horizon: 4400, grass: { blades: 21, bladeStep: 0.36, tufts: 112, step: 0.9, flowers: true }, particles: 1, detail: 70, street: 300, tree: [240, 620], crop: 42, budget: 6, lights: 6, bump: 1, env: true, tex: 1024, people: 2048, csm: [12, 46, 260], taps: 24, sky: [2048, 84, 6], look: { aa: 'taa', ao: 3, bounce: true, shafts: 40, ssr: 40, bloom: true, blur: true, dof: true, sharp: 0.4 } },
+  low: { shadows: 0, ratio: 0.85, view: 280, horizon: 1300, grass: { blades: 0, bladeStep: 1, tufts: 22, step: 1.5, flowers: false }, particles: 0.4, detail: 7, street: 64, tree: [36, 120], crop: 13, budget: 3, lights: 3, bump: 0, env: false, tex: 256, water: 0, people: 512, csm: [], taps: 1, sky: [384, 18, 2], look: { aa: 'fxaa', ao: 0, bounce: false, shafts: 0, ssr: 0, bloom: false, blur: false, dof: false, sharp: 0.15 } },
+  medium: { shadows: 1024, ratio: 1.25, view: 420, horizon: 2100, grass: { blades: 8, bladeStep: 0.52, tufts: 46, step: 1.05, flowers: true }, particles: 0.8, detail: 20, street: 105, tree: [75, 210], crop: 20, budget: 4, lights: 5, bump: 0.8, env: true, tex: 512, water: 1, people: 1024, csm: [16, 90], taps: 5, sky: [768, 28, 4], look: { aa: 'taa', ao: 1, bounce: false, shafts: 0, ssr: 0, bloom: true, blur: false, dof: false, sharp: 0.35 } },
+  high: { shadows: 2048, ratio: 2, view: 640, horizon: 3000, grass: { blades: 14, bladeStep: 0.4, tufts: 76, step: 0.95, flowers: true }, particles: 1, detail: 30, street: 150, tree: [115, 320], crop: 30, budget: 5, lights: 6, bump: 1, env: true, tex: 1024, water: 2, people: 1024, csm: [13, 52, 210], taps: 9, sky: [1024, 40, 5], look: { aa: 'taa', ao: 2, bounce: true, shafts: 12, ssr: 14, bloom: true, blur: false, dof: true, sharp: 0.4 } },
+  ultra: { shadows: 4096, ratio: 2, view: 900, horizon: 3800, grass: { blades: 21, bladeStep: 0.36, tufts: 112, step: 0.9, flowers: true }, particles: 1, detail: 48, street: 220, tree: [180, 480], crop: 42, budget: 6, lights: 6, bump: 1, env: true, tex: 1024, water: 3, people: 2048, csm: [12, 46, 260], taps: 14, sky: [1536, 60, 6], look: { aa: 'taa', ao: 3, bounce: true, shafts: 22, ssr: 26, bloom: true, blur: false, dof: true, sharp: 0.4 } },
+  cinematic: { shadows: 4096, ratio: 2, view: 1100, horizon: 4400, grass: { blades: 21, bladeStep: 0.36, tufts: 112, step: 0.9, flowers: true }, particles: 1, detail: 70, street: 300, tree: [240, 620], crop: 42, budget: 6, lights: 6, bump: 1, env: true, tex: 1024, water: 3, people: 2048, csm: [12, 46, 260], taps: 24, sky: [2048, 84, 6], look: { aa: 'taa', ao: 3, bounce: true, shafts: 40, ssr: 40, bloom: true, blur: true, dof: true, sharp: 0.4 } },
 };
 
+/** A preset with the player's own choices for single parts laid over it. */
+export function tuned(k: QualityName, g: Graphics): Quality {
+  const q: Quality = { ...QUALITY[k], look: { ...QUALITY[k].look } }, of = (t: Tune) => { const v = g.parts[t]; return v ? QUALITY[v] : undefined; }; let p: Quality | undefined;
+  if ((p = of('texture'))) { q.tex = p.tex; q.bump = p.bump; } if ((p = of('shadow'))) { q.shadows = p.shadows; q.csm = p.csm; q.taps = p.taps; } if ((p = of('vegetation'))) { q.grass = p.grass; q.tree = p.tree; q.crop = p.crop; }
+  if ((p = of('distance'))) { q.view = p.view; q.horizon = p.horizon; q.street = p.street; } if ((p = of('reflection'))) { q.env = p.env; q.look.ssr = p.look.ssr; } if ((p = of('volumetric'))) { q.sky = p.sky; q.look.shafts = p.look.shafts; }
+  if ((p = of('character'))) { q.detail = p.detail; q.people = p.people; } if ((p = of('occlusion'))) { q.look.ao = p.look.ao; q.look.bounce = p.look.bounce; } if ((p = of('water'))) q.water = p.water;
+  if (g.aa !== 'preset') q.look.aa = g.aa; if (g.motionBlur !== 'preset') q.look.blur = g.motionBlur === 'on'; if (g.depthOfField !== 'preset') q.look.dof = g.depthOfField === 'on'; q.ratio *= g.scale; return q;
+}
 const win2 = (g: Geo, gl: Geo, x: number, wy: number, z: number, trim: number) => { const o = Math.sign(x); g.box(x + o * 0.13, wy, z, 0.1, 1.5, 1.26, trim); gl.box(x + o * 0.17, wy, z, 0.06, 1.25, 1, 0xffffff); g.box(x + o * 0.2, wy, z, 0.05, 1.25, 0.06, trim); };
 interface Cell { x: number; z: number; b: Building[]; p: Prop[]; f: (typeof FENCES)[number][]; bridges: (typeof BRIDGES)[number][]; level: 0 | 2; g?: THREE.Group; /** Entirely nearer than the change to plain shapes: drawn without the dither. */ solid?: boolean; lamps: THREE.Vector3[]; fires: THREE.Vector3[]; chimneys: THREE.Vector3[]; vanes: THREE.Object3D[] }
 /** Props large enough to matter in the distance. */
@@ -200,6 +209,7 @@ float wt=uWet*rmOut0();if(wt>0.){float low=smoothstep(.52,.3,tH*.5+vn(gp*.23)*.3
    * River and creeks: a strip in nine columns that knows its depth and its own direction, so the bed shows through near the
    * banks, the middle is dark, ripples run downstream and the surface takes the colour of the sky at a flat angle.
    */
+  private readonly uWater = { value: 2 };
   private river() {
     const pos: number[] = [], idx: number[] = [], wet: number[] = [], N = 9;
     for (const [line, half, y] of [[RIVER, 21, WORLD.waterY], ...CREEKS.map((c) => [c.pts, 21 / c.w, WORLD.waterY - 0.02] as const)] as const) {
@@ -212,17 +222,17 @@ float wt=uWet*rmOut0();if(wt>0.){float low=smoothstep(.52,.3,tH*.5+vn(gp*.23)*.3
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aWet', new THREE.Float32BufferAttribute(wet, 3)); g.setIndex(idx); g.computeVertexNormals();
     // Drawn after everything solid: it bends what lies under it, takes the colour of its depth and mirrors the banks and the sky
-    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, toneMapped: false, uniforms: { ...lookAt(), uT: this.water, uDome: air.uDome, uDome0: air.uDome0, uDomeK: air.uDomeK, uSunG: air.uSunG, uAmb: air.uAmb, uWet: light.uWet, uRes: screen.uRes },
+    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, toneMapped: false, uniforms: { ...lookAt(), uT: this.water, uDome: air.uDome, uDome0: air.uDome0, uDomeK: air.uDomeK, uSunG: air.uSunG, uAmb: air.uAmb, uWet: light.uWet, uRes: screen.uRes, uWq: this.uWater },
       vertexShader: 'attribute vec3 aWet;varying vec3 vWet,vW;void main(){vWet=aWet;vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}',
-      fragmentShader: `varying vec3 vWet,vW;uniform float uT,uWet,uDomeK;uniform vec2 uRes;uniform vec3 uSunG,uAmb;uniform sampler2D uDome,uDome0;
+      fragmentShader: `varying vec3 vWet,vW;uniform float uT,uWet,uDomeK;uniform int uWq;uniform vec2 uRes;uniform vec3 uSunG,uAmb;uniform sampler2D uDome,uDome0;
 ${NOISE}${SCREEN}${DOMEUV}
 float wave(vec2 p){return vn(vec2(p.x*.42-uT*.55,p.y*.8))*.5+vn(vec2(p.x*1.15-uT*1.25+7.,p.y*1.9+uT*.12))*.32+vn(vec2(p.x*3.1-uT*1.9,p.y*4.3-uT*.4))*.18+vn(vec2(p.x*8.3-uT*2.6,p.y*9.1+uT*.7))*.05;}
 vec2 drops(vec2 p){vec2 s=vec2(0.);for(int k=0;k<2;k++){vec2 q=p*(1.7+float(k)*.9)+float(k)*7.3,i=floor(q),r=vec2(hh(i),hh(i+9.1));float t=fract(uT*1.3+hh(i+4.7));vec2 d=fract(q)-.25-r*.5;float l=length(d),w=(l-t*.42)*26.;s+=d/max(l,1e-3)*sin(w)*exp(-w*w*.12)*(1.-t);}return s;}
 void main(){vec2 wp=vWet.yz;vec3 V=normalize(cameraPosition-vW);float D=distance(cameraPosition,vW),fade=1./(1.+D*D*.0004),dp=vWet.x+(vn(wp*.35)-.5)*.22,e=.12,wv=wave(wp);if(dp<-.12)discard;
 vec2 gr=vec2(wave(wp+vec2(e,0.))-wv,wave(wp+vec2(0.,e))-wv)/e*.22*mix(.25,1.,fade);if(uWet>.02)gr+=drops(vW.xz)*uWet*.28*fade;vec3 n=normalize(vec3(-gr.x,1.,-gr.y));
-vec2 uv=gl_FragCoord.xy/uRes;float own=1./gl_FragCoord.w,sh=smoothstep(0.,.8,dp);vec2 bu=clamp(uv+n.xz*.07*sh/(1.+own*.12),vec2(.001),vec2(.999));if(texture(uPrevZ,bu).r<own)bu=uv;float th=clamp(texture(uPrevZ,bu).r-own,0.,30.);if(th<=0.)th=max(dp,0.);
+vec2 uv=gl_FragCoord.xy/uRes;float own=1./gl_FragCoord.w,sh=smoothstep(0.,.8,dp);vec2 bu=clamp(uv+n.xz*.07*sh/(1.+own*.12),vec2(.001),vec2(.999));if(uWq<1||texture(uPrevZ,bu).r<own)bu=uv;float th=clamp(texture(uPrevZ,bu).r-own,0.,30.);if(th<=0.)th=max(dp,0.);
 vec3 lit=uSunG*max(uSunD.y,.05)*cloudShade(vW)+uAmb,T=exp(-th*vec3(1.15,.66,.72)),mud=vec3(.085,.075,.044)*lit*.3183,c=texture(uPrevC,bu).rgb*mix(vec3(1.),T,smoothstep(0.,.05,dp))+mud*(1.-exp(-th*.9));
-float f=.02+.98*pow(1.-max(dot(n,V),0.),5.);vec3 R=reflect(-V,n);R.y=abs(R.y);vec2 du=domeUv(R);vec4 cl=mix(texture(uDome0,du),texture(uDome,du),uDomeK);vec3 sky=skyAt(normalize(vec3(R.x,max(R.y,.012),R.z)))*cl.a+cl.rgb;vec4 mr=mirror(vW+vec3(0.,.03,0.),R,160.);sky=mix(sky,mr.rgb,mr.a);
+float f=.02+.98*pow(1.-max(dot(n,V),0.),5.);vec3 R=reflect(-V,n);R.y=abs(R.y);vec2 du=domeUv(R);vec4 cl=mix(texture(uDome0,du),texture(uDome,du),uDomeK);vec3 sky=skyAt(normalize(vec3(R.x,max(R.y,.012),R.z)))*cl.a+cl.rgb;if(uWq>1){vec4 mr=mirror(vW+vec3(0.,.03,0.),R,uWq>2?260.:160.);sky=mix(sky,mr.rgb,mr.a);}
 vec3 H=normalize(V+uSunD);float nh=max(dot(n,H),0.),a2=.0009,q=nh*nh*(a2-1.)+1.;sky+=uSunG*min(a2/(3.14159*q*q),400.)*.25*step(0.,uSunD.y)*cloudShade(vW);c=mix(c,sky,f);
 float lace=vn(wp*vec2(2.2,3.1)-vec2(uT*.8,0.))*.6+vn(wp*vec2(7.,8.5)-vec2(uT*1.6,uT*.2))*.4,foam=smoothstep(.34,.03,dp)*smoothstep(.46,.72,lace)*.8+smoothstep(.70,.86,wv)*smoothstep(.45,.7,lace)*.35*fade;c=mix(c,vec3(.72,.72,.68)*lit*.3183,clamp(foam,0.,.85));
 gl_FragColor=vec4(hazed(c,vW),1.);}` });
@@ -460,6 +470,16 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
         for (const s of [-1, 1]) g.box(s * 0.72, 1.25, hd + 0.2, 0.62, 1.05, 0.05, 0x7a3a26, { ry: s * 0.8 }).box(s * 0.72, 1.25, hd + 0.23, 0.44, 0.8, 0.04, 0x5a2a1c, { ry: s * 0.8 });
         for (const x of [-w * 0.32, w * 0.32]) { g.cyl(x, 2.55, fz - 0.2, 0.05, 0.09, 0.08, I, {}, 7); gl.cyl(x, 2.4, fz - 0.2, 0.08, 0.06, 0.2, 0xffffff, {}, 7); }
         for (let i = 0; i < 9; i++) g.box(-hw + 1 + i * ((w - 2) / 8), 2.72, fz + 0.1, 0.5, 0.22, 0.04, i % 2 ? 0xe6d6b2 : 0x7a2f22, { rz: 0.785 });
+        if (b.floors === 2) { // The rooms upstairs open onto a gallery that stands on the porch posts
+          const zz = fz - 0.12, P = [-hw + 0.1, -w * 0.2, w * 0.2, hw - 0.1]; g.use(MAT.boards).bx(0, 3.02, hd + 1.15, w + 0.4, 0.09, 2.35, 0x8a6c4c, { v: 1 }).use(MAT.paint).bx(0, 2.86, fz + 0.06, w + 0.44, 0.24, 0.05, trim);
+          for (const x of P) { g.bx(x, 3.11, zz, 0.17, 0.96, 0.17, trim).cyl(x, 4.75, zz, 0.052, 0.068, 1.5, trim, {}, 12).bx(x, 5.44, zz, 0.17, 0.16, 0.17, trim).cyl(x, 4.12, zz, 0.09, 0.09, 0.06, trim, {}, 12); for (const s2 of [-1, 1]) if (Math.abs(x + s2 * 0.4) < hw) for (let i = 0; i < 4; i++) g.box(x + s2 * (0.12 + i * 0.1), 5.36 - i * 0.02 - (3 - i) ** 2 * 0.026, zz, 0.09, 0.14, 0.05, trim, { rz: -s2 * (0.95 - i * 0.2) }); }
+          for (const [y0, th] of [[4, 0.07], [3.24, 0.05]] as const) { g.bx(0, y0, zz, w - 0.1, th, 0.09, trim); for (const e of [-1, 1]) g.bx(e * (hw - 0.1), y0, hd + 1.1, 0.09, th, 2.05, trim); }
+          for (let x = -hw + 0.28; x < hw - 0.15; x += 0.155) if (P.every((p) => Math.abs(p - x) > 0.12)) g.cyl(x, 3.64, zz, 0.013, 0.02, 0.72, trim, {}, 6).cyl(x, 3.62, zz, 0.032, 0.032, 0.09, trim, {}, 7); for (const e of [-1, 1]) for (let z = 0.35; z < 2; z += 0.2) g.cyl(e * (hw - 0.1), 3.64, hd + z, 0.015, 0.02, 0.72, trim, {}, 6);
+          g.use(roofOf(b)[0]).box(0, 5.72, hd + 1.2, w + 0.7, 0.07, 2.7, roofOf(b)[1], { rx: 0.13 }).use(MAT.plank); for (let x = -hw; x <= hw; x += 0.72) g.box(x, 5.63, hd + 1.2, 0.07, 0.11, 2.6, OLD.oak, { rx: 0.13 }); g.use(MAT.paint).box(0, 5.52, fz + 0.02, w + 0.4, 0.14, 0.08, trim);
+          for (const x of [-wx, wx]) shutters(x, 4.6, 0x3f4f46); for (let x = -hw + 0.2; x <= hw - 0.1; x += 0.62) g.bx(x, h - 0.44, hd + 0.3, 0.1, 0.34, 0.24, trim).bx(x, h + 1.56, hd + 0.34, 0.1, 0.28, 0.22, trim);
+          for (const x of [-w * 0.32, w * 0.32]) { g.use(MAT.iron).cyl(x, 5.3, fz - 0.5, 0.012, 0.012, 0.4, I, {}, 5).cyl(x, 5.12, fz - 0.5, 0.05, 0.1, 0.09, I, {}, 8); gl.cyl(x, 4.98, fz - 0.5, 0.07, 0.055, 0.2, 0xffffff, {}, 8); }
+          for (const [t, x, ww] of [['SALOON', 0, 4.4], ['BEER', -w * 0.34, 1.9], ['WHISKEY', w * 0.34, 2.1]] as const) { const o = new THREE.Mesh(new THREE.PlaneGeometry(ww, ww * 0.1875), this.signMat(t)), [a, c2] = L(b, x, fz + 0.04); o.position.set(a, y + 3.6, c2); o.rotation.y = doorYaw[b.door]; o.castShadow = o.receiveShadow = true; this.into.add(o); g.use(MAT.plank).box(x, 3.6, fz + 0.0, ww + 0.05, ww * 0.1875 + 0.05, 0.05, OLD.darkWood); } g.use(MAT.paint);
+        }
         break;
       case 'hotel': // Balcony on the upper floor, carried by the porch posts
         g.use(MAT.plank).bx(0, 3.02, hd + 1.15, w + 0.4, 0.1, 2.3, 0x9c7b56).use(MAT.paint);
@@ -684,7 +704,7 @@ gl_FragColor=vec4(hazed(c,vW),1.);}` });
       }.bind(this) });
     }
   }
-  setQuality(q: Quality) { this.q = q; this.cropNear = q.crop; this.uView.value = q.view; veg.uLod.value.set(q.tree[0], 9, q.tree[1], 26); veg.uLow.value = q.tree[1] * 0.72; veg.uStreet.value.set(q.street, 9); this.meadow.setLevel(q.grass); this.boost = 40; }
+  setQuality(q: Quality) { this.q = q; this.cropNear = q.crop; this.uView.value = q.view; this.uWater.value = q.water; veg.uLod.value.set(q.tree[0], 9, q.tree[1], 26); veg.uLow.value = q.tree[1] * 0.72; veg.uStreet.value.set(q.street, 9); this.meadow.setLevel(q.grass); this.boost = 40; }
   private lampGlow() {
     this.glow = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ map: glowTexture(), color: 0xffb45a, size: 3.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
     this.glow.frustumCulled = false; this.group.add(this.glow);

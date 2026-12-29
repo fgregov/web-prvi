@@ -8,7 +8,7 @@ export type BKind = 'deco' | 'salon' | 'store' | 'sheriff' | 'post' | 'doctor' |
 export interface Building {
   id: string; poi: string; name: string; sign?: string; x: number; z: number; w: number; d: number; h: number;
   door: Dir; doorW: number; kind: BKind; enter: boolean; back?: boolean; horse?: boolean;
-  color: number; trim: number; roof: 'front' | 'gable' | 'hip'; floors: number;
+  color: number; trim: number; roof: 'front' | 'gable' | 'hip'; floors: number; ceil?: number;
   /** Construction style; decides materials and details, not walls or doors. */
   style?: Style; district?: string;
   /** A private house: residents live here and answer a knock. */
@@ -26,7 +26,7 @@ export const BUILDINGS: Building[] = [
   // Last Ember – glavna ulica istok-zapad uz z=40
   b('last_ember', 'sheriff', 'sheriff', -54, 27, 10, 8, 's', { name: "Sheriff's Office", sign: 'SHERIFF', color: 0x7d6a55, trim: 0x3f342a }),
   b('last_ember', 'post', 'post', -37, 27, 9, 8, 's', { name: 'Post Office', sign: 'POST OFFICE', color: 0x8a5f43, trim: 0xd9c79f }),
-  b('last_ember', 'saloon', 'salon', -13, 24, 18, 14, 's', { name: 'The Hollow Bell', sign: 'THE HOLLOW BELL', color: 0xa3563a, trim: 0xe6d6b2, h: 4.2 }),
+  b('last_ember', 'saloon', 'salon', -13, 24, 18, 14, 's', { name: 'The Hollow Bell', sign: 'THE HOLLOW BELL', color: 0xa3563a, trim: 0xe6d6b2, h: 6.6, floors: 2, ceil: 4.1 }),
   b('last_ember', 'store', 'store', 12, 26, 12, 10, 's', { name: "Miller's General Store", sign: "MILLER'S STORE", color: 0x5c8d92, trim: 0xe6d6b2 }),
   b('last_ember', 'hotel', 'hotel', 31, 24, 18, 14, 's', { name: 'Marigold Hotel', sign: 'MARIGOLD HOTEL', floors: 2, h: 6.4, color: 0xb99a63, trim: 0x5b4330 }),
   b('last_ember', 'd_h1', 'deco', 48, 26, 9, 9, 's', { roof: 'gable', color: 0x9b8059 }),

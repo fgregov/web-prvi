@@ -52,16 +52,27 @@ export function half(src: Uint8Array | Uint8ClampedArray, w: number, h: number, 
   }
   return o;
 }
+/** Scales the alpha of every picture on a square sheet so that as much of it passes the cut (0.42) as in the original: leaves neither melt together nor thin away. */
+export function keep(d: Uint8Array | Uint8ClampedArray, s: number, cells: number[]): void {
+  const n = Math.round(Math.sqrt(cells.length)), w = Math.floor(s / n); if (w < 2) return; const hist = new Uint32Array(256);
+  cells.forEach((want, i) => {
+    const x0 = (i % n) * w, y0 = Math.floor(i / n) * w; hist.fill(0); for (let y = y0; y < y0 + w; y++) for (let x = x0; x < x0 + w; x++) hist[d[(y * s + x) * 4 + 3]!]!++;
+    let sum = 0, t = 255; for (; t > 1; t--) { sum += hist[t]!; if (sum >= want * w * w) break; } const k = 107 / Math.max(12, Math.min(230, t));
+    for (let y = y0; y < y0 + w; y++) for (let x = x0; x < x0 + w; x++) { const q = (y * s + x) * 4 + 3; d[q] = Math.min(255, d[q]! * k); }
+  });
+}
 /** Every level of one layer, one after the other in one buffer. */
-export function pack(data: Uint8Array | Uint8ClampedArray, size: number, kind: Kind, cover = false): Uint8Array<ArrayBuffer> {
+export function pack(data: Uint8Array | Uint8ClampedArray, size: number, kind: Kind, cover = false, cells?: number[]): Uint8Array<ArrayBuffer> {
+  const thin = (d: Uint8Array | Uint8ClampedArray, s: number) => { if (cells) keep(d, s, cells); };
   let n = 0; for (let s = size; ; s >>= 1) { n += blockBytes(kind, s, s); if (s === 1) break; }
   const out = new Uint8Array(n); let at = 0, d: Uint8Array | Uint8ClampedArray = data;
-  for (let s = size; ; s >>= 1) { if (kind === 'bc7') encodeBC7(d, s, s, out, at); else if (kind === 'bc5') encodeBC5(d, s, s, out, at); else if (kind === 'rgba') out.set(d, at); else for (let i = 0; i < s * s; i++) { out[at + i * 2] = d[i * 4]!; out[at + i * 2 + 1] = d[i * 4 + 1]!; } at += blockBytes(kind, s, s); if (s === 1) break; d = half(d, s, s, cover); }
+  let raw = d; if (cells) d = raw.slice(); thin(d, size);
+  for (let s = size; ; s >>= 1) { if (kind === 'bc7') encodeBC7(d, s, s, out, at); else if (kind === 'bc5') encodeBC5(d, s, s, out, at); else if (kind === 'rgba') out.set(d, at); else for (let i = 0; i < s * s; i++) { out[at + i * 2] = d[i * 4]!; out[at + i * 2 + 1] = d[i * 4 + 1]!; } at += blockBytes(kind, s, s); if (s === 1) break; if (cells) { raw = half(raw, s, s, false); d = raw.slice(); thin(d, s >> 1); } else d = half(d, s, s, cover); }
   return out;
 }
 /** Part of a picture (fractions of its size) that fills a part of a layer. `over` puts one channel of another picture into alpha. */
 export interface Tile { url: string; from?: [number, number, number, number]; to?: [number, number, number, number]; over?: { url: string; channel: number } }
-export interface Job { id: number; tiles: Tile[]; size: number; kind: Kind; cover: boolean }
+export interface Job { id: number; tiles: Tile[]; size: number; kind: Kind; cover: boolean; /** Share of each picture on a sheet that is solid. */ cells?: number[] | undefined }
 type Any2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 /** Reads the pictures of one layer and compresses them; runs in a worker, or on the page where workers are not allowed. */
 export async function runJob(j: Job, open: (url: string) => Promise<ImageBitmap>): Promise<Uint8Array<ArrayBuffer>> {
@@ -71,5 +82,5 @@ export async function runJob(j: Job, open: (url: string) => Promise<ImageBitmap>
   for (const t of j.tiles) { draw(await open(t.url), t); if (t.over) last = { over: t.over, t }; }
   data = x.getImageData(0, 0, S, S).data;
   if (last) { draw(await open(last.over.url), last.t); const d = x.getImageData(0, 0, S, S).data; for (let i = 0; i < S * S; i++) data[i * 4 + 3] = d[i * 4 + last.over.channel]!; }
-  return pack(data, S, j.kind, j.cover);
+  return pack(data, S, j.kind, j.cover, j.cells);
 }

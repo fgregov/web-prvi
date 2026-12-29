@@ -22,15 +22,17 @@ function start() {
     }
   } catch { pool = []; }
 }
-const layer = (tiles: Tile[], size: number, kind: Kind, cover: boolean) => new Promise<Uint8Array<ArrayBuffer>>((ok) => { if (!pool) start(); const job: Job = { id: ++ids, tiles, size, kind, cover }, r = { ok, job }; if (!pool!.length) { self1(r); return; } wait.set(job.id, r); pool![next++ % pool!.length]!.postMessage(job); });
-export interface Photos { name: string; size: number; layers: Tile[][]; normal?: boolean; repeat?: boolean; cover?: boolean }
+const layer = (tiles: Tile[], size: number, kind: Kind, cover: boolean, cells?: number[]) => new Promise<Uint8Array<ArrayBuffer>>((ok) => { if (!pool) start(); const job: Job = { id: ++ids, tiles, size, kind, cover, cells }, r = { ok, job }; if (!pool!.length) { self1(r); return; } wait.set(job.id, r); pool![next++ % pool!.length]!.postMessage(job); });
+export interface Photos { name: string; size: number; layers: Tile[][]; normal?: boolean; repeat?: boolean; cover?: boolean; /** One plain picture instead of a stack. */ flat?: boolean; cells?: number[] }
 /** Pictures as one array texture with every level of detail, compressed for the card. */
 export async function photos(o: Photos): Promise<THREE.Texture> {
   const kind: Kind = o.normal ? (can.bc5 ? 'bc5' : 'rg') : can.bc7 ? 'bc7' : 'rgba', n = o.layers.length, L: { data: Uint8Array<ArrayBuffer>; width: number; height: number }[] = [], at: number[] = []; let sum = 0;
   for (let s = o.size; ; s >>= 1) { const b = blockBytes(kind, s, s); at.push(sum); sum += b; L.push({ data: new Uint8Array(b * n), width: s, height: s }); if (s === 1) break; }
-  await Promise.all(o.layers.map(async (t, i) => { const d = await layer(t.map((q) => ({ ...q, url: fileUrl(q.url), ...(q.over ? { over: { ...q.over, url: fileUrl(q.over.url) } } : {}) })), o.size, kind, !!o.cover); L.forEach((m, k) => { const b = m.data.length / n; m.data.set(d.subarray(at[k]!, at[k]! + b), b * i); }); }));
+  await Promise.all(o.layers.map(async (t, i) => { const d = await layer(t.map((q) => ({ ...q, url: fileUrl(q.url), ...(q.over ? { over: { ...q.over, url: fileUrl(q.over.url) } } : {}) })), o.size, kind, !!o.cover, o.cells); L.forEach((m, k) => { const b = m.data.length / n; m.data.set(d.subarray(at[k]!, at[k]! + b), b * i); }); }));
   let t: THREE.Texture;
-  if (kind === 'bc7' || kind === 'bc5') { t = new THREE.CompressedArrayTexture(L as unknown as THREE.CompressedTextureMipmap[], o.size, o.size, n, (kind === 'bc7' ? THREE.RGBA_BPTC_Format : THREE.RED_GREEN_RGTC2_Format) as THREE.CompressedPixelFormat, THREE.UnsignedByteType); }
+  if (o.flat && (kind === 'bc7' || kind === 'bc5')) t = new THREE.CompressedTexture(L as unknown as THREE.CompressedTextureMipmap[], o.size, o.size, (kind === 'bc7' ? THREE.RGBA_BPTC_Format : THREE.RED_GREEN_RGTC2_Format) as THREE.CompressedPixelFormat);
+  else if (o.flat) { t = new THREE.DataTexture(L[0]!.data, o.size, o.size, kind === 'rg' ? THREE.RGFormat : THREE.RGBAFormat); t.unpackAlignment = 1; t.generateMipmaps = true; }
+  else if (kind === 'bc7' || kind === 'bc5') { t = new THREE.CompressedArrayTexture(L as unknown as THREE.CompressedTextureMipmap[], o.size, o.size, n, (kind === 'bc7' ? THREE.RGBA_BPTC_Format : THREE.RED_GREEN_RGTC2_Format) as THREE.CompressedPixelFormat, THREE.UnsignedByteType); }
   else { const q = new THREE.DataArrayTexture(L[0]!.data, o.size, o.size, n); if (kind === 'rg') { q.format = THREE.RGFormat; q.unpackAlignment = 1; } q.generateMipmaps = true; t = q; }
   if (!o.normal) t.colorSpace = THREE.SRGBColorSpace;
   t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = o.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = can.aniso; t.flipY = false; t.needsUpdate = true; photoStats.bytes.set(o.name, sum * n);

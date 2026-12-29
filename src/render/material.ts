@@ -118,7 +118,7 @@ export function litMaterial(p: THREE.MeshStandardMaterialParameters, key: string
 }
 /** Photographed surfaces, one picture per layer: colour with height in alpha, and normals; block-compressed on the way to the card. */
 export async function loadSurfaces(size: 256 | 512 | 1024): Promise<void> {
-  const name = (k: string, i: number) => [{ url: `tex/${k}${String(i).padStart(2, '0')}.webp` }], all = (k: string) => Array.from({ length: LAYERS }, (_, i) => name(k, i));
+  const name = (k: string, i: number) => `tex/${k}${String(i).padStart(2, '0')}.webp`, all = (k: string) => Array.from({ length: LAYERS }, (_, i) => [k === 's' ? { url: name(k, i), over: { url: name('n', i), channel: 2 } } : { url: name(k, i) }]);
   const [c, r] = await Promise.all([photos({ name: 'surfaces', size, repeat: true, layers: all('s') }), photos({ name: 'surface relief', size, normal: true, repeat: true, layers: all('n') })]);
   light.uSurf.value?.dispose(); light.uRel.value?.dispose(); light.uSurf.value = c; light.uRel.value = r;
 }

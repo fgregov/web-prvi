@@ -13,8 +13,10 @@ import { furnOf, BUILDINGS, L } from '../world/layout';
 import { Geo, MAT, blobTexture, glowTexture } from './geo';
 import { BEATS, STRIDE, charMat, makeCart, makeCow, makeDeer, horseDetail, makeHen, makeHorse, makeRabbit, makeSheep, poseHorse, type HorseLook, type Quad } from './models';
 import { detail, hold, load, makeHuman, poseHuman, strideOf, toolFor, type Human, type Mouth, type Pose } from './human';
-import { QUALITY, WorldView, type Quality, type QualityName } from './WorldView';
+import { QUALITY, WorldView, tuned, type Quality, type QualityName } from './WorldView';
+import { plainGraphics, type Graphics } from '../app/Settings';
 import { ceiling, openRoof } from './interior';
+import { loadFlora } from './flora';
 import { light, loadSurfaces, veg } from './material';
 import { B, loadPeople } from './people';
 import { probe } from './photos';
@@ -79,19 +81,19 @@ export class SceneRenderer {
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(4900, 48, 24), skyMaterial());
     this.sky.frustumCulled = false; this.sky.renderOrder = -1; this.scene.add(this.sky);
     this.fx = new Effects(glowTexture()); this.after.add(this.fx.group);
-    const bm = new THREE.MeshBasicMaterial({ color: 0xf0c66a, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const bm = new THREE.MeshBasicMaterial({ color: 0xf0c66a, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
     this.beacon = new THREE.Group(); const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 26, 10, 1, true), bm); cone.position.y = 13; this.beacon.add(cone); this.scene.add(this.beacon); this.beacon.visible = false;
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 24), new THREE.MeshBasicMaterial({ color: 0xf0c66a, transparent: true, opacity: 0.85, depthWrite: false })); this.ring.rotation.x = -Math.PI / 2; this.scene.add(this.ring);
     const ag = new Geo(); ag.box(0, 0.2, 0, 0.08, 0.3, 0.08, 0xe0562f).box(0, -0.05, 0, 0.08, 0.08, 0.08, 0xe0562f); this.alertGeo = ag.build();
   }
-  private surf = 0;
+  private surf = 0; private skin = 0;
   /** Fetches the local textures; awaited once while the game starts. */
-  async load(k: QualityName) { probe(this.three); this.surf = QUALITY[k].tex; await Promise.all([loadSurfaces(QUALITY[k].tex), loadPeople(QUALITY[k].people), loadAnimals(QUALITY[k].people)]); this.world.woods.bake(this.three); }
+  async load(k: QualityName, g: Graphics = plainGraphics()) { probe(this.three); const q = tuned(k, g); this.surf = q.tex; this.skin = q.people; await Promise.all([loadSurfaces(q.tex), loadFlora((q.tex * 4) as 1024 | 2048 | 4096), loadPeople(q.people), loadAnimals(q.people)]); this.world.woods.bake(this.three); }
   /** After the graphics driver has thrown everything away: textures whose pixels were not kept in memory are read again. */
-  restore() { void loadSurfaces(this.q.tex).then(() => this.world.woods.bake(this.three)); }
-  setQuality(k: QualityName) {
-    this.q = QUALITY[k]; this.world.setQuality(this.q);
-    this.three.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.ratio));
+  restore() { void Promise.all([loadSurfaces(this.q.tex), loadFlora((this.q.tex * 4) as 1024 | 2048 | 4096)]).then(() => this.world.woods.bake(this.three)); }
+  setQuality(k: QualityName, g: Graphics = plainGraphics()) {
+    this.q = tuned(k, g); this.world.setQuality(this.q);
+    this.three.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[k].ratio) * g.scale);
     const on = this.q.shadows > 0, n = this.suns.filter((l) => l.castShadow).length;
     this.suns.forEach((l, i) => {
       const w = this.q.csm[i], c = l.shadow.camera; l.castShadow = on && w !== undefined; l.visible = i === 0 || l.castShadow; l.shadow.autoUpdate = false; if (w === undefined) return;
@@ -101,7 +103,8 @@ export class SceneRenderer {
     if (this.three.shadowMap.enabled !== on || n !== this.suns.filter((l) => l.castShadow).length) { this.three.shadowMap.enabled = on; this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true; }); }
     (this.blobs.material as THREE.MeshBasicMaterial).opacity = on ? (this.q.look.ao ? 0.16 : 0.34) : 0.6; screen.uTaps.value = this.q.taps; this.air.quality(...this.q.sky);
     light.uSunIn.value = on ? 1 : 0; light.uBump.value = this.q.bump; this.envKey = '';
-    if (this.surf && this.surf !== this.q.tex) { this.surf = this.q.tex; void loadSurfaces(this.q.tex); void loadPeople(QUALITY[k].people); void loadAnimals(QUALITY[k].people); }
+    if (this.surf && this.surf !== this.q.tex) { this.surf = this.q.tex; void loadSurfaces(this.q.tex); void loadFlora((this.q.tex * 4) as 1024 | 2048 | 4096); }
+    if (this.skin && this.skin !== this.q.people) { this.skin = this.q.people; void loadPeople(this.q.people); void loadAnimals(this.q.people); }
     this.fx.scale = this.q.particles;
     this.resize();
   }
@@ -382,11 +385,11 @@ export class SceneRenderer {
     this.fx.update(playing ? dt : 0, this.cam.position, s.world.weather === 'rain' && !inside && !this.reduceFx, py);
     this.sky.position.copy(this.cam.position);
     const eye = this.cam.position, cut = eye.distanceTo(this.lastE) > 1.2 + dt * 45; this.lastE.copy(eye); if (cut) this.post.reset(); const b = this.player.root.position, m = this.horse?.root.visible && s.player.mounted ? 1.7 : 0.62; this.mv.copy(b).sub(this.lastB); if (this.mv.length() > 3) this.mv.set(0, 0, 0); this.lastB.copy(b); this.post.body(b.x, b.y, b.z, m, this.mv);
-    this.post.begin(this.cam); this.post.scene(this.scene, this.after, this.cam); this.post.finish(this.cam, dt, { grain: this.reduceFx ? 0 : 0.012, blur: this.q.look.blur && !this.reducedMotion ? 0.45 : 0, focus: 0, bias: lerp(1, 0.72, this.night * (1 - this.roomK)) });
+    this.post.begin(this.cam); this.post.scene(this.scene, this.after, this.cam); this.post.finish(this.cam, dt, { grain: this.reduceFx ? 0 : 0.012, blur: this.q.look.blur && !this.reducedMotion ? 0.45 : 0, focus: this.q.look.dof ? this.focusOn(dt) : 0, bias: lerp(1, 0.72, this.night * (1 - this.roomK)) });
   }
 
   private camera(g: Sim, x: number, y: number, z: number, dt: number, cs: CamState, inside: ReturnType<World['buildingAt']>) {
-    const m = g.s.player.mounted, sp = g.playerSpeed, dlg = g.dialogue && g.lastTalk && !g.lastTalk.hidden ? g.lastTalk : undefined, calm = this.reducedMotion;
+    const m = g.s.player.mounted, sp = g.playerSpeed, dlg = g.dialogue && g.lastTalk && !g.lastTalk.hidden ? g.lastTalk : undefined, calm = this.reducedMotion; this.talkTo = dlg?.id;
     // The camera follows a damped anchor: steps, slopes and mounting never jolt it. Damping depends on time, not on frames.
     if (this.first || Math.hypot(this.eye.x - x, this.eye.z - z) > 6) { this.eye.set(x, y, z); this.rideK = m ? 1 : 0; } else { const e = damp(calm ? 40 : 22, dt); this.eye.x = lerp(this.eye.x, x, e); this.eye.z = lerp(this.eye.z, z, e); this.eye.y = lerp(this.eye.y, y, damp(11, dt)); }
     const up = m && g.transition?.kind !== 'dismount' ? 1 : g.transition?.kind === 'mount' && g.transition.t / g.transition.dur > 0.55 ? 1 : 0; this.rideK += (up - this.rideK) * damp(4.5, dt);
@@ -395,9 +398,9 @@ export class SceneRenderer {
     this.roomK += ((inside && !openRoof(inside) ? 1 : 0) - this.roomK) * (this.first ? 1 : damp(calm ? 40 : 6, dt)); const ik = this.roomK * (1 - rk);
     // Close enough to read the back of his coat; it falls back a little when he runs and more when the horse does
     const pace = calm ? 0 : clamp((sp - 2.5) / 3, 0, 1); this.paceK += (pace - this.paceK) * damp(2.2, dt); const horseK = calm ? 0 : clamp((sp - 6) / 7, 0, 1.1);
-    const want = cs.aim ? lerp(1.75, 3.1, rk) : lerp(lerp((inside ? 2.6 : 2.95) + this.paceK * 0.55, 2.05, ik), 4.7 + horseK * 1.35, rk);
+    const want = cs.aim ? lerp(1.75, 3.1, rk) : lerp(lerp((inside ? 2.3 : 2.5) + this.paceK * 0.5, 1.9, ik), 4.7 + horseK * 1.35, rk);
     const pitch = cs.pitch, roof = inside ? this.w.terrain.height(inside.x, inside.z) + (openRoof(inside) ? inside.h - 0.2 : ceiling(inside)) - 0.3 : 1e9;
-    this.sideK += ((cs.aim ? 0.6 : lerp(lerp(0.46, 0.44, ik), 0.55, rk)) - this.sideK) * (this.first ? 1 : damp(7, dt)); const side = this.sideK, step = calm || rk > 0.5 ? 0 : this.player.phase * Math.PI * 2, bob = calm ? 0 : rk > 0.5 ? (g.horse().type ? Math.sin(g.gaitPhase * Math.PI * 2) * 0.022 * clamp(sp / 8, 0, 1) : 0) : -Math.cos(step * 2) * 0.012 * clamp(sp / 3, 0, 1.4), py = Math.min(roof, y + lerp(1.62, 2.3, rk) + bob);
+    this.sideK += ((cs.aim ? 0.6 : lerp(lerp(0.6, 0.52, ik), 0.62, rk)) - this.sideK) * (this.first ? 1 : damp(7, dt)); const side = this.sideK, step = calm || rk > 0.5 ? 0 : this.player.phase * Math.PI * 2, bob = calm ? 0 : rk > 0.5 ? (g.horse().type ? Math.sin(g.gaitPhase * Math.PI * 2) * 0.022 * clamp(sp / 8, 0, 1) : 0) : -Math.cos(step * 2) * 0.012 * clamp(sp / 3, 0, 1.4), py = Math.min(roof, y + lerp(1.62, 2.3, rk) + bob);
     const cy = Math.cos(cs.yaw), sy = Math.sin(cs.yaw), cp = Math.cos(pitch), spc = Math.sin(pitch);
     // desno od smjera pogleda (sy,cy) je (-cy, sy)
     const sw = calm || rk > 0.5 ? 0 : Math.sin(step) * 0.014 * clamp(sp / 3, 0, 1.2), tx = x - cy * (side + sw), tz = z + sy * (side + sw), dx = -sy * cp, dy = spc, dz = -cy * cp;
@@ -424,13 +427,16 @@ export class SceneRenderer {
       if (rev) this.cam.lookAt(x, y + 1.36, z); else { const f = this.views.get(dlg.id)?.h, hd = f?.near1 ? f.bones[B.head]!.getWorldPosition(this.tv).y - (this.cam.aspect > 1.25 ? 0.02 : 0.2) : this.w.ground(dlg.x, dlg.z) + 1.36; this.talkY += (hd - this.talkY) * (Math.abs(hd - this.talkY) > 0.6 ? 1 : damp(6, dt)); this.cam.lookAt(dlg.x, this.talkY, dlg.z); }
       if (this.cam.aspect > 1.25) { this.cam.updateMatrixWorld(); this.cam.rotateY(-0.13); this.cam.rotateX(0.02); }
     } else this.cam.lookAt(this.cam.position.x - dx * 10, this.cam.position.y - dy * 10, this.cam.position.z - dz * 10);
-    const f = dlg ? 36 : cs.aim ? 44 : lerp(54 + this.paceK * 3, 57 + horseK * 8, rk) + ik * 6;
+    const f = dlg ? 36 : cs.aim ? 44 : lerp(52 + this.paceK * 3, 57 + horseK * 8, rk) + ik * 6;
     this.fov = lerp(this.fov, f, damp(7, dt));
     if (Math.abs(this.fov - this.cam.fov) > 0.02) { this.cam.fov = this.fov; this.cam.updateProjectionMatrix(); }
     this.player.root.visible = this.camDist > 0.9 || !!dlg;
     // Lik koji zaklanja kadar razgovora ne crta se
     if (dlg) for (const [id, v] of this.views) { if (id === dlg.id || !v.root.visible) continue; const c = this.cam.position, q = v.root.position, ax = dlg.x - c.x, az = dlg.z - c.z, l2 = ax * ax + az * az, u = clamp(((q.x - c.x) * ax + (q.z - c.z) * az) / l2, 0, 1); if (u < 0.9 && Math.hypot(q.x - c.x - ax * u, q.z - c.z - az * u) < 0.75) v.root.visible = false; }
   }
+  private sharp = 0; private talkTo: string | undefined;
+  /** What the lens is set on: the person spoken to, or the target; 0 keeps everything sharp. */
+  private focusOn(dt: number): number { const t = this.talkTo, v = t && this.views.get(t), d = v ? v.root.position.distanceTo(this.cam.position) : 0; if (!d) return (this.sharp = 0); this.sharp = this.sharp ? lerp(this.sharp, d, damp(6, dt)) : d; return this.sharp; }
   /** Screen position above somebody's head, or undefined when out of view. */
   screenOf(id: string): { x: number; y: number; d: number } | undefined {
     const v = this.views.get(id); if (!v?.root.visible) return undefined;
