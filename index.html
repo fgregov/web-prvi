@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<title>Podmetač</title>
+<meta name="claude:search" content="Igra uz piće za ekipu, na jednom mobitelu koji ide oko stola. Upišeš imena, okrećeš pivske podmetače s izazovima, pitanjima i pravilima, bacaš bocu kojoj leti čep, biraš prstom tko pije i skrivaš tajne misije. Tamnocrveni kockasti stolnjak i okrugli podmetači. Drinking game, party igra, kartaška igra uz piće.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#4a0612">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Barlow:wght@500;600;700&display=swap&subset=latin-ext">
+<style>
+:root{--wine:#4a0612;--deep:#33030b;--red:#b0162b;--card:#fffdf8;--ink:#23090e;--blue:#1447a8;--soft:#ffd9d4;--slab:"Alfa Slab One",Rockwell,"Roboto Slab",serif}
+*{box-sizing:border-box;min-width:0}
+html{height:100%}
+body{margin:0;min-height:100%;color-scheme:dark;background:var(--wine);color:#fff;font:500 17px/1.45 Barlow,"Segoe UI",system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:var(--slab);font-weight:400;line-height:1.08;text-wrap:balance}
+h1{font-size:clamp(42px,11vw,64px)}h2{font-size:clamp(26px,6vw,36px)}h3{font-size:20px}
+button,input,textarea,select{font:inherit;color:inherit}
+button{min-height:46px;padding:8px 18px;border:0;border-radius:10px;background:#7a1022;color:#fff;font-weight:700;cursor:pointer;touch-action:manipulation}
+button:hover{filter:brightness(1.1)}
+button:disabled{opacity:.45;cursor:default}
+button.go{background:#fff;color:#7d0c1d;min-height:56px;font-size:19px}
+button.txt{background:none;text-decoration:underline;text-underline-offset:4px;font-weight:600;padding-inline:8px}
+:focus-visible{outline:3px solid #8fc1ff;outline-offset:2px}
+input,textarea{width:100%;min-height:48px;padding:10px 14px;border:2px solid #fff;border-radius:10px;background:#fff;color:var(--ink)}
+input::placeholder,textarea::placeholder{color:#7b5f64}
+[hidden]{display:none!important}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>.grow{flex:1 1 160px}
+.stackv{display:grid;gap:16px;align-content:start}
+.muted{color:var(--soft)}.small{font-size:15px}
+
+main{flex:1 0 auto;display:grid}
+.view{display:grid;grid-template-columns:minmax(0,1fr)}
+.cloth{background-color:var(--red);background-image:linear-gradient(90deg,#33030b59 50%,#0000 50%),linear-gradient(#33030b59 50%,#0000 50%);background-size:64px 64px;background-position:center;display:grid;place-items:center;padding:22px 16px;overflow:hidden;position:relative}
+.panel{padding:22px max(16px,4vw) 28px;width:100%;max-width:640px;margin-inline:auto}
+#clock{background:var(--deep);text-align:center;padding:8px 16px;font-weight:600;font-variant-numeric:tabular-nums}
+
+/* podmetač */
+.coaster{position:relative;width:min(100%,430px,58vh);min-width:min(100%,300px);aspect-ratio:1;container-type:inline-size;color:var(--ink);animation:land .38s cubic-bezier(.2,1.2,.4,1)}
+.coaster>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.face{position:absolute;inset:17%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2.6cqi}
+.face b{font:400 6.6cqi/1.05 var(--slab);color:var(--c);overflow-wrap:anywhere}
+.face p{font-size:clamp(14.5px,4.75cqi,21px);line-height:1.24;font-weight:600;text-wrap:balance}
+.face p.long{font-size:clamp(13.5px,4.2cqi,18px)}
+.face i{font-style:normal;font-weight:700;font-size:clamp(14px,4cqi,17px);color:var(--c)}
+@keyframes land{from{transform:translateY(-40px) rotate(-14deg) scale(1.12);opacity:0}}
+
+/* igrači */
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+.chips button{overflow-wrap:anywhere;line-height:1.15;min-height:52px;padding:8px}
+.chips button[aria-pressed=true],.chips button.on{background:#fff;color:#7d0c1d}
+.chips small{display:block;font-weight:600;font-size:13px}
+#rules{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#rules li{background:var(--deep);border-radius:8px;padding:8px 12px;display:flex;gap:12px;justify-content:space-between;font-size:15px}
+#rules span{white-space:nowrap;color:var(--soft)}
+
+/* postava */
+#roster{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#roster li{display:flex;align-items:center;gap:8px;background:#650a1a;border-radius:10px;padding:4px 4px 4px 14px;font-weight:700}
+#roster li>span{flex:1;overflow-wrap:anywhere}
+#roster button{padding:6px 12px;font-size:15px}
+#roster button[aria-pressed=true]{background:#cfe2ff;color:#0d357f}
+.levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.levels button{line-height:1.15;padding:8px 6px;min-height:58px}
+.levels button[aria-pressed=true]{background:#fff;color:#7d0c1d}
+.hero svg{width:min(100%,400px,46vh);height:auto;display:block}
+#customs{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#customs li{display:flex;align-items:center;gap:8px;font-size:15px}#customs li span{flex:1;overflow-wrap:anywhere}
+
+/* čep */
+#bottle{width:auto;height:min(46vh,380px);overflow:visible;transform-origin:50% 100%}
+.run #bottle{animation:shake var(--sp,.4s) linear infinite}
+@keyframes shake{25%{transform:rotate(-3deg)}75%{transform:rotate(3deg)}}
+.pop #cork{animation:fly .7s ease-out forwards}
+@keyframes fly{to{transform:translate(70px,-420px) rotate(500deg)}}
+#foam{opacity:0}.pop #foam{opacity:1;animation:foam .5s ease-out}
+@keyframes foam{from{transform:translateY(60px)}}
+
+/* prst */
+#pad{min-height:min(60vh,540px);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+#pad p{background:var(--deep);padding:14px 20px;border-radius:12px;max-width:320px;text-align:center;font-weight:600;pointer-events:none;position:relative;z-index:1}
+.fin{position:absolute;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;background:var(--card);border:14px solid var(--f);pointer-events:none;transition:transform .3s,opacity .3s}
+.fin.win{transform:scale(1.7)}.fin.lose{opacity:.12}
+
+/* tablica */
+#table{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+#table li{display:grid;gap:6px;border-bottom:1px solid #8a2536;padding-bottom:14px}
+#table .top{display:flex;align-items:baseline;gap:10px}
+#table .top strong{flex:1;font-size:19px;overflow-wrap:anywhere}
+#table .num{font:400 26px/1 var(--slab)}
+.bar{height:12px;background:var(--deep);border-radius:6px}.bar div{height:100%;background:#fff;border-radius:6px}
+#table .row button{padding:6px 14px;min-height:44px;font-size:15px}
+#table .w{background:#cfe2ff;color:#0d357f}
+
+nav{position:sticky;bottom:0;z-index:5;background:var(--deep);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:0 max(4px,calc(50vw - 340px))}
+nav button{background:none;border-radius:0;padding:4px 2px;min-height:58px;font-size:15px;border-top:4px solid #0000;color:var(--soft)}
+nav button[aria-current=page]{color:#fff;border-color:#fff}
+
+dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);padding:26px 22px;width:min(440px,calc(100vw - 32px));max-height:86vh;overflow:auto}
+dialog::backdrop{background:#1b0106d9}
+dialog button{background:#7d0c1d}dialog button.go{background:var(--blue);color:#fff}
+dialog button.txt{background:none;color:var(--ink)}
+dialog .muted{color:#6d474e}
+#secret{background:var(--blue);color:#fff;width:100%;min-height:150px;font-size:18px;line-height:1.35;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+#report{margin:0;padding:0;list-style:none;display:grid;gap:10px}#report b{display:block;font:400 18px/1.2 var(--slab);color:var(--blue)}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#fff;color:var(--ink);font-weight:700;padding:10px 18px;border-radius:10px;z-index:9;max-width:calc(100vw - 32px);width:max-content}
+
+@media(min-width:700px){
+ .view.two{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
+ .two .panel{align-self:center;max-width:520px}
+ .cloth{padding:32px}
+ .levels button{font-size:16px}
+}
+@media(max-width:699px){.two .cloth{align-content:center}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="clock" hidden></div>
+<main>
+
+<section class="view two" id="v-setup">
+  <div class="cloth hero">
+    <svg viewBox="0 0 400 400" role="img" aria-label="Krigla piva na podmetaču">
+      <defs><linearGradient id="beer" x1="0" x2="1"><stop offset="0" stop-color="#ffc83d"/><stop offset="1" stop-color="#e58a00"/></linearGradient><clipPath id="mug"><path d="M112 96h150l-9 228q-1 14-15 14H136q-14 0-15-14z"/></clipPath></defs>
+      <ellipse cx="206" cy="338" rx="186" ry="50" fill="#1f0207" opacity=".5"/>
+      <ellipse cx="200" cy="328" rx="182" ry="48" fill="#cdbfae"/><ellipse cx="200" cy="320" rx="182" ry="48" fill="#fffdf8"/><ellipse cx="200" cy="320" rx="164" ry="41" fill="none" stroke="#1447a8" stroke-width="13"/>
+      <path d="M198 340l150-18q-16 26-78 34z" fill="#1f0207" opacity=".22"/>
+      <path d="M258 140h34q42 0 40 46l-3 48q-3 44-46 44h-30" fill="none" stroke="#f4e3dd" stroke-width="22"/><path d="M258 140h34q42 0 40 46l-3 48q-3 44-46 44h-30" fill="none" stroke="#fff" stroke-width="6" transform="translate(-3 -5)"/>
+      <g clip-path="url(#mug)"><rect x="100" y="90" width="170" height="260" fill="url(#beer)"/><path d="M226 90h50v260h-60z" fill="#b85f00" opacity=".35"/><path d="M136 150h16l6 170h-14z" fill="#fff" opacity=".55"/><path d="M184 150v176M214 150l-3 176" stroke="#fff" stroke-width="5" opacity=".28"/><rect x="100" y="322" width="170" height="20" fill="#fff" opacity=".45"/>
+      <g fill="#fff" opacity=".75"><circle cx="170" cy="280" r="4"/><circle cx="198" cy="236" r="5"/><circle cx="228" cy="292" r="3"/><circle cx="172" cy="200" r="3"/><circle cx="236" cy="206" r="4"/></g></g>
+      <path d="M104 134q-18-4-16-28 2-22 24-24 6-30 38-28 14-24 42-14 30-14 46 12 36-2 38 28 16 8 10 30-6 22-26 22-4 12-16 12t-16-12q-14 8-26 2-2 34-16 34t-15-36q-12 8-28 0-20 12-39 2z" fill="#fff"/>
+      <path d="M104 134q-18-4-16-28 14 14 34 12 20 14 44 2 26 14 48 0 26 12 44-4 18 0 28-8-4 24-26 24-4 12-16 12t-16-12q-14 8-26 2-2 34-16 34t-15-36q-12 8-28 0-20 12-39 2z" fill="#f0dccb"/>
+    </svg>
+  </div>
+  <div class="panel stackv">
+    <h1>Podmetač</h1>
+    <p>Jedan mobitel, cijela ekipa. Upiši tko sjedi za stolom.</p>
+    <form class="row" id="addf"><input class="grow" style="flex-basis:150px;width:0" id="pname" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="Ime ili nadimak" aria-label="Ime igrača"><button>Dodaj</button></form>
+    <ul id="roster"></ul>
+    <div class="stackv" style="gap:8px"><h3 id="lvh">Koliko smije boljeti?</h3><div class="levels" id="levels" role="group" aria-labelledby="lvh"></div><p class="small muted" id="lvd"></p></div>
+    <button class="go" id="start"></button>
+    <details id="own"><summary style="min-height:44px;padding:10px 0;cursor:pointer;font-weight:700">Dodaj interne fore ekipe</summary>
+      <form class="stackv" id="ownf" style="gap:10px"><textarea id="owntxt" rows="3" maxlength="140" placeholder="Npr. Tko prvi spomene more 2019., pije." aria-label="Tekst podmetača"></textarea><button>Ubaci u špil</button></form>
+      <ul id="customs" style="margin-top:12px"></ul></details>
+    <p class="small muted">Za punoljetne. Gutljaj je gutljaj, a ne čaša. Tko ne pije alkohol, igra ravnopravno sa sokom, a svatko smije preskočiti što god želi.</p>
+  </div>
+</section>
+
+<section class="view two" id="v-cards" hidden>
+  <div class="cloth"><div id="cslot" style="display:contents"></div></div>
+  <div class="panel stackv">
+    <ul id="rules"></ul>
+    <div id="hitwrap" class="stackv" style="gap:10px"><h3>Tko pije?</h3><div class="chips" id="hits"></div></div>
+    <button class="go" id="next">Sljedeći podmetač</button>
+    <div class="row" style="justify-content:space-between"><button class="txt" id="undo">Vrati prethodni</button><span class="muted small" id="count"></span></div>
+  </div>
+</section>
+
+<section class="view two" id="v-cork" hidden>
+  <div class="cloth" id="stage">
+    <svg id="bottle" viewBox="0 0 160 420" role="img" aria-label="Boca šampanjca pod pritiskom">
+      <ellipse cx="86" cy="410" rx="78" ry="12" fill="#1f0207" opacity=".5"/>
+      <g id="foam" fill="#fff"><path d="M56 96q-26-10-20-36 4-22 22-20 0-30 24-28 24-2 24 28 20 0 20 22 2 26-22 34-6 44-22 44T56 96z"/><circle cx="24" cy="22" r="8"/><circle cx="132" cy="14" r="10"/><circle cx="146" cy="52" r="6"/></g>
+      <g id="cork"><path d="M62 58V34q0-4-3-8-3-14 21-14t21 14q-3 4-3 8v24z" fill="#d9a56a"/><path d="M84 12q18 1 17 14-3 4-3 8v24H86z" fill="#a8723a"/></g>
+      <path d="M62 54h36v72q0 26 22 50 20 22 20 54v160q0 18-18 18H38q-18 0-18-18V230q0-32 20-54 22-24 22-50z" fill="#14563f"/>
+      <path d="M86 54h12v72q0 26 22 50 20 22 20 54v160q0 18-18 18h-16q14-4 14-22V236q0-32-14-54-20-26-20-52z" fill="#0b3527"/>
+      <path d="M36 226q2-22 14-34l8 6q-10 14-12 32v36H36z" fill="#fff" opacity=".35"/>
+      <path d="M60 54h40v52l-20 14-20-14z" fill="#fff"/><path d="M84 54h16v52l-16 11z" fill="#d9d0cd"/>
+      <path d="M20 262h120v84H20z" fill="#fffdf8"/><path d="M20 270h120M20 338h120" stroke="#b0162b" stroke-width="4"/><text x="80" y="315" text-anchor="middle" font-family="Alfa Slab One,serif" font-size="34" fill="#b0162b">ČEP</text>
+    </svg>
+  </div>
+  <div class="panel stackv">
+    <h2 id="topic"></h2>
+    <p id="corkmsg" aria-live="polite"></p>
+    <button class="go" id="shake">Protresi bocu</button>
+    <button id="newtopic">Druga tema</button>
+    <div class="chips" id="corkwho" hidden></div>
+  </div>
+</section>
+
+<section class="view" id="v-finger" hidden style="grid-template-rows:1fr auto">
+  <div class="cloth" id="pad"><p id="padmsg"></p></div>
+  <div class="panel row" style="padding-block:16px"><span class="grow small muted">iPhone prepoznaje najviše pet prstiju odjednom. Ako vas je više, neka mobitel izvuče ime.</span><button id="draw">Izvuci ime</button></div>
+</section>
+
+<section class="view" id="v-missions" hidden>
+  <div class="panel stackv">
+    <h2>Tajne misije</h2>
+    <p>Svatko ima zadatak koji odrađuje tijekom večeri, a da ga nitko ne provali. Uspije li, dijeli 3 gutljaja. Ako ga provale, pije 2.</p>
+    <div class="chips" id="agents"></div>
+    <p class="small muted">Tapni svoje ime kad nitko ne gleda.</p>
+  </div>
+</section>
+
+<section class="view" id="v-table" hidden>
+  <div class="panel stackv">
+    <h2>Stanje za stolom</h2>
+    <ul id="table"></ul>
+    <button class="go" id="finish">Zapisnik večeri</button>
+    <div class="row"><button class="grow" id="toSetup">Ekipa i postavke</button><button class="grow" id="reset">Nova večer</button></div>
+  </div>
+</section>
+</main>
+
+<nav id="nav" hidden aria-label="Igre"></nav>
+<div id="toast" role="status" hidden></div>
+
+<dialog id="dm"><div class="stackv"><h2 id="dmname"></h2><button id="secret"></button>
+  <div class="row"><button class="grow go" id="mok">Uspjelo</button><button class="grow" id="mbad">Provaljeno</button></div>
+  <div class="row"><button class="txt" id="mnew">Daj drugu misiju</button><button class="txt" id="mclose" style="margin-left:auto">Zatvori</button></div></div></dialog>
+<dialog id="dg"><div class="stackv"><h2>Tko pije 3?</h2><p class="muted">Misija je uspjela. Pokaži žrtvu.</p><div class="chips" id="givewho"></div></div></dialog>
+<dialog id="dr"><div class="stackv"><h2>Zapisnik večeri</h2><ul id="report"></ul><p><strong>Tko je pio, ne vozi.</strong> Taksi, noge ili kauč. Javite se u grupu kad stignete doma.</p><div class="row"><button class="grow go" id="copy">Kopiraj za grupu</button><button class="grow" id="rclose">Zatvori</button></div></div></dialog>
+<dialog id="dn"><div class="stackv"><h1 id="nyh"></h1><p>Svi nazdravljaju i gledaju se u oči. Zatim svatko kaže osobi slijeva jednu stvar koju želi ponoviti s njom u novoj godini.</p><button class="go" id="nyclose">Živjeli!</button></div></dialog>
+
+<script>
+{
+/* ---------- sadržaj ---------- */
+const TYPES={
+ ikad:['Tko je ikad','#1447a8'],prst:['Prstom na tri','#b0162b'],izazov:['Izazov','#b0162b'],dvoboj:['Dvoboj','#23090e'],
+ lanac:['Lanac','#1447a8'],pravilo:['Novo pravilo','#23090e'],istina:['Istina','#1447a8'],sud:['Narodni sud','#b0162b'],
+ nova:['Novogodišnji','#b0162b'],svoj:['Naša fora','#23090e'],voda:['Voda','#1447a8']};
+const LEVELS=[['Obiteljski ručak','Bezazleno. Može i pred tetom.'],['Kafić','Malo neugodno, puno smiješno.'],['Zadnja runda','Bivši, poruke i istine koje sutra poričete.']];
+// [vrsta, razina, gutljaji, tekst, kratko pravilo]; {B} = nasumični drugi igrač
+const CARDS=[
+['ikad',1,1,'Pije svatko tko je ikad zaspao u javnom prijevozu i završio na krivoj stanici.'],
+['ikad',1,1,'Pije svatko tko je ikad rekao „evo me za pet minuta” iz kreveta.'],
+['ikad',1,1,'Pije svatko tko je ikad mahnuo osobi koja nije mahala njemu.'],
+['ikad',1,1,'Pije svatko tko je ikad glumio da ne vidi poznanika u dućanu.'],
+['ikad',1,2,'Pije svatko tko je ikad slomio nešto tuđe i šutio o tome.'],
+['ikad',1,1,'Pije svatko tko je ikad rekao „vidio sam poruku, zaboravio odgovoriti”.'],
+['ikad',1,1,'Pije svatko tko je ikad jeo burek nakon tri ujutro.'],
+['ikad',1,1,'Pije svatko tko još duguje novac nekome za ovim stolom.'],
+['ikad',2,2,'Pije svatko tko je ikad poslao poruku o nekome baš toj osobi.'],
+['ikad',2,2,'Pije svatko tko je ikad izašao „samo na jednu” i vratio se u zoru.'],
+['ikad',2,2,'Pije svatko tko je ikad lagao šefu ili profesoru da je bolestan.'],
+['ikad',2,2,'Pije svatko tko je ikad izgubio mobitel, ključeve ili novčanik u izlasku.'],
+['ikad',2,1,'Pije svatko tko je ikad plakao u klupskom WC-u.'],
+['ikad',2,2,'Pije svatko tko je ikad izbačen iz kafića ili kluba.'],
+['ikad',2,1,'Pije svatko tko je ikad pjevao cajke iz petnih žila, a sutra to poricao.'],
+['ikad',3,2,'Pije svatko tko je ikad pisao bivšoj osobi nakon ponoći.'],
+['ikad',3,2,'Pije svatko tko je ikad ljubio nekoga čije ime nije znao.'],
+['ikad',3,3,'Pije svatko tko je ikad ljubio nekoga iz ove prostorije.'],
+['ikad',3,2,'Pije svatko tko je ikad stalkao bivšeg svoje simpatije.'],
+['ikad',3,2,'Pije svatko tko je ikad ghostao osobu s kojom je bio na spoju.'],
+
+['prst',1,2,'Tko bi prvi umro u horor filmu? Na tri svi pokazuju. Tko skupi najviše prstiju, pije.'],
+['prst',1,2,'Tko će prvi zaspati večeras? Na tri svi pokazuju.'],
+['prst',1,2,'Tko uvijek kasni? Na tri svi pokazuju.'],
+['prst',1,2,'Tko bi se izgubio s uključenim Google Mapsom? Na tri svi pokazuju.'],
+['prst',1,2,'Tko bi preživio zombije samo zato što ih je nagovorio na kavu? Na tri svi pokazuju.'],
+['prst',2,2,'Tko će se sutra najviše sramiti? Na tri svi pokazuju.'],
+['prst',2,2,'Tko će se prvi oženiti ili udati, a zadnji javiti ekipi? Na tri svi pokazuju.'],
+['prst',2,2,'Tko najgore vozi? Na tri svi pokazuju.'],
+['prst',2,2,'Tko bi prvi pokleknuo na policijskom ispitivanju i sve nas izdao? Na tri svi pokazuju.'],
+['prst',2,2,'Tko najviše priča, a najmanje kaže? Na tri svi pokazuju.'],
+['prst',3,2,'Tko ima najgori ukus u ljubavi? Na tri svi pokazuju.'],
+['prst',3,2,'Tko će večeras prvi poslati poruku koju ne bi smio? Na tri svi pokazuju.'],
+['prst',3,3,'Tko skriva najveću tajnu? Na tri svi pokazuju. Pobjednik pije ili prizna.'],
+
+['izazov',1,2,'Govori kao prognostičar o raspoloženju za stolom, 20 sekundi. Bez izvedbe piješ.'],
+['izazov',1,2,'Drži zdravicu dostojnu svadbe s 400 uzvanika. Posvećena je stolici na kojoj sjediš.'],
+['izazov',1,2,'Imitiraj nekoga za stolom bez riječi. Ako ekipa ne pogodi iz tri pokušaja, piješ.'],
+['izazov',1,2,'Nabroji pet hrvatskih otoka na C, K ili V u deset sekundi ili piješ.'],
+['izazov',1,2,'Pjevaj refren po izboru ekipe, ali kao da je to državna himna.'],
+['izazov',1,2,'Reci abecedu unatrag od H do A. Jedna greška i piješ.'],
+['izazov',1,1,'Do svog sljedećeg reda držiš čašu isključivo slabijom rukom. Svaki prekršaj je gutljaj.'],
+['izazov',2,2,'Pokaži zadnju fotografiju iz galerije i objasni je ozbiljnim glasom, ili piješ.'],
+['izazov',2,2,'Prodaj ekipi upaljač, salvetu ili kikiriki kao da si na Shark Tanku. Neuspješan pitch se zalijeva.'],
+['izazov',2,2,'Pročitaj zadnju glasovnu ili tekstualnu poruku koju ti je poslala mama. Naglas, dramski.'],
+['izazov',2,2,'Pusti ekipi pjesmu koju potajno slušaš. Ako itko zakoluta očima, piješ.'],
+['izazov',2,2,'Nasmij osobu {B} u 20 sekundi bez dodirivanja. Ako ne uspije, piješ ti.'],
+['izazov',3,3,'Ekipa ti bira jednu riječ. Pošalji je zadnjoj osobi iz poruka bez objašnjenja, ili piješ.'],
+['izazov',3,3,'Pročitaj zadnje tri stvari iz povijesti pretraživanja ili piješ.'],
+['izazov',3,2,'Osoba {B} ti piše opis za dating profil. Pročitaj ga naglas kao da ga misliš objaviti.'],
+['izazov',3,3,'Pokaži svoju najgoru fotografiju iz izlaska ili piješ.'],
+
+['dvoboj',1,2,'Ti i {B}: tko prvi trepne, pije.'],
+['dvoboj',1,2,'Ti i {B}: kamen, škare, papir na dvije pobjede. Tko izgubi, pije.'],
+['dvoboj',1,2,'Ti i {B}: naizmjence govorite marke piva. Tko stane ili ponovi, pije.'],
+['dvoboj',1,2,'Ti i {B}: tko duže drži notu. Kraći dah pije.'],
+['dvoboj',2,2,'Ti i {B}: razgovarate samo pitanjima. Tko prvi izgovori tvrdnju, pije.'],
+['dvoboj',2,2,'Ti i {B}: istovremeno pokažite postotak baterije. Manji pije.'],
+['dvoboj',2,2,'Ti i {B}: naizmjence jedno drugome dajete lažne komplimente. Tko se prvi nasmije, pije.'],
+['dvoboj',2,3,'Ti i {B}: obaranje ruku slabijom rukom. Gubitnik pije.'],
+['dvoboj',3,2,'Ti i {B}: ekipa glasa tko ima goru ljubavnu povijest. Pobjednik pije, čestitamo.'],
+['dvoboj',3,3,'Ti i {B}: svatko kaže jednu tajnu o sebi. Ekipa glasa koja je slabija, i ta pije.'],
+
+['lanac',1,2,'Kvartovi ili sela u krugu od 50 km. Ide u krug, tko stane pije.'],
+['lanac',1,2,'Stvari koje svaka baka ima u vitrini. Ide u krug, tko stane pije.'],
+['lanac',1,2,'Reci riječ, sljedeći kaže riječ na njezino zadnje slovo. Tko stane, pije.'],
+['lanac',1,2,'Brojite do 21. Umjesto brojeva sa sedam i višekratnika kažete „živjeli”. Tko pogriješi, pije.'],
+['lanac',1,2,'Vrste rakije. Ide u krug, tko stane pije.'],
+['lanac',2,2,'Izgovori za kašnjenje na posao. Ide u krug, tko ponovi ili stane pije.'],
+['lanac',2,2,'Rečenice koje se čuju samo na hrvatskoj svadbi. Ide u krug, tko stane pije.'],
+['lanac',2,2,'Pričate priču, svatko dodaje jednu riječ. Tko upropasti rečenicu, pije.'],
+['lanac',3,2,'Najgore stvari za reći na prvom spoju. Ide u krug, tko stane pije.'],
+['lanac',3,2,'Razlozi za prekid u tri riječi. Ide u krug, tko stane pije.'],
+
+['pravilo',1,1,'Zabranjena je riječ „ne”. Tko je izgovori, pije.','Zabranjena riječ „ne”'],
+['pravilo',1,1,'Nitko ne smije nikoga zvati imenom. Tko pogriješi, pije.','Bez imena'],
+['pravilo',1,1,'Prije svakog gutljaja treba kucnuti čašom o stol.','Kucni prije gutljaja'],
+['pravilo',1,1,'Postaješ gospodar palca. Kad staviš palac na stol, zadnji koji to ponovi pije.','Gospodar palca'],
+['pravilo',2,1,'Zabranjeno je dirati vlastiti mobitel. Ovaj na stolu se ne računa.','Bez mobitela'],
+['pravilo',2,1,'Tko opsuje, pije. Da, i to se računa.','Bez psovanja'],
+['pravilo',2,1,'Izmisli pravilo. Vrijedi za sve, osim ako ga zaboraviš i ti.','Izmišljeno pravilo'],
+['pravilo',2,1,'Ti i {B} ste povezani. Kad jedno pije, pije i drugo.','Povezani'],
+['pravilo',2,1,'Postaješ majstor pitanja. Tko ti odgovori na bilo koje pitanje, pije.','Majstor pitanja'],
+['pravilo',3,1,'Sve što kažete mora zvučati kao flert. Tko zvuči normalno, pije.','Sve je flert'],
+
+['istina',1,2,'Koja ti je najgluplja stvar na koju si dao ili dala novac ove godine? Odgovori ili pij.'],
+['istina',1,2,'Koju laž o sebi najčešće govoriš? Odgovori ili pij.'],
+['istina',1,2,'Da sutra moraš zamijeniti život s nekim za stolom, s kim i zašto? Odgovori ili pij.'],
+['istina',2,2,'Koga za stolom bi zvao ili zvala u pomoć u tri ujutro, a koga nikako? Odgovori ili pij.'],
+['istina',2,2,'Koji je tvoj prvi dojam o osobi {B}? Iskreno ili pij.'],
+['istina',2,2,'Što svi u ekipi misle da voliš, a zapravo ne podnosiš? Odgovori ili pij.'],
+['istina',2,2,'Koja je najgora stvar koju si napravio ili napravila pod utjecajem? Odgovori ili pij.'],
+['istina',3,3,'Tko ti je zadnji slomio srce ili ego? Odgovori ili pij.'],
+['istina',3,3,'Kome bi iz poruka najradije obrisao ili obrisala razgovor? Odgovori ili pij.'],
+['istina',3,3,'Što si zamjerio ili zamjerila nekome za ovim stolom, a nikad nisi rekao ili rekla? Odgovori ili pij.'],
+['istina',3,3,'Ocijeni zadnji poljubac od jedan do deset i obrazloži. Ili pij.'],
+
+['sud',1,2,'Optuži nekoga za najgori zločin protiv ekipe. Ima 15 sekundi za obranu, a onda glasate: optuženi ili ti.'],
+['sud',1,2,'Ananas na pizzi: za ili protiv? Glasajte rukama. Manjina pije.'],
+['sud',1,2,'More ili planine? Glasajte rukama. Manjina pije.'],
+['sud',2,2,'Bolje je biti prerano ili prekasno na tulumu? Glasajte. Manjina pije.'],
+['sud',2,2,'Reci kontroverzno mišljenje. Ako se većina slaže, piješ ti. Ako ne, piju oni koji se slažu.'],
+['sud',2,2,'Reci dvije istine i jednu laž o sebi. Tko krivo pogodi, pije. Ako svi pogode, piješ ti.'],
+['sud',3,2,'Može li se ostati prijatelj s bivšom osobom? Glasajte. Manjina pije i obrazlaže.'],
+['sud',3,3,'Ekipa ti postavlja jedno pitanje na koje odgovaraš samo s da ili ne. Možeš šutjeti, ali onda piješ.'],
+
+['nova',1,2,'Reci novogodišnju odluku. Ekipa glasa hoće li preživjeti siječanj. Ako kažu ne, piješ.'],
+['nova',1,2,'Najbolji trenutak ekipe ove godine? Svatko kaže svoj. Tko ponovi tuđi, pije.'],
+['nova',1,1,'Pije svatko tko je lanjsku odluku prekršio prije Tri kralja.'],
+['nova',2,2,'Predvidi jednu stvar za osobu {B} u novoj godini. Ako se {B} slaže, piješ ti.'],
+['nova',2,2,'Pije svatko tko je ove godine rekao „od ponedjeljka”.'],
+['nova',2,2,'Tko će prvi prekršiti novogodišnju odluku? Na tri svi pokazuju.'],
+['nova',3,3,'Koga ili što ostavljaš u staroj godini? Odgovori ili pij.']
+];
+const TOPICS=['Marke piva','Stvari u bakinoj torbi','Hrvatski otoci','Izgovori za neodlazak na trening','Pjesme koje svi znaju pijani','Stvari koje kupiš na benzinskoj u tri ujutro','Preljevi za pizzu','Razlozi zašto kasniš','Hrvatski pjevači i pjevačice','Stvari koje se ne govore punici','Vrste sira','Gradovi u kojima je netko od vas bio','Vrste kolača za Božić','Marke auta','Što nosiš na plažu','Imena pasa','Filmovi s nastavkom','Riječi za „pijan”','Stvari koje su plave','Jela s roštilja','Stvari koje uvijek nestanu','Nogometaši','Najgori pokloni','Životinje na slovo K','Crtići iz djetinjstva','Što mama kaže kad izlaziš','Kokteli','Zanimanja koja nitko ne razumije','Stvari u studentskoj sobi','Države s crvenom bojom na zastavi','Rečenice konobara','Razlozi za još jednu rundu'];
+const MISSIONS=['Navedi nekoga da kaže „ozbiljno?” tri puta.','Zamijeni čašu s nekim, a da ne primijeti.','Uvjeri dvoje ljudi da si nekad trenirao ili trenirala curling.','Navedi nekoga da ti donese piće bez da ga izravno pitaš.','U razgovor tri puta ubaci riječ „veterinar”.','Neka netko zapjeva zato što ti pjevušiš.','Skupi pet tuđih čepova, salveta ili podmetača.','Navedi nekoga da ustane i pokaže plesni pokret.','Svaki put kad se netko nasmije, dodirni nos. Izdrži pola sata.','Navedi dvoje ljudi da se posvađaju oko hrane.','Pohvali istoj osobi tri različite stvari u deset minuta.','Neka netko ispriča priču koju su svi već čuli.','Navedi nekoga da provjeri vremensku prognozu.','Fotografiraj se s troje ljudi, a da ne pitaju zašto.','Neka netko drugi predloži pizzu ili burek.','Pet puta potvrdi tuđu rečenicu s „to je moj djed uvijek govorio”.','Navedi nekoga da pokaže fotografiju svog ljubimca ili auta.','Sjedni na tri različita mjesta, a da nitko ne komentira.','Navedi nekoga da ti objasni nešto što već savršeno znaš.','Neka netko kaže „kad smo bili klinci”.','Uvjeri nekoga da je danas krivi dan u tjednu.','Navedi nekoga da kaže „dobro, još jednu”.','Kopiraj držanje tijela jedne osobe deset minuta.','Ubaci izmišljenu poslovicu i neka netko klimne.','Navedi troje ljudi da nazdrave nečem potpuno glupom.','Nadjeni nekome novi nadimak koji će upotrijebiti još netko.'];
+const TABS=[['cards','Karte'],['cork','Čep'],['finger','Prst'],['missions','Misije'],['table','Tablica']];
+
+/* ---------- stanje ---------- */
+const $=i=>document.getElementById(i),KEY='podmetac-v1',WATER=8;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const rnd=n=>Math.floor(Math.random()*n),pick=a=>a[rnd(a.length)];
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+const sipw=n=>n+(n%10===1&&n%100!==11?' gutljaj':' gutljaja');
+const blank=()=>({players:[],level:2,on:false,view:'setup',turn:-1,deck:[],card:null,rules:[],n:0,custom:[],used:[],ny:0,pid:1});
+let S=blank(),undo=[];
+const store={get(){try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}},set(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}};
+const P=id=>S.players.find(p=>p.id===id);
+const drink=(p,n)=>{p.sips=Math.max(0,p.sips+n);p.since=Math.max(0,p.since+n)};
+let tt;const toast=m=>{$('toast').textContent=m;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,2600)};
+const buzz=p=>{try{navigator.vibrate?.(p)}catch{}};
+const festive=()=>{const d=new Date();return d.getMonth()===11&&d.getDate()>=30||d.getMonth()===0&&d.getDate()===1};
+
+/* ---------- špil ---------- */
+const cardOf=k=>k[0]==='c'?(c=>c&&['svoj',1,2,c.t])(S.custom.find(c=>'c'+c.id===k)):CARDS[k];
+const fits=c=>c&&c[1]<=S.level&&(c[0]!=='nova'||festive());
+function fill(){S.deck=shuffle([...CARDS.map((c,i)=>String(i)).filter(k=>fits(CARDS[k])),...S.custom.map(c=>'c'+c.id)])}
+function next(){
+  if(S.players.length<2)return show('setup');
+  undo.push(JSON.stringify(S));if(undo.length>30)undo.shift();
+  if(S.card?.k==='voda')S.card.who.map(P).forEach(p=>{if(p){p.since=0;p.water++}});
+  const dry=S.players.filter(p=>!p.na&&p.since>=WATER);
+  if(dry.length){S.card={k:'voda',who:dry.map(p=>p.id)};return save()}
+  S.rules.forEach(r=>r.left--);S.rules=S.rules.filter(r=>r.left>0);
+  let c,k;for(let i=0;i<400&&!fits(c);i++){if(!S.deck.length)fill();k=S.deck.pop();c=cardOf(k)}
+  S.turn=(S.turn+1)%S.players.length;S.n++;
+  const a=S.players[S.turn],b=pick(S.players.filter(p=>p!==a));
+  S.card={k,type:c[0],s:c[2],t:c[0]==='svoj'?c[3]:c[3].replaceAll('{B}',b.name),a:a.name,hit:[]};
+  if(c[0]==='pravilo')S.rules.push({t:c[4]+(/Gospodar|Majstor|Izmiš/.test(c[4])?': '+a.name:/Povezani/.test(c[4])?': '+a.name+' i '+b.name:''),left:S.players.length*2+1});
+  save();
+}
+function coaster(type,head,text,foot){
+  const [name,c]=TYPES[type],reps=name.length>11?3:name.length>7?4:5;
+  const ring=Array(reps).fill(esc(name)).join('  •  ')+'  •  ';
+  return `<div class="coaster" style="--c:${c}"><svg viewBox="0 0 400 400" aria-hidden="true"><defs><path id="ringp" d="M200 200m-163 0a163 163 0 1 1 326 0a163 163 0 1 1-326 0"/></defs>
+  <circle cx="207" cy="212" r="196" fill="#1f0207" opacity=".45"/><circle cx="200" cy="204" r="196" fill="#c9baa9"/><circle cx="200" cy="200" r="196" fill="#fffdf8"/><circle cx="200" cy="200" r="188" fill="${c}"/><circle cx="200" cy="200" r="148" fill="#fffdf8"/><circle cx="200" cy="200" r="141" fill="none" stroke="${c}" stroke-width="2"/>
+  <path d="M236 88a96 96 0 1 1-86 6" fill="none" stroke="#c98a2b" stroke-width="7" opacity=".13" stroke-linecap="round"/>
+  <text fill="#fff" font-family="Alfa Slab One,Rockwell,serif" font-size="23" xml:space="preserve"><textPath href="#ringp" textLength="1016" lengthAdjust="spacing">${ring}</textPath></text></svg>
+  <div class="face" aria-live="polite"><b>${esc(head)}</b><p class="${text.length>95?'long':''}">${esc(text)}</p><i>${esc(foot)}</i></div></div>`;
+}
+
+/* ---------- prikaz ---------- */
+let lastCard='';
+function draw(){
+  const w=S.card?.k==='voda',c=S.card;
+  $('v-setup').hidden=S.view!=='setup';TABS.forEach(([v])=>$('v-'+v).hidden=S.view!==v);
+  $('nav').hidden=!S.on||S.view==='setup';
+  $('nav').innerHTML=TABS.map(([v,t])=>`<button data-v="${v}" ${S.view===v?'aria-current="page"':''}>${t}</button>`).join('');
+  // postava
+  $('roster').innerHTML=S.players.map(p=>`<li><span>${esc(p.name)}</span><button data-na="${p.id}" aria-pressed="${p.na}">Bez alkohola</button><button data-rm="${p.id}" aria-label="Makni: ${esc(p.name)}">Makni</button></li>`).join('');
+  $('levels').innerHTML=LEVELS.map((l,i)=>`<button data-l="${i+1}" aria-pressed="${S.level===i+1}">${l[0]}</button>`).join('');
+  $('lvd').textContent=LEVELS[S.level-1][1];
+  const few=2-S.players.length;
+  $('start').disabled=few>0;$('start').textContent=few>0?(few===2?'Trebaju barem dva igrača':'Treba još jedan igrač'):S.on?'Nastavi večer':'Okreni prvi podmetač';
+  $('customs').innerHTML=S.custom.map(c=>`<li><span>${esc(c.t)}</span><button data-cx="${c.id}">Obriši</button></li>`).join('');
+  // karte
+  if(c){
+    const sig=S.n+'|'+c.k+c.a;
+    if(sig!==lastCard){lastCard=sig;$('cslot').innerHTML=w?coaster('voda',c.who.map(P).filter(Boolean).map(p=>p.name).join(', '),'Pauza za čašu vode. Bez nje nema sljedećeg podmetača.','Sutra ćete nam zahvaliti'):coaster(c.type,c.a,c.t,'Vrijedi '+sipw(c.s))}
+    $('hitwrap').hidden=w;$('next').textContent=w?'Voda popijena':'Sljedeći podmetač';
+    if(!w)$('hits').innerHTML=S.players.map(p=>`<button data-hit="${p.id}" aria-pressed="${c.hit.includes(p.id)}">${esc(p.name)}</button>`).join('');
+  }
+  $('rules').innerHTML=S.rules.map(r=>`<li>${esc(r.t)}<span>još ${r.left}</span></li>`).join('');$('rules').hidden=!S.rules.length;
+  $('undo').disabled=!undo.length;$('count').textContent=S.n+'. podmetač';
+  // ostalo
+  const chips=(d,f)=>S.players.map(p=>`<button data-${d}="${p.id}">${esc(p.name)}${f?`<small>${f(p)}</small>`:''}</button>`).join('');
+  $('corkwho').innerHTML=chips('cw');
+  $('agents').innerHTML=chips('ag',p=>p.done?'Uspjelo: '+p.done:'Misija čeka');
+  const max=Math.max(1,...S.players.map(p=>p.sips));
+  $('table').innerHTML=[...S.players].sort((a,b)=>b.sips-a.sips).map(p=>`<li><div class="top"><strong>${esc(p.name)}</strong><span class="num">${p.sips}</span></div><div class="bar"><div style="width:${p.sips/max*100}%"></div></div><div class="row"><button data-m="${p.id}" aria-label="${esc(p.name)}: gutljaj manje">−1</button><button data-p="${p.id}" aria-label="${esc(p.name)}: gutljaj više">+1</button><button class="w" data-w="${p.id}">Čaša vode: ${p.water}</button>${p.na?'<span class="small muted">bez alkohola</span>':''}</div></li>`).join('');
+}
+function save(){store.set();draw()}
+function show(v){if(S.view==='cork'&&v!=='cork')corkStop();S.view=v;save();scrollTo(0,0)}
+const on=(id,attr,fn)=>$(id).addEventListener('click',e=>{const b=e.target.closest(`[data-${attr}]`);if(b)fn(b.dataset[attr],b)});
+
+on('nav','v',show);
+$('addf').addEventListener('submit',e=>{e.preventDefault();
+  for(const n of $('pname').value.split(',').map(s=>s.trim().slice(0,16)).filter(Boolean)){
+    if(S.players.some(p=>p.name.toLowerCase()===n.toLowerCase())){toast(n+' već sjedi za stolom');continue}
+    if(S.players.length>=16){toast('Stol je pun, 16 je dosta');break}
+    S.players.push({id:S.pid++,name:n,na:false,sips:0,since:0,water:0,done:0,caught:0,pops:0,mission:-1});
+  }
+  $('pname').value='';save();$('pname').focus()});
+on('roster','rm',id=>{S.players=S.players.filter(p=>p.id!=id);undo=[];if(S.card?.who&&!S.card.who.some(P))S.card.who=[];save()});
+on('roster','na',id=>{const p=P(+id);p.na=!p.na;save()});
+on('levels','l',l=>{S.level=+l;S.deck=[];save()});
+$('ownf').addEventListener('submit',e=>{e.preventDefault();const t=$('owntxt').value.trim();if(!t)return;
+  const id=Date.now();S.custom.push({id,t});if(S.deck.length)S.deck.splice(rnd(S.deck.length+1),0,'c'+id);$('owntxt').value='';toast('Ubačeno u špil');save()});
+on('customs','cx',id=>{S.custom=S.custom.filter(c=>c.id!=id);save()});
+$('start').addEventListener('click',()=>{S.on=true;S.view='cards';if(!S.card){next();undo=[]}show('cards');try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{}});
+$('next').addEventListener('click',()=>{next();scrollTo({top:0,behavior:'smooth'})});
+$('undo').addEventListener('click',()=>{if(undo.length){const keep=S.custom;S=JSON.parse(undo.pop());S.custom=keep;S.view='cards';save()}});
+on('hits','hit',id=>{id=+id;const h=S.card.hit,i=h.indexOf(id);i<0?h.push(id):h.splice(i,1);drink(P(id),i<0?S.card.s:-S.card.s);buzz(15);save()});
+
+/* ---------- čep ---------- */
+let AC,corkT,tickT,topic=-1;
+const snd=(f,d,type='square',v=.05)=>{try{const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);if(type==='sine')o.frequency.exponentialRampToValueAtTime(60,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(AC.destination);o.start();o.stop(t+d)}catch{}};
+function newTopic(){let t;do t=rnd(TOPICS.length);while(t===topic);topic=t;$('topic').textContent=TOPICS[t]}
+const corkIdle='Reci jedan pojam iz teme i brzo dodaj mobitel dalje. Tko ga drži kad čep odleti, pije 3.';
+function corkStop(){clearTimeout(corkT);clearTimeout(tickT);$('stage').classList.remove('run','pop');$('corkmsg').textContent=corkIdle;$('shake').hidden=$('newtopic').hidden=false;$('shake').textContent='Protresi bocu';$('corkwho').hidden=true}
+$('newtopic').addEventListener('click',newTopic);
+$('shake').addEventListener('click',()=>{
+  corkStop();try{AC??=new(window.AudioContext||webkitAudioContext)();AC.resume()}catch{}
+  const len=12e3+Math.random()*33e3,t0=Date.now();
+  $('stage').classList.add('run');$('shake').hidden=$('newtopic').hidden=true;$('corkmsg').textContent='Pritisak raste. Reci, dodaj, moli se.';
+  // otkucaji namjerno ne odaju kraj
+  const tick=()=>{const x=Math.min(1,(Date.now()-t0)/45e3);$('stage').style.setProperty('--sp',(.42-.26*x)+'s');snd(700+300*x,.05);tickT=setTimeout(tick,620-380*x)};tick();
+  corkT=setTimeout(()=>{clearTimeout(tickT);$('stage').classList.replace('run','pop');snd(900,.25,'sine',.5);buzz([200,80,300]);$('corkmsg').textContent='Puklo! Tko je držao mobitel?';$('corkwho').hidden=false},len)});
+on('corkwho','cw',id=>{const p=P(+id);drink(p,3);p.pops++;corkStop();newTopic();toast(p.name+' pije 3');save()});
+
+/* ---------- prst ---------- */
+const fins=new Map(),FC=['#1447a8','#23090e','#e58a00','#0d7d74','#7b2fa3','#d8447a'];let finT,locked=false,fc=0;
+const padIdle='Svatko stavi prst ovdje i drži. Mobitel bira tko pije.';
+function finWait(){clearTimeout(finT);if(locked)return;$('padmsg').textContent=fins.size===0?padIdle:fins.size===1?'Treba još barem jedan prst.':'Držite…';
+  if(fins.size>1)finT=setTimeout(()=>{locked=true;const w=pick([...fins.keys()]);fins.forEach((el,k)=>el.classList.add(k===w?'win':'lose'));$('padmsg').textContent='Veliki podmetač pije 2!';buzz([80,40,200])},2200)}
+$('pad').addEventListener('pointerdown',e=>{if(locked||fins.has(e.pointerId))return;try{$('pad').setPointerCapture(e.pointerId)}catch{}
+  const el=document.createElement('div');el.className='fin';el.style.setProperty('--f',FC[fc++%FC.length]);fins.set(e.pointerId,el);$('pad').append(el);finMove(e);finWait()});
+function finMove(e){const el=fins.get(e.pointerId);if(!el)return;const r=$('pad').getBoundingClientRect();el.style.left=e.clientX-r.left+'px';el.style.top=e.clientY-r.top+'px'}
+$('pad').addEventListener('pointermove',finMove);
+function finUp(e){const el=fins.get(e.pointerId);if(!el)return;fins.delete(e.pointerId);
+  if(locked){const win=el.classList.contains('win');setTimeout(()=>el.remove(),win?1600:0);if(!fins.size)setTimeout(()=>{locked=false;finWait()},1700)}else{el.remove();finWait()}}
+for(const t of['pointerup','pointercancel'])$('pad').addEventListener(t,finUp);
+$('pad').addEventListener('contextmenu',e=>e.preventDefault());
+$('draw').addEventListener('click',()=>{const p=pick(S.players);drink(p,2);$('padmsg').textContent=p.name+' pije 2!';buzz(80);save()});
+
+/* ---------- misije ---------- */
+let agent;
+function newMission(p){let free=MISSIONS.map((_,i)=>i).filter(i=>!S.used.includes(i)&&i!==p.mission);if(!free.length){S.used=S.players.map(q=>q.mission);free=MISSIONS.map((_,i)=>i).filter(i=>!S.used.includes(i))}
+  p.mission=pick(free);S.used.push(p.mission);store.set()}
+const hide=()=>{$('secret').textContent='Drži prst ovdje da vidiš misiju'};
+const reveal=()=>{$('secret').textContent=MISSIONS[agent.mission]};
+on('agents','ag',id=>{agent=P(+id);if(!(agent.mission>=0))newMission(agent);$('dmname').textContent=agent.name;hide();$('dm').showModal()});
+$('secret').addEventListener('pointerdown',reveal);for(const t of['pointerup','pointerleave','pointercancel','blur'])$('secret').addEventListener(t,hide);
+$('secret').addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();reveal()}});$('secret').addEventListener('keyup',hide);
+$('secret').addEventListener('contextmenu',e=>e.preventDefault());
+$('mnew').addEventListener('click',()=>{newMission(agent);hide();toast('Nova misija je spremna')});
+$('mclose').addEventListener('click',()=>$('dm').close());
+$('mbad').addEventListener('click',()=>{drink(agent,2);agent.caught++;newMission(agent);$('dm').close();toast(agent.name+' pije 2 i dobiva novu misiju');save()});
+$('mok').addEventListener('click',()=>{$('dm').close();$('givewho').innerHTML=S.players.filter(p=>p!==agent).map(p=>`<button data-g="${p.id}">${esc(p.name)}</button>`).join('');$('dg').showModal()});
+on('givewho','g',id=>{const p=P(+id);agent.done++;newMission(agent);drink(p,3);$('dg').close();toast(p.name+' pije 3');save()});
+
+/* ---------- tablica ---------- */
+on('table','m',id=>{drink(P(+id),-1);save()});on('table','p',id=>{drink(P(+id),1);save()});
+on('table','w',id=>{const p=P(+id);p.water++;p.since=0;save()});
+$('toSetup').addEventListener('click',()=>show('setup'));
+let sure;$('reset').addEventListener('click',()=>{const b=$('reset');
+  if(!sure){b.textContent='Sigurno? Briše rezultate';sure=setTimeout(()=>{sure=0;b.textContent='Nova večer'},3500);return}
+  clearTimeout(sure);sure=0;b.textContent='Nova večer';undo=[];lastCard='';
+  S.players.forEach(p=>Object.assign(p,{sips:0,since:0,water:0,done:0,caught:0,pops:0,mission:-1}));
+  Object.assign(S,{on:false,turn:-1,deck:[],card:null,rules:[],n:0,used:[]});show('setup')});
+function awards(){
+  const best=(k,lo)=>{const v=S.players.map(p=>p[k]),x=lo?Math.min(...v):Math.max(...v);return[S.players.filter(p=>p[k]===x).map(p=>p.name).join(', '),x]};
+  const out=[],top=best('sips'),low=best('sips',1);
+  if(top[1])out.push(['Spužva večeri',top[0],sipw(top[1])]);
+  if(low[1]<top[1])out.push(['Svetac za stolom',low[0],sipw(low[1])]);
+  for(const [k,t,d] of[['done','Tajni agent','uspješnih misija: '],['caught','Najgori špijun','provaljenih misija: '],['pops','Magnet za čep','čepova u ruci: '],['water','Glas razuma','čaša vode: ']]){const b=best(k);if(b[1])out.push([t,b[0],d+b[1]])}
+  return out}
+$('finish').addEventListener('click',()=>{const a=awards();$('report').innerHTML=a.length?a.map(([t,n,d])=>`<li><b>${esc(t)}</b>${esc(n)} (${esc(d)})</li>`).join(''):'<li>Još nitko nije popio ni gutljaj. Vratite se kartama.</li>';$('copy').hidden=!a.length;$('dr').showModal()});
+$('copy').addEventListener('click',async()=>{const t='PODMETAČ, zapisnik večeri\n'+awards().map(([a,n,d])=>`${a}: ${n} (${d})`).join('\n')+`\nOkrenuto podmetača: ${S.n}\nJavite kad ste doma!`;
+  try{await navigator.clipboard.writeText(t);$('copy').textContent='Kopirano';setTimeout(()=>$('copy').textContent='Kopiraj za grupu',1800)}
+  catch{const r=document.createRange();r.selectNodeContents($('report'));getSelection().removeAllRanges();getSelection().addRange(r);$('copy').textContent='Označeno, kopiraj ručno'}});
+$('rclose').addEventListener('click',()=>$('dr').close());
+
+/* ---------- ponoć ---------- */
+function clock(){const d=new Date(),y=d.getFullYear(),eve=d.getMonth()===11&&d.getDate()===31;$('clock').hidden=!eve;
+  if(eve){const s=Math.max(0,Math.ceil((new Date(y+1,0,1)-d)/1e3)),z=n=>String(n).padStart(2,'0');$('clock').textContent=`Do ${y+1}. još ${Math.floor(s/3600)}:${z(Math.floor(s/60)%60)}:${z(s%60)}`}
+  if(d.getMonth()===0&&d.getDate()===1&&d.getHours()===0&&d.getMinutes()<10&&S.on&&S.ny!==y){S.ny=y;store.set();document.querySelectorAll('dialog[open]').forEach(x=>x.close());$('nyh').textContent=`Sretna ${y}!`;$('dn').showModal();buzz([200,100,200,100,400])}}
+$('nyclose').addEventListener('click',()=>$('dn').close());
+
+/* ---------- start ---------- */
+function boot(d){const s=d?.S||store.get();if(s?.players)S={...blank(),...s};if(d?.name)$('pname').value=d.name;if(d?.own)$('owntxt').value=d.own;
+  newTopic();corkStop();finWait();draw();clock();setInterval(clock,1000)}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({S,name:$('pname').value,own:$('owntxt').value}));
+hot?.ready?hot.ready(boot):boot(hot?.data);
+}
+</script>
+</body>
+</html>
