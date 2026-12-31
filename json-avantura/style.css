@@ -1,0 +1,132 @@
+:root {
+  color-scheme: light dark;
+  --nebo1: light-dark(#ffc61a, #2a0f4d);
+  --nebo2: light-dark(#ffe58a, #7a2a78);
+  --sunce: light-dark(#fff6d0, #fdeec2);
+  --oblak: light-dark(#fffaf0, #9a5a9c);
+  --brdo1: light-dark(#ffab76, #6a2470);
+  --brdo2: light-dark(#f26a7e, #511a5f);
+  --brdo3: light-dark(#c22f68, #3c124c);
+  --tlo: light-dark(#3a1240, #1c0826);
+  --rub: light-dark(#5b2163, #4a1c58);
+  --jama: light-dark(#1f0724, #0c0212);
+  --crta: light-dark(#3a1240, #ffeecb);
+  --naslov: light-dark(#3a1240, #fff1d0);
+  --papir: light-dark(#25092b, #120419);
+  --tekst: #fff3e4;
+  --blijedo: #dcc3e2;
+  --zuta: #ffd23f;
+  --tirkiz: #2fe0cf;
+}
+:root[data-theme=light] { color-scheme: light }
+:root[data-theme=dark] { color-scheme: dark }
+
+* { box-sizing: border-box; min-width: 0 }
+[hidden] { display: none !important }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--tlo); color: var(--tekst); font: 17px/1.5 Fredoka, "Trebuchet MS", sans-serif; overflow-x: clip }
+header, main { padding-inline: max(16px, calc(50vw - 600px)) }
+h1, h2, h3, p { margin: 0 }
+h1, h2 { font-family: "Lilita One", Fredoka, sans-serif; font-weight: 400; line-height: 1.05 }
+code { font: 700 .92em "JetBrains Mono", Consolas, monospace; color: var(--zuta); overflow-wrap: anywhere }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; min-height: 44px }
+:focus-visible { outline: 3px solid var(--tirkiz); outline-offset: 3px }
+
+/* zaglavlje i razine */
+header { background: var(--nebo1); color: var(--naslov); padding-block: 14px 6px; display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; justify-content: space-between }
+h1 { font-size: clamp(30px, 4vw, 40px) }
+nav { display: flex; flex-wrap: wrap; gap: 4px }
+nav button { min-width: 36px; padding: 0 6px; background: none; border-radius: 12px; font-weight: 600 }
+nav button:hover { background: color-mix(in srgb, var(--naslov) 14%, transparent) }
+nav button.gotova { text-decoration: underline; text-decoration-thickness: 4px; text-underline-offset: 5px }
+nav button[aria-current] { background: var(--naslov); color: var(--nebo1) }
+nav button:focus-visible { outline-color: var(--naslov) }
+
+/* scena */
+#scena { position: relative; overflow: hidden; height: clamp(225px, min(65.3vw, 47vh), 470px); flex: none; background: linear-gradient(var(--nebo1), var(--nebo2) 78%) }
+#slika { display: block; width: 100%; height: 100%; overflow: visible }
+#oblacic { position: absolute; left: 0; bottom: 0; width: max-content; max-width: min(290px, calc(100% - 24px)); padding: 8px 14px; border-radius: 16px; background: #fffaf0; color: #3a1240; font-weight: 500; font-size: 16px; line-height: 1.25 }
+#oblacic::after { content: ""; position: absolute; top: calc(100% - 1px); left: var(--rep, 24px); border: 8px solid transparent; border-top-color: #fffaf0; border-bottom: 0; translate: -50% }
+#oblacic:empty { display: none }
+.mono { font-family: "JetBrains Mono", Consolas, monospace; font-weight: 700 }
+
+/* pod zemljom: priča i zapis */
+main { flex: 1; width: 100%; padding-block: 20px 40px; display: grid; gap: 28px clamp(24px, 5vw, 72px); grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: start }
+.prica { display: grid; gap: 12px }
+h2 { font-size: clamp(32px, 4vw, 44px); text-wrap: balance }
+#opis { color: var(--blijedo) }
+#zadatak { font-size: 19px; font-weight: 500 }
+summary { cursor: pointer; padding: 10px 0; color: var(--tirkiz); font-weight: 500; width: fit-content }
+#nauci { background: var(--tirkiz); color: #1f0724; padding: 12px 16px; border-radius: 14px; font-weight: 500 }
+#nauci code { color: inherit }
+.ormar { display: grid; gap: 6px; padding-top: 4px }
+h3 { font-size: 17px; font-weight: 600 }
+#boje { display: grid; grid-template-columns: repeat(7, minmax(0, 44px)); gap: 6px }
+#kape { display: flex; flex-wrap: wrap; gap: 6px }
+#boje button { min-height: 0; aspect-ratio: 1; padding: 0; border-radius: 50%; background: var(--b); border: 5px solid var(--tlo) }
+#boje button[aria-pressed=true] { box-shadow: 0 0 0 3px var(--tekst) }
+#kape button { padding: 0 14px; border-radius: 22px; background: var(--rub) }
+#kape button[aria-pressed=true] { background: var(--tekst); color: #3a1240 }
+
+.uredivac { display: grid; gap: 10px }
+label { font-weight: 600 }
+.papir { position: relative; background: var(--papir); border-radius: 14px; overflow: hidden }
+.papir:focus-within { box-shadow: 0 0 0 3px var(--tirkiz) }
+#obojeno, #zapis { margin: 0; width: 100%; padding: 14px 14px 14px 46px; border: 0; font: 500 16px/26px "JetBrains Mono", Consolas, monospace; white-space: pre; tab-size: 2; letter-spacing: 0; font-variant-ligatures: none }
+#obojeno { position: absolute; inset: 0; overflow: hidden; counter-reset: r; color: var(--blijedo); pointer-events: none }
+#zapis { position: relative; display: block; min-height: 236px; resize: none; background: none; color: transparent; caret-color: #fff; overflow: auto hidden; outline: 0 }
+#zapis::selection { background: #2fe0cf55 }
+.red { display: block; min-height: 26px; counter-increment: r; margin-left: -46px; padding-left: 46px; width: max-content; min-width: calc(100% + 60px) }
+.red::before { content: counter(r); float: left; width: 22px; margin-left: -36px; text-align: right; opacity: .55 }
+.red.greska { background: #e0245e66 }
+.k { color: var(--zuta) } .t { color: #7ff0df } .b { color: #ff9ec4 } .l { color: #ffb27a }
+
+#znakovi { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px }
+#znakovi button { background: var(--rub); border-radius: 10px; font: 700 18px "JetBrains Mono", Consolas, monospace }
+#znakovi button:hover, .tiho:hover, #kape button:not([aria-pressed=true]):hover { filter: brightness(1.25) }
+#stanje { min-height: 26px; color: var(--tirkiz) }
+#stanje.lose { color: #ff9db3 }
+.gumbi { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.gumbi label { flex: 1 0 auto }
+.gumbi button { padding: 0 18px; border-radius: 14px; font-weight: 600 }
+#kreni, #dalje { min-height: 52px; font-size: 19px; background: var(--zuta); color: #3a1240 }
+#dalje { background: var(--tirkiz) }
+#kreni:hover, #dalje:hover { filter: brightness(1.08) }
+#kreni:disabled { opacity: .6; cursor: default }
+.tiho { background: var(--rub) }
+
+@media (max-width: 660px) {
+  main { grid-template-columns: minmax(0, 1fr); padding-top: 14px; gap: 18px }
+  header { padding-top: 10px }
+  #oblacic { font-size: 15px; max-width: 210px; padding: 6px 12px }
+  .prica { display: contents }
+  .prica > * { order: 1 } .uredivac { order: 2 } #nauci { order: 0 } .ormar { order: 3 }
+  main { gap: 10px }
+  nav { width: 100%; justify-content: space-between; gap: 0 }
+  nav button { min-width: 28px; padding: 0 4px }
+}
+
+/* pokret: dijelovi Jsona */
+.dio, .noga, .oko, .kap, .plamen, .rep { transform-box: fill-box; transform-origin: center }
+.dio { transition: transform .45s cubic-bezier(.3, 1.6, .5, 1) }
+.raspad .d-lijevo { transform: translate(-34px, 22px) rotate(-50deg) }
+.raspad .d-desno { transform: translate(40px, -26px) rotate(38deg) }
+.raspad .d-kapa { transform: translate(34px, -30px) rotate(32deg) }
+.raspad .d-tijelo { transform: translateY(16px) rotate(-9deg) }
+.raspad .d-noge { transform: translate(-6px, 3px) }
+.noga { transform-origin: 50% 0 }
+.rep { transform-origin: 100% 100% }
+@media (prefers-reduced-motion: no-preference) {
+  .disi { animation: disi 2.6s ease-in-out infinite alternate }
+  .oko { animation: trepni 4.4s infinite }
+  .hoda .noga { animation: korak .34s ease-in-out infinite alternate }
+  .hoda .noga.par { animation-direction: alternate-reverse }
+  .kap { animation: kisa .7s linear infinite; animation-delay: var(--d) }
+  .zzz { animation: zzz 2.4s ease-in-out infinite; animation-delay: var(--d) }
+  .rep { animation: mase .3s ease-in-out infinite alternate }
+}
+@keyframes disi { to { transform: translateY(-3px) } }
+@keyframes trepni { 0%, 94%, 100% { transform: none } 97% { transform: scaleY(.1) } }
+@keyframes korak { from { transform: rotate(26deg) } to { transform: rotate(-26deg) } }
+@keyframes kisa { from { transform: translateY(0) } to { transform: translate(-22px, 190px) } }
+@keyframes zzz { 0% { opacity: 0; transform: translate(0, 12px) } 50% { opacity: 1 } 100% { opacity: 0; transform: translate(14px, -20px) } }
+@keyframes mase { from { transform: rotate(-14deg) } to { transform: rotate(14deg) } }

@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<title>Jsonova avantura</title>
+<meta name="claude:search" content="Igra na hrvatskom u kojoj je glavni lik Json. Igrač uređuje Jsonov JSON zapis, a lik na sceni se odmah mijenja i rješava osam razina: budi se, preskače provaliju, prolazi pljusak i miri XML zmaja. Edukativna puzzle igra za učenje JSON-a, sa žutim nebom, ljubičastim tlom i uređivačem koda ispod zemlje.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Lilita+One&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <h1>Jsonova avantura</h1>
+  <nav id="razine" aria-label="Razine"></nav>
+</header>
+
+<section id="scena" aria-label="Scena">
+  <svg id="slika" viewBox="0 0 720 470" role="img" aria-label="Json u svom svijetu">
+    <g id="pozadina"></g>
+    <g id="iza"></g>
+    <g id="prijatelj"></g>
+    <g id="lik"></g>
+    <g id="ispred"></g>
+  </svg>
+  <p id="oblacic" role="status"></p>
+</section>
+
+<main>
+  <section class="prica">
+    <h2 id="naslov"></h2>
+    <p id="opis"></p>
+    <p id="zadatak"></p>
+    <details id="pomoc"><summary>Treba mi pomoć</summary><p id="savjet"></p></details>
+    <p id="nauci" hidden></p>
+    <div class="ormar">
+      <h3>Jsonov ormar</h3>
+      <div id="boje" role="group" aria-label="Boja"></div>
+      <div id="kape" role="group" aria-label="Kapa"></div>
+    </div>
+  </section>
+
+  <section class="uredivac">
+    <div class="gumbi">
+      <label for="zapis">Jsonov zapis</label>
+      <button id="kreni" type="button">Kreni!</button>
+      <button id="dalje" type="button" hidden>Dalje</button>
+    </div>
+    <div class="papir">
+      <pre id="obojeno" aria-hidden="true"></pre>
+      <textarea id="zapis" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-describedby="stanje"></textarea>
+    </div>
+    <p id="stanje" role="status"></p>
+    <div id="znakovi" role="group" aria-label="Umetni znak"></div>
+    <div class="gumbi">
+      <button id="uredi" type="button" class="tiho">Poravnaj</button>
+      <button id="ispocetka" type="button" class="tiho">Ispočetka</button>
+    </div>
+  </section>
+</main>
+
+<!-- Sve razine igre. Novu razinu dodaješ tako da ovdje dopišeš još jedan objekt (vidi README.md). -->
+<script type="application/json" id="podaci">
+[
+  {
+    "scena": "krevet",
+    "naslov": "Dobro jutro, Jsone",
+    "opis": "Json spava, a svijet čeka. Ovo je njegov zapis: što god u njemu piše, takav Json jest.",
+    "zadatak": "Probudi ga. Promijeni `budan` iz `false` u `true` i klikni Kreni.",
+    "savjet": "Obriši riječ `false` i na njezino mjesto napiši `true`, bez navodnika.",
+    "govori": "Zzz...",
+    "uspjeh": "Budan sam! Koji je danas dan?",
+    "nauci": "`true` i `false` su logičke vrijednosti. Pišu se malim slovima i bez navodnika.",
+    "pocetak": [
+      "{",
+      "  \"ime\": \"Json\",",
+      "  \"boja\": \"tirkizna\",",
+      "  \"kapa\": \"cilindar\",",
+      "  \"budan\": false",
+      "}"
+    ],
+    "uvjeti": [
+      { "put": "budan", "tip": "boolean", "pravilo": "jednako", "vrijednost": true, "krivo": "Zzz... još pet minuta..." }
+    ]
+  },
+  {
+    "scena": "livada",
+    "naslov": "Json se raspao",
+    "opis": "U zapisu nedostaje jedan jedini znak, a bez njega Json ne može ostati u komadu.",
+    "zadatak": "Pronađi redak kojem na kraju nedostaje zarez i dodaj ga.",
+    "savjet": "Usporedi krajeve redaka. Svaki par osim zadnjeg mora završiti zarezom.",
+    "govori": "Ups. Nešto mi je ispalo.",
+    "uspjeh": "Opet sam cijeli! Hvala ti.",
+    "nauci": "Parovi ključa i vrijednosti odvajaju se zarezom. Iza zadnjeg para zarez ne ide.",
+    "pocetak": [
+      "{",
+      "  \"ime\": \"Json\",",
+      "  \"boja\": \"tirkizna\"",
+      "  \"kapa\": \"cilindar\",",
+      "  \"budan\": true",
+      "}"
+    ],
+    "uvjeti": [
+      { "put": "boja", "tip": "tekst" },
+      { "put": "kapa", "tip": "tekst" },
+      { "put": "budan", "tip": "boolean" }
+    ]
+  },
+  {
+    "scena": "provalija",
+    "naslov": "Provalija",
+    "opis": "Rupa je široka 3 metra, a Json zasad skače samo jedan.",
+    "zadatak": "Povećaj `skok` na barem `3`.",
+    "savjet": "Zamijeni `1` brojem `3`. Ako ga staviš u navodnike, Json će vidjeti tekst, a ne broj.",
+    "govori": "Izgleda duboko.",
+    "uspjeh": "Kakav let!",
+    "nauci": "Brojevi se pišu bez navodnika: `3` je broj, a `\"3\"` je tekst.",
+    "pocetak": [
+      "{",
+      "  \"ime\": \"Json\",",
+      "  \"boja\": \"tirkizna\",",
+      "  \"kapa\": \"cilindar\",",
+      "  \"skok\": 1",
+      "}"
+    ],
+    "uvjeti": [
+      { "put": "skok", "tip": "broj", "pravilo": "min", "vrijednost": 3, "krivo": "Au! Prekratko. Trebam jači skok." }
+    ]
+  },
+  {
+    "scena": "vrata",
+    "naslov": "Vrata koja govore",
+    "opis": "Vrata puštaju samo one koji u svom zapisu imaju lozinku. Netko ju je, srećom, napisao na ploču.",
+    "zadatak": "Dodaj novi ključ `lozinka` s vrijednošću `\"sezam\"`.",
+    "savjet": "Iza zadnjeg para dodaj zarez, pa u novi redak napiši `\"lozinka\": \"sezam\"`.",
+    "govori": "Vrata me gledaju. To nije normalno.",
+    "uspjeh": "Sezame, hvala!",
+    "nauci": "Ključ je uvijek tekst u dvostrukim navodnicima, a iza njega ide dvotočka.",
+    "pocetak": [
+      "{",
+      "  \"ime\": \"Json\",",
+      "  \"boja\": \"tirkizna\",",
+      "  \"kapa\": \"cilindar\"",
+      "}"
+    ],
+    "uvjeti": [
+      { "put": "lozinka", "tip": "tekst", "pravilo": "jednako", "vrijednost": "sezam", "krivo": "Vrata kažu da to nije lozinka." }
+    ]
+  },
+  {
+    "scena": "pljusak",
+    "naslov": "Pljusak",
+    "opis": "Oblak se ne miče, a Json u torbi ima samo sendvič.",
+    "zadatak": "U listu `torba` dodaj `\"kišobran\"` i `\"čizme\"`.",
+    "savjet": "Iza `\"sendvič\"` stavi zarez, pa nastavi nabrajati: `\"kišobran\", \"čizme\"`.",
+    "govori": "Sendvič ne pomaže protiv kiše. Provjereno.",
+    "uspjeh": "Suh kao datoteka!",
+    "nauci": "Lista stoji u uglatim zagradama `[ ]`, a njezini se članovi odvajaju zarezom.",
+    "pocetak": [
+      "{",
+      "  \"ime\": \"Json\",",
+      "  \"boja\": \"tirkizna\",",
+      "  \"kapa\": \"cilindar\",",
+      "  \"torba\": [",
+      "    \"sendvič\"",
+      "  ]",
+      "}"
+    ],
+    "uvjeti": [
+      { "put": "torba", "tip": "lista", "pravilo": "sadrzi", "vrijednost": "kišobran", "krivo": "Bez kišobrana sam mokar do zagrada." },
+      { "put": "torba", "tip": "lista", "pravilo": "sadrzi", "vrijednost": "čizme", "krivo": "Kišobran imam, ali noge su mi mokre!" }
+    ]
+  },
+  {
+    "scena": "tunel",
+    "naslov": "Niski tunel",
+    "opis": "Json je preko noći narastao. Kroz tunel prolaze samo oni visine 2 ili manje.",
+    "zadatak": "U objektu `tijelo` smanji `visina` na `2` ili manje.",
+    "savjet": "Ključ `visina` nalazi se unutar vitičastih zagrada iza `tijelo`. Promijeni samo broj.",
+    "govori": "Odavde gore vidim sve. Osim izlaza.",
+    "uspjeh": "Malen, ali valjan.",
+    "nauci": "Vrijednost može biti i cijeli objekt u vitičastim zagradama. To se zove ugniježđeni objekt.",
+    "pocetak": [
+      "{",
+      "  \"ime\": \"Json\",",
+      "  \"boja\": \"tirkizna\",",
+      "  \"kapa\": \"cilindar\",",
+      "  \"tijelo\": {",
+      "    \"visina\": 6,",
+      "    \"noge\": 2",
+      "  }",
+      "}"
+    ],
+    "uvjeti": [
+      { "put": "tijelo", "tip": "objekt" },
+      { "put": "tijelo.visina", "tip": "broj", "pravilo": "max", "vrijednost": 2, "krivo": "Bum! Previsok sam." }
+    ]
+  },
+  {
+    "scena": "kamen",
+    "naslov": "Kamen za dvoje",
+    "opis": "Kamen je pretežak za jednoga, a Jsonov prijatelj je `null`. To znači da ga nema.",
+    "zadatak": "Zamijeni `null` objektom koji ima `ime` i `vrsta`. Vrsta može biti `\"pas\"`, `\"mačka\"`, `\"robot\"` ili nešto tvoje.",
+    "savjet": "Umjesto `null` napiši `{ \"ime\": \"Floki\", \"vrsta\": \"pas\" }`.",
+    "govori": "Sam ga ne mogu ni pomaknuti.",
+    "uspjeh": "Udvoje je sve lakše!",
+    "nauci": "`null` znači da vrijednosti nema. To nije isto što i `0`, `false` ili prazan tekst.",
+    "pocetak": [
+      "{",
+      "  \"ime\": \"Json\",",
+      "  \"boja\": \"tirkizna\",",
+      "  \"kapa\": \"cilindar\",",
+      "  \"prijatelj\": null",
+      "}"
+    ],
+    "uvjeti": [
+      { "put": "prijatelj", "tip": "objekt" },
+      { "put": "prijatelj.ime", "tip": "tekst" },
+      { "put": "prijatelj.vrsta", "tip": "tekst" }
+    ]
+  },
+  {
+    "scena": "zmaj",
+    "naslov": "XML zmaj",
+    "opis": "Zmaj bijesni jer je `<zmaj>` otvoren, a nikad zatvoren. Boli ga završna oznaka koje nema.",
+    "zadatak": "Popravi sve greške u zapisu, pa u `torba` dodaj `\"</zmaj>\"`.",
+    "savjet": "Greške su četiri: jednostruki navodnici, zarez koji nedostaje i dva zareza viška, jedan u listi i jedan iza nje.",
+    "govori": "Zajedno smo došli dovde. Ne sad, zagrade!",
+    "uspjeh": "Nije bio zao. Samo nezatvoren.",
+    "nauci": "Sad znaš cijeli JSON: tekst, broj, `true` i `false`, `null`, listu i objekt. Više od toga nema.",
+    "pocetak": [
+      "{",
+      "  'ime': \"Json\",",
+      "  \"boja\": \"tirkizna\",",
+      "  \"kapa\": \"cilindar\",",
+      "  \"hrabrost\": 10",
+      "  \"torba\": [",
+      "    \"sendvič\",",
+      "  ],",
+      "}"
+    ],
+    "uvjeti": [
+      { "put": "torba", "tip": "lista", "pravilo": "sadrzi", "vrijednost": "</zmaj>", "krivo": "Vruće! Treba mu završna oznaka." }
+    ]
+  },
+  {
+    "scena": "igraonica",
+    "naslov": "Igraonica",
+    "opis": "Ovdje nema zadatka. Mijenjaj što želiš i gledaj što se dogodi.",
+    "zadatak": "Probaj osam nogu, `skok` od `10` ili prijatelja vrste `\"robot\"`.",
+    "savjet": "Json razumije ove ključeve: `ime`, `boja`, `kapa`, `budan`, `skok`, `tijelo`, `torba` i `prijatelj`.",
+    "govori": "Slobodan dan!",
+    "uspjeh": "Još jednom!",
+    "nauci": "",
+    "pocetak": [
+      "{",
+      "  \"ime\": \"Json\",",
+      "  \"boja\": \"tirkizna\",",
+      "  \"kapa\": \"cilindar\",",
+      "  \"budan\": true,",
+      "  \"skok\": 4,",
+      "  \"tijelo\": { \"visina\": 4, \"noge\": 2 },",
+      "  \"torba\": [\"čizme\"],",
+      "  \"prijatelj\": {",
+      "    \"ime\": \"Floki\",",
+      "    \"vrsta\": \"pas\"",
+      "  }",
+      "}"
+    ],
+    "uvjeti": []
+  }
+]
+</script>
+<script src="json-citac.js"></script>
+<script src="crtanje.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
