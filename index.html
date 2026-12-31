@@ -34,7 +34,9 @@ main{flex:1 0 auto;display:grid}
 .view{display:grid;grid-template-columns:minmax(0,1fr)}
 .cloth{background-color:var(--red);background-image:linear-gradient(90deg,#33030b59 50%,#0000 50%),linear-gradient(#33030b59 50%,#0000 50%);background-size:64px 64px;background-position:center;display:grid;place-items:center;padding:22px 16px;overflow:hidden;position:relative}
 .panel{padding:22px max(16px,4vw) 28px;width:100%;max-width:640px;margin-inline:auto}
-#clock{background:var(--deep);text-align:center;padding:8px 16px;font-weight:600;font-variant-numeric:tabular-nums}
+#bar{background:var(--deep);display:flex;align-items:center;gap:12px;padding:5px 16px;min-height:44px}
+#clock{font-weight:600;font-variant-numeric:tabular-nums}
+#newgame{margin-left:auto;min-height:44px;font-size:15px;padding:6px 14px}
 
 /* podmetač */
 .coaster{position:relative;width:min(100%,430px,58vh);min-width:min(100%,300px);aspect-ratio:1;container-type:inline-size;color:var(--ink);animation:land .38s cubic-bezier(.2,1.2,.4,1)}
@@ -117,7 +119,7 @@ dialog .muted{color:#6d474e}
 </style>
 </head>
 <body>
-<div id="clock" hidden></div>
+<header id="bar" hidden><span id="clock" hidden></span><button id="newgame">Nova igra</button></header>
 <main>
 
 <section class="view two" id="v-setup">
@@ -199,7 +201,7 @@ dialog .muted{color:#6d474e}
     <h2>Stanje za stolom</h2>
     <ul id="table"></ul>
     <button class="go" id="finish">Zapisnik večeri</button>
-    <div class="row"><button class="grow" id="toSetup">Ekipa i postavke</button><button class="grow" id="reset">Nova večer</button></div>
+    <div class="row"><button class="grow" id="toSetup">Ekipa i postavke</button><button class="grow" id="reset">Nova igra</button></div>
   </div>
 </section>
 </main>
@@ -212,6 +214,8 @@ dialog .muted{color:#6d474e}
   <div class="row"><button class="txt" id="mnew">Daj drugu misiju</button><button class="txt" id="mclose" style="margin-left:auto">Zatvori</button></div></div></dialog>
 <dialog id="dg"><div class="stackv"><h2>Tko pije 3?</h2><p class="muted">Misija je uspjela. Pokaži žrtvu.</p><div class="chips" id="givewho"></div></div></dialog>
 <dialog id="dr"><div class="stackv"><h2>Zapisnik večeri</h2><ul id="report"></ul><p><strong>Tko je pio, ne vozi.</strong> Taksi, noge ili kauč. Javite se u grupu kad stignete doma.</p><div class="row"><button class="grow go" id="copy">Kopiraj za grupu</button><button class="grow" id="rclose">Zatvori</button></div></div></dialog>
+<dialog id="dx"><div class="stackv"><h2>Nova igra?</h2><p>Gutljaji, voda, misije i pravila kreću od nule. Imena i vaše interne fore ostaju.</p>
+  <button class="go" id="again">Kreni s istom ekipom</button><button id="change">Promijeni ekipu ili razinu</button><button class="txt" id="xclose">Odustani, igramo dalje</button></div></dialog>
 <dialog id="dn"><div class="stackv"><h1 id="nyh"></h1><p>Svi nazdravljaju i gledaju se u oči. Zatim svatko kaže osobi slijeva jednu stvar koju želi ponoviti s njom u novoj godini.</p><button class="go" id="nyclose">Živjeli!</button></div></dialog>
 
 <script>
@@ -390,14 +394,14 @@ let lastCard='';
 function draw(){
   const w=S.card?.k==='voda',c=S.card;
   $('v-setup').hidden=S.view!=='setup';TABS.forEach(([v])=>$('v-'+v).hidden=S.view!==v);
-  $('nav').hidden=!S.on||S.view==='setup';
+  $('nav').hidden=!S.on||S.view==='setup';$('newgame').hidden=!S.on;$('bar').hidden=!S.on&&$('clock').hidden;
   $('nav').innerHTML=TABS.map(([v,t])=>`<button data-v="${v}" ${S.view===v?'aria-current="page"':''}>${t}</button>`).join('');
   // postava
   $('roster').innerHTML=S.players.map(p=>`<li><span>${esc(p.name)}</span><button data-na="${p.id}" aria-pressed="${p.na}">Bez alkohola</button><button data-rm="${p.id}" aria-label="Makni: ${esc(p.name)}">Makni</button></li>`).join('');
   $('levels').innerHTML=LEVELS.map((l,i)=>`<button data-l="${i+1}" aria-pressed="${S.level===i+1}">${l[0]}</button>`).join('');
   $('lvd').textContent=LEVELS[S.level-1][1];
   const few=2-S.players.length;
-  $('start').disabled=few>0;$('start').textContent=few>0?(few===2?'Trebaju barem dva igrača':'Treba još jedan igrač'):S.on?'Nastavi večer':'Okreni prvi podmetač';
+  $('start').disabled=few>0;$('start').textContent=few>0?(few===2?'Trebaju barem dva igrača':'Treba još jedan igrač'):S.on?'Nastavi igru':'Okreni prvi podmetač';
   $('customs').innerHTML=S.custom.map(c=>`<li><span>${esc(c.t)}</span><button data-cx="${c.id}">Obriši</button></li>`).join('');
   // karte
   if(c){
@@ -489,11 +493,16 @@ on('givewho','g',id=>{const p=P(+id);agent.done++;newMission(agent);drink(p,3);$
 on('table','m',id=>{drink(P(+id),-1);save()});on('table','p',id=>{drink(P(+id),1);save()});
 on('table','w',id=>{const p=P(+id);p.water++;p.since=0;save()});
 $('toSetup').addEventListener('click',()=>show('setup'));
-let sure;$('reset').addEventListener('click',()=>{const b=$('reset');
-  if(!sure){b.textContent='Sigurno? Briše rezultate';sure=setTimeout(()=>{sure=0;b.textContent='Nova večer'},3500);return}
-  clearTimeout(sure);sure=0;b.textContent='Nova večer';undo=[];lastCard='';
+const askNew=()=>$('dx').showModal();
+// špil se ne vraća na početak, pa nova igra ne ponavlja već viđene karte
+function restart(){
+  undo=[];lastCard='';clearTimeout(tt);$('toast').hidden=true;
   S.players.forEach(p=>Object.assign(p,{sips:0,since:0,water:0,done:0,caught:0,pops:0,mission:-1}));
-  Object.assign(S,{on:false,turn:-1,deck:[],card:null,rules:[],n:0,used:[]});show('setup')});
+  Object.assign(S,{on:false,turn:-1,card:null,rules:[],n:0,used:[]});$('dx').close()}
+$('reset').addEventListener('click',askNew);$('newgame').addEventListener('click',askNew);
+$('xclose').addEventListener('click',()=>$('dx').close());
+$('change').addEventListener('click',()=>{restart();show('setup')});
+$('again').addEventListener('click',()=>{restart();if(S.players.length<2)return show('setup');S.on=true;next();undo=[];show('cards');toast('Nova igra, svi na nuli')});
 function awards(){
   const best=(k,lo)=>{const v=S.players.map(p=>p[k]),x=lo?Math.min(...v):Math.max(...v);return[S.players.filter(p=>p[k]===x).map(p=>p.name).join(', '),x]};
   const out=[],top=best('sips'),low=best('sips',1);
@@ -508,7 +517,7 @@ $('copy').addEventListener('click',async()=>{const t='PODMETAČ, zapisnik večer
 $('rclose').addEventListener('click',()=>$('dr').close());
 
 /* ---------- ponoć ---------- */
-function clock(){const d=new Date(),y=d.getFullYear(),eve=d.getMonth()===11&&d.getDate()===31;$('clock').hidden=!eve;
+function clock(){const d=new Date(),y=d.getFullYear(),eve=d.getMonth()===11&&d.getDate()===31;$('clock').hidden=!eve;$('bar').hidden=!S.on&&!eve;
   if(eve){const s=Math.max(0,Math.ceil((new Date(y+1,0,1)-d)/1e3)),z=n=>String(n).padStart(2,'0');$('clock').textContent=`Do ${y+1}. još ${Math.floor(s/3600)}:${z(Math.floor(s/60)%60)}:${z(s%60)}`}
   if(d.getMonth()===0&&d.getDate()===1&&d.getHours()===0&&d.getMinutes()<10&&S.on&&S.ny!==y){S.ny=y;store.set();document.querySelectorAll('dialog[open]').forEach(x=>x.close());$('nyh').textContent=`Sretna ${y}!`;$('dn').showModal();buzz([200,100,200,100,400])}}
 $('nyclose').addEventListener('click',()=>$('dn').close());
